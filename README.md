@@ -2,7 +2,7 @@
 
 Unity 版 Number Connect 的浏览器移植版，使用 Phaser、TypeScript 和 Vite。
 
-在线体验：https://sgggom.github.io/NumberConnect/
+在线体验：https://suu713.github.io/NumberConnect/
 
 ## 已移植功能
 
