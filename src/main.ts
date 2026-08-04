@@ -19,7 +19,7 @@ import { getEndlessStageSettings } from './game/difficulty';
 import { selectHiddenCells } from './game/hidden';
 import {
   chooseLevelOneBrushCellIndex,
-  chooseLevelOnePaintCellIndex,
+  chooseLevelOneBoardCellIndex,
   createLevelOneStages,
   LEVEL_ONE_STAGE_DEFINITIONS,
   LEVEL_ONE_STAR_MILESTONES,
@@ -250,14 +250,15 @@ const roundedRoutePath = (points: RoutePoint[], radius = 20): string => {
 type ResultContext = 'normal' | 'collection' | 'daily' | 'endless-stage' | 'life-depleted' | 'editor-playtest';
 type PlayContext = 'normal' | 'collection' | 'daily' | 'editor-playtest' | 'bead';
 type LevelPickerSource = 'play-header' | 'settings-lobby' | 'settings-play';
+type LevelOneCollectibleKind = 'board' | 'brush';
 
 interface LevelOneStageRun {
   sourceLevel: LevelData;
   stages: LevelData[];
   index: number;
   transitioning: boolean;
-  paintCellIndex: number;
-  paintCollected: boolean;
+  boardCellIndex: number;
+  boardCollected: boolean;
   brushCellIndex: number;
   brushCollected: boolean;
 }
@@ -334,8 +335,10 @@ class NumberConnectApp {
   private readonly levelProgressStars = Array.from(
     this.levelProgressTrack.querySelectorAll<HTMLElement>('.level-progress-star'),
   );
-  private readonly levelProgressPaintMarker = query<HTMLElement>('#level-progress-paint-marker');
+  private readonly levelProgressBoardMarker = query<HTMLElement>('#level-progress-board-marker');
   private readonly levelProgressBrushMarker = query<HTMLElement>('#level-progress-brush-marker');
+  private readonly levelOneCollectibleToast = query<HTMLElement>('#level-one-collectible-toast');
+  private readonly levelOneCollectibleToastLabel = query<HTMLElement>('#level-one-collectible-toast-label');
   private readonly levelOneMissionDialog = query<HTMLDialogElement>('#level-one-mission-dialog');
   private readonly levelOnePaintingReveal = query<HTMLElement>('#level-one-painting-reveal');
   private readonly holdScoreFormula = query<HTMLElement>('#hold-score-formula');
@@ -475,6 +478,8 @@ class NumberConnectApp {
   private beadJarPressHeld = false;
   private beadJarLongPressTriggered = false;
   private beadJarPressTimer?: number;
+  private levelOneCollectibleToastTimer?: number;
+  private levelOneCollectibleToastToken = 0;
   private collectionCompletedCount = loadCollectionCompletedCount();
   private currentCollectionIndex = 0;
   private dailyCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
@@ -1763,7 +1768,7 @@ class NumberConnectApp {
     index: number;
     numberOffset: number;
     total: number;
-    paintCollectibleIndex?: number;
+    boardCollectibleIndex?: number;
     brushCollectibleIndex?: number;
   } | undefined {
     const run = this.levelOneStageRun;
@@ -1772,7 +1777,7 @@ class NumberConnectApp {
       index: run.index,
       numberOffset: LEVEL_ONE_STAGE_DEFINITIONS[run.index].numberOffset,
       total: LEVEL_ONE_TOTAL,
-      paintCollectibleIndex: run.index === 1 ? run.paintCellIndex : undefined,
+      boardCollectibleIndex: run.index === 1 ? run.boardCellIndex : undefined,
       brushCollectibleIndex: run.index === 2 ? run.brushCellIndex : undefined,
     };
   }
@@ -1787,9 +1792,9 @@ class NumberConnectApp {
     const hiddenCells = level.hiddenCells === undefined
       ? selectHiddenCells(level.solutionPath, hiddenPercent, maxHiddenRun, maxVisibleRun, seed)
       : new Set(level.hiddenCells.map(cellKey));
-    const paintCollectibleIndex = levelOneStage?.paintCollectibleIndex;
+    const boardCollectibleIndex = levelOneStage?.boardCollectibleIndex;
     const brushCollectibleIndex = levelOneStage?.brushCollectibleIndex;
-    [paintCollectibleIndex, brushCollectibleIndex].forEach((collectibleIndex) => {
+    [boardCollectibleIndex, brushCollectibleIndex].forEach((collectibleIndex) => {
       if (collectibleIndex === undefined) return;
       const collectibleCell = level.solutionPath[collectibleIndex];
       if (collectibleCell) hiddenCells.delete(cellKey(collectibleCell));
@@ -1807,7 +1812,7 @@ class NumberConnectApp {
       level,
       hiddenCells,
       numberOffset: levelOneStage?.numberOffset,
-      paintCollectibleIndex,
+      boardCollectibleIndex,
       brushCollectibleIndex,
       completionGemColors: this.playContext === 'bead'
         ? this.currentBeadReward.map((bead) => bead.color)
@@ -1828,12 +1833,12 @@ class NumberConnectApp {
           this.events.emit('level.progressed', { ...eventContext, current, total: progressTotal });
         }
       },
-      onPaintCollectible: paintCollectibleIndex === undefined
+      onBoardCollectible: boardCollectibleIndex === undefined
         ? undefined
-        : () => this.collectLevelOnePaint(),
+        : (playReward) => this.collectLevelOneBoard(playReward),
       onBrushCollectible: brushCollectibleIndex === undefined
         ? undefined
-        : () => this.collectLevelOneBrush(),
+        : (playReward) => this.collectLevelOneBrush(playReward),
       onWrong: (message) => {
         if (this.playContext !== 'editor-playtest') {
           this.events.emit('level.wrong-move', { ...eventContext, current: this.currentProgress, message });
@@ -1855,6 +1860,7 @@ class NumberConnectApp {
   }
 
   private setCurrentBoard(level: LevelData, profile?: EndlessStageSettings): void {
+    this.hideLevelOneCollectibleToast();
     let boardLevel = level;
     const canUseLevelOneStages = (
       this.playContext === 'normal'
@@ -1872,8 +1878,8 @@ class NumberConnectApp {
         stages,
         index: 0,
         transitioning: false,
-        paintCellIndex: chooseLevelOnePaintCellIndex(stages[1].solutionPath.length),
-        paintCollected: false,
+        boardCellIndex: chooseLevelOneBoardCellIndex(stages[1].solutionPath.length),
+        boardCollected: false,
         brushCellIndex: chooseLevelOneBrushCellIndex(stages[2].solutionPath.length),
         brushCollected: false,
       };
@@ -1940,7 +1946,7 @@ class NumberConnectApp {
     const staged = this.levelOneStageRun !== undefined;
     this.progressCounter.classList.toggle('is-staged', staged);
     this.levelProgressTrack.hidden = !staged;
-    this.levelProgressPaintMarker.hidden = !staged;
+    this.levelProgressBoardMarker.hidden = !staged;
     this.levelProgressBrushMarker.hidden = !staged;
     if (!staged) {
       this.progressCounter.setAttribute(
@@ -1965,10 +1971,10 @@ class NumberConnectApp {
     const run = this.levelOneStageRun;
     if (run) {
       this.renderLevelOneCollectibleMarker(
-        this.levelProgressPaintMarker,
-        '颜料',
-        LEVEL_ONE_STAGE_DEFINITIONS[1].numberOffset + run.paintCellIndex + 1,
-        run.paintCollected,
+        this.levelProgressBoardMarker,
+        '画板',
+        LEVEL_ONE_STAGE_DEFINITIONS[1].numberOffset + run.boardCellIndex + 1,
+        run.boardCollected,
       );
       this.renderLevelOneCollectibleMarker(
         this.levelProgressBrushMarker,
@@ -1988,7 +1994,7 @@ class NumberConnectApp {
 
   private renderLevelOneCollectibleMarker(
     marker: HTMLElement,
-    label: '颜料' | '画笔',
+    label: '画板' | '画笔',
     number: number,
     collected: boolean,
   ): void {
@@ -2001,18 +2007,57 @@ class NumberConnectApp {
     );
   }
 
-  private collectLevelOnePaint(): void {
+  private collectLevelOneBoard(playReward: boolean): void {
     const run = this.levelOneStageRun;
-    if (!run || run.index !== 1 || run.paintCollected) return;
-    run.paintCollected = true;
+    if (!run || run.index !== 1 || run.boardCollected) return;
+    run.boardCollected = true;
     this.renderProgress();
+    if (playReward) this.showLevelOneCollectibleToast('board');
   }
 
-  private collectLevelOneBrush(): void {
+  private collectLevelOneBrush(playReward: boolean): void {
     const run = this.levelOneStageRun;
     if (!run || run.index !== 2 || run.brushCollected) return;
     run.brushCollected = true;
     this.renderProgress();
+    if (playReward) this.showLevelOneCollectibleToast('brush');
+  }
+
+  private hideLevelOneCollectibleToast(): void {
+    this.levelOneCollectibleToastToken += 1;
+    if (this.levelOneCollectibleToastTimer !== undefined) {
+      window.clearTimeout(this.levelOneCollectibleToastTimer);
+      this.levelOneCollectibleToastTimer = undefined;
+    }
+    this.levelOneCollectibleToast.hidden = true;
+    this.levelOneCollectibleToast.classList.remove('is-visible', 'is-leaving', 'is-board', 'is-brush');
+  }
+
+  private showLevelOneCollectibleToast(kind: LevelOneCollectibleKind): void {
+    const toast = this.levelOneCollectibleToast;
+    const token = this.levelOneCollectibleToastToken + 1;
+    this.hideLevelOneCollectibleToast();
+    this.levelOneCollectibleToastToken = token;
+    const toolName = kind === 'board' ? '画板' : '画笔';
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    this.levelOneCollectibleToastLabel.textContent = toolName;
+    toast.setAttribute('aria-label', `已获得${toolName}`);
+    toast.classList.add(`is-${kind}`);
+    toast.hidden = false;
+    void toast.offsetWidth;
+    toast.classList.add('is-visible');
+
+    this.levelOneCollectibleToastTimer = window.setTimeout(() => {
+      if (this.levelOneCollectibleToastToken !== token) return;
+      toast.classList.add('is-leaving');
+      this.levelOneCollectibleToastTimer = window.setTimeout(() => {
+        if (this.levelOneCollectibleToastToken !== token) return;
+        toast.hidden = true;
+        toast.classList.remove('is-visible', 'is-leaving', 'is-board', 'is-brush');
+        this.levelOneCollectibleToastTimer = undefined;
+      }, reduceMotion ? 1 : 280);
+    }, 2000);
   }
 
   private setPowerUpMessage(
@@ -2467,17 +2512,37 @@ class NumberConnectApp {
 
   private async showLevelOnePaintingReveal(): Promise<void> {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.levelOnePaintingReveal.classList.remove('is-active', 'is-finished', 'is-leaving');
+    this.levelOnePaintingReveal.classList.remove(
+      'is-active',
+      'is-tools-intro',
+      'is-tools-leaving',
+      'is-painting',
+      'is-finished',
+      'is-leaving',
+    );
     this.levelOnePaintingReveal.hidden = false;
     void this.levelOnePaintingReveal.offsetWidth;
-    this.levelOnePaintingReveal.classList.add('is-active');
+    this.levelOnePaintingReveal.classList.add('is-active', 'is-tools-intro');
+    await waitFor(reduceMotion ? 480 : 900);
+    this.levelOnePaintingReveal.classList.remove('is-tools-intro');
+    this.levelOnePaintingReveal.classList.add('is-tools-leaving');
+    await waitFor(reduceMotion ? 1 : 220);
+    this.levelOnePaintingReveal.classList.remove('is-tools-leaving');
+    this.levelOnePaintingReveal.classList.add('is-painting');
     await waitFor(reduceMotion ? 120 : 1900);
     this.levelOnePaintingReveal.classList.add('is-finished');
-    await waitFor(reduceMotion ? 620 : 1050);
+    await waitFor(reduceMotion ? 620 : 900);
     this.levelOnePaintingReveal.classList.add('is-leaving');
     await waitFor(reduceMotion ? 1 : 180);
     this.levelOnePaintingReveal.hidden = true;
-    this.levelOnePaintingReveal.classList.remove('is-active', 'is-finished', 'is-leaving');
+    this.levelOnePaintingReveal.classList.remove(
+      'is-active',
+      'is-tools-intro',
+      'is-tools-leaving',
+      'is-painting',
+      'is-finished',
+      'is-leaving',
+    );
   }
 
   private showCollectionResult(): void {

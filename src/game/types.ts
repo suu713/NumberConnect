@@ -143,7 +143,7 @@ export interface BoardSessionInput {
   level: LevelData;
   hiddenCells: Set<string>;
   numberOffset?: number;
-  paintCollectibleIndex?: number;
+  boardCollectibleIndex?: number;
   brushCollectibleIndex?: number;
   completionGemColors?: readonly string[];
   showNextNumber: boolean;
@@ -153,8 +153,8 @@ export interface BoardSessionInput {
   boardZoomEnabled: boolean;
   mode: GameMode;
   onProgress: (current: number, total: number) => void;
-  onPaintCollectible?: () => void;
-  onBrushCollectible?: () => void;
+  onBoardCollectible?: (playReward: boolean) => void;
+  onBrushCollectible?: (playReward: boolean) => void;
   onWrong: (message: string) => void;
   onComplete: () => void;
   onNeighborhoodPreview?: (preview: BoardNeighborhoodPreview | null) => void;
