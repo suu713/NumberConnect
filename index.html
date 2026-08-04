@@ -131,6 +131,14 @@
 
       <section id="play-screen" class="screen play-screen" hidden aria-label="游戏界面">
         <header class="game-header">
+          <div id="level-one-collectible-toast" class="level-one-collectible-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+            <span class="level-one-collectible-toast-tool" aria-hidden="true">
+              <span class="level-one-collectible-toast-board"><i></i></span>
+              <img class="level-one-collectible-toast-brush" src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" />
+            </span>
+            <span class="level-one-collectible-toast-copy"><small>已获得</small><strong id="level-one-collectible-toast-label">画板</strong></span>
+            <span class="level-one-collectible-toast-check" aria-hidden="true">✓</span>
+          </div>
           <div class="game-heading">
             <button id="play-level-button" class="play-level-button" type="button" aria-haspopup="dialog" aria-controls="level-picker-dialog"><span id="play-level-label">关卡 1</span></button>
             <span id="play-lives" class="life-counter" role="status" aria-live="polite" aria-label="生命值 3" hidden>♥♥♥</span>
@@ -157,8 +165,8 @@
                 <span class="level-progress-star level-progress-star--final" data-milestone="108" style="--milestone-position: 100%" title="108">
                   <span aria-hidden="true">★</span><small>108</small>
                 </span>
-                <span id="level-progress-paint-marker" class="level-progress-collectible level-progress-collectible--paint" role="img" hidden>
-                  <span aria-hidden="true"><i></i><i></i><i></i></span>
+                <span id="level-progress-board-marker" class="level-progress-collectible level-progress-collectible--board" role="img" hidden>
+                  <span aria-hidden="true"><i></i></span>
                 </span>
                 <span id="level-progress-brush-marker" class="level-progress-collectible level-progress-collectible--brush" role="img" hidden>
                   <img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" />
@@ -193,12 +201,32 @@
         <div id="level-one-painting-reveal" class="level-one-painting-reveal" role="status" aria-live="assertive" hidden>
           <section class="level-one-painting-reveal-card">
             <span class="level-one-painting-reveal-kicker">关卡 1 · 最终画作</span>
-            <div class="level-one-painting-reveal-canvas">
-              <img class="level-one-painting-reveal-base" src="./level-one-landscape.png" alt="" draggable="false" />
-              <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-landscape.png" alt="" draggable="false" /></span>
-              <span class="level-one-painting-pigment" aria-hidden="true"><i></i><i></i><i></i></span>
-              <img class="level-one-painting-brush" src="./ui/powerups/watercolor-brush.png" alt="" aria-hidden="true" draggable="false" />
-              <span class="level-one-painting-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <div class="level-one-painting-tools-intro" aria-hidden="true">
+              <span class="level-one-painting-tools-glow"></span>
+              <span class="level-one-painting-tool level-one-painting-tool--board">
+                <span class="level-one-painting-tool-icon">
+                  <span class="level-one-painting-tool-board-icon"><i></i></span>
+                </span>
+                <span class="level-one-painting-tool-copy"><small>已获得</small><strong>画板</strong></span>
+                <span class="level-one-painting-tool-check">✓</span>
+              </span>
+              <span class="level-one-painting-tools-join">+</span>
+              <span class="level-one-painting-tool level-one-painting-tool--brush">
+                <span class="level-one-painting-tool-icon">
+                  <img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" />
+                </span>
+                <span class="level-one-painting-tool-copy"><small>已获得</small><strong>画笔</strong></span>
+                <span class="level-one-painting-tool-check">✓</span>
+              </span>
+              <strong class="level-one-painting-tools-ready">创作工具已集齐</strong>
+            </div>
+            <div class="level-one-painting-board" aria-label="完成后的画板作品">
+              <div class="level-one-painting-reveal-canvas">
+                <img class="level-one-painting-reveal-base" src="./level-one-landscape.png" alt="" draggable="false" />
+                <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-landscape.png" alt="" draggable="false" /></span>
+                <img class="level-one-painting-brush" src="./ui/powerups/watercolor-brush.png" alt="" aria-hidden="true" draggable="false" />
+                <span class="level-one-painting-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              </div>
             </div>
             <h2>完成画作！</h2>
           </section>
@@ -399,15 +427,18 @@
         <button class="level-one-mission-close" type="submit" value="cancel" aria-label="关闭关卡任务">×</button>
         <div class="level-one-mission-heading">
           <span>关卡 1 · 创作任务</span>
-          <h2 id="level-one-mission-title">获得颜料和画笔以完成这幅画！</h2>
-          <p id="level-one-mission-description">沿着数字前进，找到藏在三个阶段里的创作工具。</p>
+          <h2 id="level-one-mission-title">获得画板和画笔以完成这幅画！</h2>
+          <p id="level-one-mission-description">沿着数字前进，找到藏在三个阶段里的两件创作工具。</p>
         </div>
         <figure class="level-one-mission-artwork">
-          <img src="./level-one-landscape.png" alt="尚未完成的风景画预览" draggable="false" />
-          <figcaption><strong>待完成画作</strong><small>完成关卡后揭晓</small></figcaption>
+          <span class="level-one-mission-artwork-preview">
+            <img src="./level-one-landscape.png" alt="结算画作的模糊预览" draggable="false" />
+            <i class="level-one-mission-preview-haze" aria-hidden="true"></i>
+          </span>
+          <figcaption><strong>结算画作预览</strong><small>通关后清晰呈现</small></figcaption>
         </figure>
-        <div class="level-one-mission-items" aria-label="需要收集颜料和画笔">
-          <span><span class="level-one-mission-paint" aria-hidden="true"><i></i><i></i><i></i></span><b>颜料</b><small>阶段 2</small></span>
+        <div class="level-one-mission-items" aria-label="需要收集画板和画笔">
+          <span><span class="level-one-mission-board" aria-hidden="true"><i></i></span><b>画板</b><small>阶段 2</small></span>
           <i aria-hidden="true"></i>
           <span><img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" /><b>画笔</b><small>阶段 3</small></span>
         </div>

@@ -3,7 +3,7 @@ import levelsJson from '../../public/levels/levels.json';
 import { decodeCompactLevelCollection } from './levelDataFormat';
 import {
   chooseLevelOneBrushCellIndex,
-  chooseLevelOnePaintCellIndex,
+  chooseLevelOneBoardCellIndex,
   createLevelOneStages,
   LEVEL_ONE_STAGE_DEFINITIONS,
   LEVEL_ONE_STAR_MILESTONES,
@@ -40,9 +40,9 @@ describe('level one stages', () => {
     expect(LEVEL_ONE_STAR_MILESTONES).toEqual([24, 60, 108]);
   });
 
-  it('chooses the paint cell away from the second stage endpoints', () => {
-    expect(chooseLevelOnePaintCellIndex(36, () => 0)).toBe(8);
-    expect(chooseLevelOnePaintCellIndex(36, () => 0.999999)).toBe(27);
+  it('chooses the drawing-board cell away from the second stage endpoints', () => {
+    expect(chooseLevelOneBoardCellIndex(36, () => 0)).toBe(8);
+    expect(chooseLevelOneBoardCellIndex(36, () => 0.999999)).toBe(27);
   });
 
   it('chooses the brush cell away from the third stage endpoints', () => {

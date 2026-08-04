@@ -91,7 +91,7 @@ const chooseLevelOneCollectibleCellIndex = (
   return firstCandidate + Math.floor(sample * candidateCount);
 };
 
-export const chooseLevelOnePaintCellIndex = (
+export const chooseLevelOneBoardCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
 ): number => chooseLevelOneCollectibleCellIndex(cellCount, random);
