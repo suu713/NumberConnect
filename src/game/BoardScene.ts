@@ -69,6 +69,10 @@ interface BoardView {
   ballColor: number;
 }
 
+interface BoardTransitionOptions {
+  effect?: 'slide' | 'level-two-paint';
+}
+
 const COLORS = {
   text: '#ffffff',
   revealedHiddenText: '#bdd0e7',
@@ -680,7 +684,10 @@ export class BoardScene extends Phaser.Scene {
     this.entranceAnimating = false;
   }
 
-  public async transitionTo(session: BoardSessionInput): Promise<void> {
+  public async transitionTo(
+    session: BoardSessionInput,
+    { effect = 'slide' }: BoardTransitionOptions = {},
+  ): Promise<void> {
     if (!this.view) {
       this.setBoard(session);
       return;
@@ -694,11 +701,6 @@ export class BoardScene extends Phaser.Scene {
     this.stopHintPulse();
     this.disableViewInput(this.view);
     const oldView = this.view;
-    const distance = (
-      Math.max(this.scale.height, 720)
-      + oldView.panelHeight * Math.abs(oldView.root.scaleY) * 0.5
-      + 100
-    );
 
     this.session = session;
     this.connection = this.createConnectionProgress(session);
@@ -711,6 +713,17 @@ export class BoardScene extends Phaser.Scene {
     this.pointerLineTarget = undefined;
     this.wrongFeedbackActive = false;
     this.cellSelectionHandler = undefined;
+
+    if (effect === 'level-two-paint') {
+      await this.transitionWithPaintMelt(oldView, session);
+      return;
+    }
+
+    const distance = (
+      Math.max(this.scale.height, 720)
+      + oldView.panelHeight * Math.abs(oldView.root.scaleY) * 0.5
+      + 100
+    );
     const newView = this.buildView(session, distance);
     this.view = newView;
     this.applyBoardViewport(newView, distance);
@@ -731,6 +744,231 @@ export class BoardScene extends Phaser.Scene {
     this.transitioning = false;
     this.locked = this.paused
       || this.connection?.complete === true;
+  }
+
+  private async transitionWithPaintMelt(
+    oldView: BoardView,
+    session: BoardSessionInput,
+  ): Promise<void> {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cells = [...oldView.cells.values()].sort((left, right) => left.index - right.index);
+    const uniqueCoordinates = (values: readonly number[]): number[] => (
+      [...new Set(values)].sort((left, right) => left - right)
+    );
+    const coordinateStep = (values: readonly number[], fallback: number): number => {
+      const coordinates = uniqueCoordinates(values);
+      const gaps = coordinates
+        .slice(1)
+        .map((value, index) => value - coordinates[index])
+        .filter((gap) => gap > 0.5);
+      return gaps.length > 0 ? Math.min(...gaps) : fallback;
+    };
+    const xCoordinates = uniqueCoordinates(cells.map((cell) => cell.circle.x));
+    const yCoordinates = uniqueCoordinates(cells.map((cell) => cell.circle.y));
+    const stepX = coordinateStep(xCoordinates, oldView.radius * 2.5);
+    const stepY = coordinateStep(yCoordinates, oldView.radius * 2.5);
+    const minX = Math.min(...xCoordinates);
+    const maxX = Math.max(...xCoordinates);
+    const minY = Math.min(...yCoordinates);
+    const maxY = Math.max(...yCoordinates);
+    const creamCenterX = (minX + maxX) * 0.5;
+    const creamCenterY = (minY + maxY) * 0.5;
+    const creamWidth = maxX - minX + stepX * 1.06;
+    const creamHeight = maxY - minY + stepY * 1.04;
+    const edgeDepth = Math.min(oldView.radius * 1.18, Math.min(stepX, stepY) * 0.48);
+
+    const creamSheet = this.add.graphics();
+    creamSheet.fillStyle(oldView.ballColor, 0.99);
+    creamSheet.fillRoundedRect(
+      -creamWidth * 0.5 + edgeDepth * 0.22,
+      -creamHeight * 0.5 + edgeDepth * 0.22,
+      creamWidth - edgeDepth * 0.44,
+      creamHeight - edgeDepth * 0.44,
+      edgeDepth * 1.18,
+    );
+    xCoordinates.forEach((x, index) => {
+      const offsetX = x - creamCenterX;
+      const width = stepX * (index % 2 === 0 ? 1.04 : 0.92);
+      creamSheet.fillEllipse(offsetX, -creamHeight * 0.5 + edgeDepth * 0.42, width, edgeDepth * 1.12);
+      creamSheet.fillEllipse(offsetX, creamHeight * 0.5 - edgeDepth * 0.36, width * 0.95, edgeDepth * 1.18);
+    });
+    yCoordinates.forEach((y, index) => {
+      const offsetY = y - creamCenterY;
+      const height = stepY * (index % 2 === 0 ? 1.02 : 0.9);
+      creamSheet.fillEllipse(-creamWidth * 0.5 + edgeDepth * 0.38, offsetY, edgeDepth * 1.12, height);
+      creamSheet.fillEllipse(creamWidth * 0.5 - edgeDepth * 0.34, offsetY, edgeDepth * 1.16, height * 0.94);
+    });
+    creamSheet.fillStyle(0xffffff, 0.12);
+    creamSheet.fillEllipse(
+      -creamWidth * 0.14,
+      -creamHeight * 0.18,
+      creamWidth * 0.42,
+      Math.max(8, edgeDepth * 0.42),
+    );
+    creamSheet.fillStyle(0x2f7137, 0.12);
+    creamSheet.fillEllipse(
+      creamWidth * 0.2,
+      creamHeight * 0.21,
+      creamWidth * 0.34,
+      Math.max(7, edgeDepth * 0.34),
+    );
+    creamSheet
+      .setPosition(creamCenterX, creamCenterY)
+      .setScale(0.985, 0.86)
+      .setAlpha(0);
+    oldView.root.add(creamSheet);
+
+    const blobDiameter = oldView.radius * 1.68;
+    const blobScaleX = Math.max(1.08, stepX * 1.12 / blobDiameter);
+    const blobScaleY = Math.max(1.08, stepY * 1.12 / blobDiameter);
+    const creamBlobs = cells.map((cell, index) => {
+      const blob = this.add.graphics();
+      const radius = oldView.radius * 0.84;
+      blob.fillStyle(oldView.ballColor, 0.99);
+      blob.fillCircle(0, 0, radius);
+      blob.fillCircle(-radius * 0.42, radius * 0.12, radius * 0.58);
+      blob.fillCircle(radius * 0.38, -radius * 0.08, radius * 0.63);
+      blob.fillEllipse(
+        index % 2 === 0 ? radius * 0.12 : -radius * 0.14,
+        radius * 0.43,
+        radius * 1.24,
+        radius * 0.58,
+      );
+      blob.fillStyle(0xffffff, 0.11);
+      blob.fillEllipse(-radius * 0.2, -radius * 0.22, radius * 0.82, radius * 0.25);
+      blob
+        .setPosition(cell.circle.x, cell.circle.y)
+        .setScale(0.74, 0.8)
+        .setAlpha(0);
+      oldView.root.add(blob);
+      return blob;
+    });
+
+    if (reducedMotion) {
+      oldView.root.setAlpha(0);
+    } else {
+      this.tweens.add({
+        targets: [oldView.lines, oldView.solutionLines, oldView.pointerLine],
+        alpha: 0,
+        duration: 180,
+        ease: 'Sine.easeOut',
+      });
+      cells.forEach((cell) => {
+        this.tweens.add({
+          targets: [
+            cell.label,
+            cell.questionMark,
+            cell.glow,
+            ...(cell.boardMarker ? [cell.boardMarker] : []),
+            ...(cell.brushMarker ? [cell.brushMarker] : []),
+          ],
+          alpha: 0,
+          delay: Math.min(160, cell.index * 4),
+          duration: 120,
+          ease: 'Sine.easeIn',
+        });
+      });
+
+      const melts = cells.map((cell, index) => new Promise<void>((resolve) => {
+        const delay = (index % 6) * 12 + (Math.floor(index / 6) % 2) * 8;
+        const cellTargets = [cell.liquidRing, cell.circle, cell.hollowRing];
+        const originY = cell.circle.y;
+        this.tweens.add({
+          targets: cellTargets,
+          y: originY + oldView.radius * 0.16,
+          scaleX: 1.12,
+          scaleY: 0.62,
+          alpha: 0.88,
+          delay,
+          duration: 180,
+          ease: 'Sine.easeInOut',
+          onComplete: () => {
+            this.tweens.add({
+              targets: cellTargets,
+              y: originY + oldView.radius * 0.42,
+              scaleX: 1.48,
+              scaleY: 0.24,
+              alpha: 0,
+              duration: 230,
+              ease: 'Cubic.easeOut',
+              onComplete: () => resolve(),
+            });
+          },
+        });
+        this.tweens.add({
+          targets: creamBlobs[index],
+          y: originY + oldView.radius * 0.13,
+          alpha: 1,
+          scaleX: blobScaleX * (index % 2 === 0 ? 1.03 : 0.97),
+          scaleY: blobScaleY * (index % 3 === 0 ? 1.04 : 0.98),
+          angle: index % 2 === 0 ? 2.5 : -2.5,
+          delay: 72 + delay,
+          duration: 390,
+          ease: 'Sine.easeOut',
+        });
+      }));
+      const sheet = new Promise<void>((resolve) => {
+        this.tweens.add({
+          targets: creamSheet,
+          alpha: 1,
+          scaleX: 1,
+          scaleY: 1,
+          delay: 280,
+          duration: 310,
+          ease: 'Sine.easeOut',
+          onComplete: () => resolve(),
+        });
+      });
+      await Promise.all([...melts, sheet]);
+      await new Promise<void>((resolve) => this.time.delayedCall(120, resolve));
+      await new Promise<void>((resolve) => {
+        this.tweens.add({
+          targets: oldView.root,
+          alpha: 0,
+          duration: 140,
+          ease: 'Sine.easeIn',
+          onComplete: () => resolve(),
+        });
+      });
+    }
+
+    oldView.root.destroy(true);
+    const newView = this.buildView(session, 0);
+    this.view = newView;
+    this.applyBoardViewport(newView);
+    this.refreshView();
+    this.stopHintPulse();
+
+    const targetX = newView.root.x;
+    const targetY = newView.root.y;
+    const targetScaleX = newView.root.scaleX;
+    const targetScaleY = newView.root.scaleY;
+    if (reducedMotion) {
+      newView.root.setAlpha(1);
+    } else {
+      newView.root
+        .setAlpha(0)
+        .setPosition(targetX, targetY)
+        .setScale(targetScaleX * 0.975, targetScaleY * 0.975);
+      await new Promise<void>((resolve) => {
+        this.tweens.add({
+          targets: newView.root,
+          alpha: 1,
+          x: targetX,
+          y: targetY,
+          scaleX: targetScaleX,
+          scaleY: targetScaleY,
+          duration: 320,
+          ease: 'Cubic.easeOut',
+          onComplete: () => resolve(),
+        });
+      });
+    }
+
+    this.transitioning = false;
+    this.locked = this.paused
+      || this.connection?.complete === true;
+    if (!this.locked) this.refreshView();
   }
 
   public async showCompletion({ revealImage = false }: { revealImage?: boolean } = {}): Promise<void> {
@@ -1196,7 +1434,7 @@ export class BoardScene extends Phaser.Scene {
     const viewportCenterX = width * 0.5;
     const centerX = 0;
     const centerY = height * 0.5;
-    const ballColor = levelBallColor(session.level.levelId);
+    const ballColor = session.ballColor ?? levelBallColor(session.level.levelId);
     const positions = new Map<string, { x: number; y: number }>();
     const isHex = session.level.boardShape === BoardShape.Hex;
     const raw = session.level.activeCells.map((cell) => ({

@@ -200,7 +200,7 @@
         </header>
         <div id="level-one-painting-reveal" class="level-one-painting-reveal" role="status" aria-live="assertive" hidden>
           <section class="level-one-painting-reveal-card">
-            <span class="level-one-painting-reveal-kicker">关卡 1 · 最终画作</span>
+            <span id="artwork-painting-reveal-kicker" class="level-one-painting-reveal-kicker">关卡 1 · 最终画作</span>
             <div class="level-one-painting-tools-intro" aria-hidden="true">
               <span class="level-one-painting-tools-glow"></span>
               <span class="level-one-painting-tool level-one-painting-tool--board">
@@ -229,6 +229,23 @@
               </div>
             </div>
             <h2>完成画作！</h2>
+          </section>
+        </div>
+        <div id="level-two-paint-reveal" class="level-two-paint-reveal" role="status" aria-live="assertive" hidden>
+          <section class="level-two-paint-reveal-card">
+            <span class="level-two-paint-reveal-kicker">关卡 2 · 颜料收集</span>
+            <div class="level-two-paint-reveal-scene" aria-label="草绿色油漆正在注入油漆桶">
+              <span class="level-two-paint-reveal-glow" aria-hidden="true"></span>
+              <span class="level-two-paint-source" aria-hidden="true"><i></i></span>
+              <span class="level-two-paint-stream" aria-hidden="true"></span>
+              <span class="level-two-paint-splash" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="level-two-paint-bucket" aria-hidden="true">
+                <img src="./ui/powerups/paint-bucket.png" alt="" draggable="false" />
+                <i class="level-two-paint-bucket-surface"></i>
+              </span>
+            </div>
+            <h2>收集完成！</h2>
+            <p>草绿色颜料已经装满油漆桶</p>
           </section>
         </div>
         <div id="game-host" class="game-host" aria-label="数字连接棋盘"></div>
@@ -426,7 +443,7 @@
       <form method="dialog" class="level-one-mission-card">
         <button class="level-one-mission-close" type="submit" value="cancel" aria-label="关闭关卡任务">×</button>
         <div class="level-one-mission-heading">
-          <span>关卡 1 · 创作任务</span>
+          <span id="artwork-mission-kicker">关卡 1 · 创作任务</span>
           <h2 id="level-one-mission-title">获得画板和画笔以完成这幅画！</h2>
           <p id="level-one-mission-description">沿着数字前进，找到藏在三个阶段里的两件创作工具。</p>
         </div>
@@ -443,6 +460,31 @@
           <span><img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" /><b>画笔</b><small>阶段 3</small></span>
         </div>
         <button class="level-one-mission-start" type="submit" value="start">开始闯关</button>
+      </form>
+    </dialog>
+
+    <dialog id="level-two-mission-dialog" class="level-two-mission-dialog" aria-labelledby="level-two-mission-title" aria-describedby="level-two-mission-description">
+      <form method="dialog" class="level-two-mission-card">
+        <button class="level-two-mission-close" type="submit" value="cancel" aria-label="关闭关卡 2 提示">×</button>
+        <div class="level-two-mission-heading">
+          <span>关卡 2 · 颜料任务</span>
+          <h2 id="level-two-mission-title">连接数字收集颜料！</h2>
+          <p id="level-two-mission-description">完成三个连续阶段，让数字轨迹把油漆桶一点点装满。</p>
+        </div>
+        <figure class="level-two-mission-paint">
+          <i class="level-two-mission-paint-halo" aria-hidden="true"></i>
+          <i class="level-two-mission-paint-splash" aria-hidden="true"></i>
+          <img src="./ui/powerups/paint-bucket.png" alt="油漆桶" draggable="false" />
+          <figcaption><strong>收集草绿色颜料</strong><small>沿数字顺序完成三张棋盘</small></figcaption>
+        </figure>
+        <div class="level-two-mission-stages" aria-label="三个阶段，共 100 个数字">
+          <span><b>25</b><small>阶段 1</small></span>
+          <i aria-hidden="true"></i>
+          <span><b>60</b><small>阶段 2</small></span>
+          <i aria-hidden="true"></i>
+          <span><b>100</b><small>阶段 3</small></span>
+        </div>
+        <button class="level-two-mission-start" type="submit" value="start">开始游戏</button>
       </form>
     </dialog>
 
