@@ -143,6 +143,7 @@ export interface BoardSessionInput {
   level: LevelData;
   hiddenCells: Set<string>;
   numberOffset?: number;
+  ballColor?: number;
   boardCollectibleIndex?: number;
   brushCollectibleIndex?: number;
   completionGemColors?: readonly string[];
