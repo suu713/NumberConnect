@@ -1,7 +1,11 @@
 import { BoardShape, type Cell, type LevelData } from './types';
 
-export const LEVEL_ONE_TOTAL = 108;
-export const LEVEL_ONE_STAR_MILESTONES = [24, 60, 108] as const;
+export const LEVEL_ONE_TOTAL = 25;
+export const LEVEL_ONE_STAR_MILESTONES = [9, 25] as const;
+export const LEVEL_ONE_PALETTE_STAGE_INDEX = 0;
+export const LEVEL_ONE_BRUSH_STAGE_INDEX = 1;
+export const LEVEL_ONE_BOARD_STAGE_INDEX = 1;
+export const LEVEL_ONE_BALL_COLOR = 0xa5489d;
 
 export interface LevelOneStageDefinition {
   columns: number;
@@ -10,9 +14,8 @@ export interface LevelOneStageDefinition {
 }
 
 export const LEVEL_ONE_STAGE_DEFINITIONS: readonly LevelOneStageDefinition[] = [
-  { columns: 4, rows: 6, numberOffset: 0 },
-  { columns: 6, rows: 6, numberOffset: 24 },
-  { columns: 6, rows: 8, numberOffset: 60 },
+  { columns: 3, rows: 3, numberOffset: 0 },
+  { columns: 4, rows: 4, numberOffset: 9 },
 ];
 
 const activeCellsFor = (columns: number, rows: number): Cell[] => (
@@ -59,20 +62,10 @@ const createIntroStage = (
   };
 };
 
-const isSixByEightLevel = (level: LevelData): boolean => (
-  level.columns === 6
-  && level.rows === 8
-  && level.solutionPath.length === 48
-  && level.activeCells.length === 48
-);
-
 export const createLevelOneStages = (source: LevelData): LevelData[] => {
   const first = createIntroStage(source, LEVEL_ONE_STAGE_DEFINITIONS[0], 'horizontal');
   const second = createIntroStage(source, LEVEL_ONE_STAGE_DEFINITIONS[1], 'vertical');
-  const third = isSixByEightLevel(source)
-    ? source
-    : createIntroStage(source, LEVEL_ONE_STAGE_DEFINITIONS[2], 'horizontal');
-  return [first, second, third];
+  return [first, second];
 };
 
 export const levelOneStageTotal = (stages: readonly LevelData[]): number => (
@@ -81,22 +74,41 @@ export const levelOneStageTotal = (stages: readonly LevelData[]): number => (
 
 const chooseLevelOneCollectibleCellIndex = (
   cellCount: number,
+  startRatio: number,
+  endRatio: number,
   random: () => number = Math.random,
 ): number => {
   const normalizedCount = Math.max(1, Math.floor(cellCount));
-  const edgePadding = Math.min(8, Math.floor((normalizedCount - 1) / 2));
-  const firstCandidate = edgePadding;
-  const candidateCount = Math.max(1, normalizedCount - edgePadding * 2);
+  if (normalizedCount <= 2) {
+    const sample = Math.max(0, Math.min(0.999999, random()));
+    return Math.floor(sample * normalizedCount);
+  }
+  const lastIndex = normalizedCount - 1;
+  const lastInteriorIndex = lastIndex - 1;
+  const firstCandidate = Math.max(1, Math.min(
+    lastInteriorIndex,
+    Math.round(lastIndex * startRatio),
+  ));
+  const lastCandidate = Math.max(firstCandidate, Math.min(
+    lastInteriorIndex,
+    Math.round(lastIndex * endRatio),
+  ));
+  const candidateCount = lastCandidate - firstCandidate + 1;
   const sample = Math.max(0, Math.min(0.999999, random()));
   return firstCandidate + Math.floor(sample * candidateCount);
 };
 
+export const chooseLevelOnePaletteCellIndex = (
+  cellCount: number,
+  random: () => number = Math.random,
+): number => chooseLevelOneCollectibleCellIndex(cellCount, 0.35, 0.65, random);
+
 export const chooseLevelOneBoardCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
-): number => chooseLevelOneCollectibleCellIndex(cellCount, random);
+): number => chooseLevelOneCollectibleCellIndex(cellCount, 0.58, 0.8, random);
 
 export const chooseLevelOneBrushCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
-): number => chooseLevelOneCollectibleCellIndex(cellCount, random);
+): number => chooseLevelOneCollectibleCellIndex(cellCount, 0.2, 0.42, random);

@@ -4,6 +4,7 @@ import { decodeCompactLevelCollection } from './levelDataFormat';
 import {
   chooseLevelOneBrushCellIndex,
   chooseLevelOneBoardCellIndex,
+  chooseLevelOnePaletteCellIndex,
   createLevelOneStages,
   LEVEL_ONE_STAGE_DEFINITIONS,
   LEVEL_ONE_STAR_MILESTONES,
@@ -16,37 +17,37 @@ describe('level one stages', () => {
   const source = decodeCompactLevelCollection(levelsJson, false)[0];
   const stages = createLevelOneStages(source);
 
-  it('uses 4×6, 6×6, and 6×8 boards with 108 cells in total', () => {
+  it('uses 3×3 and 4×4 boards with 25 cells in total', () => {
     expect(stages.map(({ columns, rows }) => [columns, rows])).toEqual([
-      [4, 6],
-      [6, 6],
-      [6, 8],
+      [3, 3],
+      [4, 4],
     ]);
-    expect(stages.map((stage) => stage.solutionPath.length)).toEqual([24, 36, 48]);
+    expect(stages.map((stage) => stage.solutionPath.length)).toEqual([9, 16]);
     expect(levelOneStageTotal(stages)).toBe(LEVEL_ONE_TOTAL);
   });
 
-  it('keeps every stage path connected and preserves the original level as stage three', () => {
+  it('keeps both simple stage paths connected', () => {
     stages.forEach((stage) => {
       expect(stage.solutionPath.every((cell, index) => (
         index === 0 || areNeighborCells(stage.solutionPath[index - 1], cell, stage.boardShape)
       ))).toBe(true);
     });
-    expect(stages[2]).toBe(source);
   });
 
   it('defines continuous number offsets and the requested star milestones', () => {
-    expect(LEVEL_ONE_STAGE_DEFINITIONS.map(({ numberOffset }) => numberOffset)).toEqual([0, 24, 60]);
-    expect(LEVEL_ONE_STAR_MILESTONES).toEqual([24, 60, 108]);
+    expect(LEVEL_ONE_STAGE_DEFINITIONS.map(({ numberOffset }) => numberOffset)).toEqual([0, 9]);
+    expect(LEVEL_ONE_STAR_MILESTONES).toEqual([9, 25]);
   });
 
-  it('chooses the drawing-board cell away from the second stage endpoints', () => {
-    expect(chooseLevelOneBoardCellIndex(36, () => 0)).toBe(8);
-    expect(chooseLevelOneBoardCellIndex(36, () => 0.999999)).toBe(27);
+  it('keeps the palette inside the first path', () => {
+    expect(chooseLevelOnePaletteCellIndex(9, () => 0)).toBe(3);
+    expect(chooseLevelOnePaletteCellIndex(9, () => 0.999999)).toBe(5);
   });
 
-  it('chooses the brush cell away from the third stage endpoints', () => {
-    expect(chooseLevelOneBrushCellIndex(48, () => 0)).toBe(8);
-    expect(chooseLevelOneBrushCellIndex(48, () => 0.999999)).toBe(39);
+  it('places the brush before the drawing board in separate parts of stage two', () => {
+    expect(chooseLevelOneBrushCellIndex(16, () => 0)).toBe(3);
+    expect(chooseLevelOneBrushCellIndex(16, () => 0.999999)).toBe(6);
+    expect(chooseLevelOneBoardCellIndex(16, () => 0)).toBe(9);
+    expect(chooseLevelOneBoardCellIndex(16, () => 0.999999)).toBe(12);
   });
 });

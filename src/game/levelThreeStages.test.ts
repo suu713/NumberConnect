@@ -21,7 +21,7 @@ describe('level three stages', () => {
   const source = decodeCompactLevelCollection(levelsJson, false)[2];
   const stages = createLevelThreeStages(source);
 
-  it('copies the level-two boards and adds a fourth board for 150 cells', () => {
+  it('retains its four independent legacy boards for 150 cells', () => {
     expect(stages.map(({ columns, rows }) => [columns, rows])).toEqual([
       [5, 5],
       [5, 7],
