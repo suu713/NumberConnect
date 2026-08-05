@@ -8,12 +8,12 @@ import {
 } from './levelThreeArtwork';
 
 describe('level three artwork mapping', () => {
-  it('maps all 108 level numbers to unique artwork slots', () => {
-    expect(LEVEL_THREE_ARTWORK_TILE_COUNT).toBe(108);
-    expect(LEVEL_THREE_ARTWORK_COLORS).toHaveLength(108);
-    expect(new Set(LEVEL_THREE_ARTWORK_SLOT_BY_NUMBER).size).toBe(108);
+  it('maps all 150 level numbers to unique artwork slots', () => {
+    expect(LEVEL_THREE_ARTWORK_TILE_COUNT).toBe(150);
+    expect(LEVEL_THREE_ARTWORK_COLORS).toHaveLength(150);
+    expect(new Set(LEVEL_THREE_ARTWORK_SLOT_BY_NUMBER).size).toBe(150);
     expect([...LEVEL_THREE_ARTWORK_SLOT_BY_NUMBER].sort((a, b) => a - b)).toEqual(
-      Array.from({ length: 108 }, (_, index) => index),
+      Array.from({ length: 150 }, (_, index) => index),
     );
   });
 

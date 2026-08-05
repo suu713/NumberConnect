@@ -145,6 +145,7 @@ export interface BoardSessionInput {
   hiddenCells: Set<string>;
   numberOffset?: number;
   ballColor?: number;
+  paletteCollectibleIndex?: number;
   boardCollectibleIndex?: number;
   brushCollectibleIndex?: number;
   artworkCellColors?: readonly number[];
@@ -158,6 +159,7 @@ export interface BoardSessionInput {
   collectiblePresentation?: 'standard' | 'level-three';
   mode: GameMode;
   onProgress: (current: number, total: number) => void;
+  onPaletteCollectible?: (playReward: boolean) => void;
   onBoardCollectible?: (playReward: boolean) => void;
   onBrushCollectible?: (playReward: boolean) => void;
   onWrong: (message: string) => void;

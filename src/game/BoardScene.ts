@@ -45,6 +45,7 @@ interface CellView {
   hollowRing: CellShape;
   glow: CellShape;
   label: Phaser.GameObjects.Text;
+  paletteMarker?: Phaser.GameObjects.Container;
   boardMarker?: Phaser.GameObjects.Container;
   brushMarker?: Phaser.GameObjects.Container;
   collectibleDot?: Phaser.GameObjects.Arc;
@@ -71,10 +72,6 @@ interface BoardView {
   panelWidth: number;
   panelHeight: number;
   ballColor: number;
-}
-
-interface BoardTransitionOptions {
-  effect?: 'slide' | 'level-two-paint';
 }
 
 const COLORS = {
@@ -297,6 +294,7 @@ export class BoardScene extends Phaser.Scene {
   private boardViewportScroll = { x: 0.5, y: 0.5 };
   private boardCollectibleTriggered = false;
   private brushCollectibleTriggered = false;
+  private paletteCollectibleTriggered = false;
 
   public constructor() {
     super('board');
@@ -355,6 +353,7 @@ export class BoardScene extends Phaser.Scene {
     this.connection = this.createConnectionProgress(session);
     this.boardCollectibleTriggered = false;
     this.brushCollectibleTriggered = false;
+    this.paletteCollectibleTriggered = false;
     this.isDrawing = false;
     this.drawingPointerId = undefined;
     this.drawingNativePointerId = undefined;
@@ -592,6 +591,7 @@ export class BoardScene extends Phaser.Scene {
       cell.hollowRing.setVisible(true).setAlpha(0).setScale(0.72);
       cell.glow.setAlpha(0).setScale(1);
       cell.label.setVisible(false).setAlpha(0).setScale(0.16);
+      cell.paletteMarker?.setAlpha(0).setScale(0.62);
       cell.boardMarker?.setAlpha(0).setScale(0.62);
       cell.brushMarker?.setAlpha(0).setScale(0.62);
       cell.collectibleDot?.setAlpha(0).setScale(0.16);
@@ -692,6 +692,7 @@ export class BoardScene extends Phaser.Scene {
       cell.hollowRing.setAlpha(1).setScale(1);
       cell.glow.setAlpha(1).setScale(1);
       cell.label.setAlpha(1).setScale(1);
+      cell.paletteMarker?.setAlpha(1).setScale(1);
       cell.boardMarker?.setAlpha(1).setScale(1);
       cell.brushMarker?.setAlpha(1).setScale(1);
       cell.collectibleDot?.setAlpha(1).setScale(1);
@@ -711,10 +712,7 @@ export class BoardScene extends Phaser.Scene {
     this.entranceAnimating = false;
   }
 
-  public async transitionTo(
-    session: BoardSessionInput,
-    { effect = 'slide' }: BoardTransitionOptions = {},
-  ): Promise<void> {
+  public async transitionTo(session: BoardSessionInput): Promise<void> {
     if (!this.view) {
       this.setBoard(session);
       return;
@@ -733,6 +731,7 @@ export class BoardScene extends Phaser.Scene {
     this.connection = this.createConnectionProgress(session);
     this.boardCollectibleTriggered = false;
     this.brushCollectibleTriggered = false;
+    this.paletteCollectibleTriggered = false;
     this.boardViewportScroll = { x: 0.5, y: 0.5 };
     this.isDrawing = false;
     this.drawingPointerId = undefined;
@@ -740,11 +739,6 @@ export class BoardScene extends Phaser.Scene {
     this.pointerLineTarget = undefined;
     this.wrongFeedbackActive = false;
     this.cellSelectionHandler = undefined;
-
-    if (effect === 'level-two-paint') {
-      await this.transitionWithPaintMelt(oldView, session);
-      return;
-    }
 
     const distance = (
       Math.max(this.scale.height, 720)
@@ -773,235 +767,6 @@ export class BoardScene extends Phaser.Scene {
       || this.connection?.complete === true;
   }
 
-  private async transitionWithPaintMelt(
-    oldView: BoardView,
-    session: BoardSessionInput,
-  ): Promise<void> {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const cells = [...oldView.cells.values()].sort((left, right) => left.index - right.index);
-    const uniqueCoordinates = (values: readonly number[]): number[] => (
-      [...new Set(values)].sort((left, right) => left - right)
-    );
-    const coordinateStep = (values: readonly number[], fallback: number): number => {
-      const coordinates = uniqueCoordinates(values);
-      const gaps = coordinates
-        .slice(1)
-        .map((value, index) => value - coordinates[index])
-        .filter((gap) => gap > 0.5);
-      return gaps.length > 0 ? Math.min(...gaps) : fallback;
-    };
-    const xCoordinates = uniqueCoordinates(cells.map((cell) => cell.circle.x));
-    const yCoordinates = uniqueCoordinates(cells.map((cell) => cell.circle.y));
-    const stepX = coordinateStep(xCoordinates, oldView.radius * 2.5);
-    const stepY = coordinateStep(yCoordinates, oldView.radius * 2.5);
-    const minX = Math.min(...xCoordinates);
-    const maxX = Math.max(...xCoordinates);
-    const minY = Math.min(...yCoordinates);
-    const maxY = Math.max(...yCoordinates);
-    const creamCenterX = (minX + maxX) * 0.5;
-    const creamCenterY = (minY + maxY) * 0.5;
-    const creamWidth = maxX - minX + stepX * 1.06;
-    const creamHeight = maxY - minY + stepY * 1.04;
-    const edgeDepth = Math.min(oldView.radius * 1.18, Math.min(stepX, stepY) * 0.48);
-
-    const creamSheet = this.add.graphics();
-    creamSheet.fillStyle(oldView.ballColor, 0.99);
-    creamSheet.fillRoundedRect(
-      -creamWidth * 0.5 + edgeDepth * 0.22,
-      -creamHeight * 0.5 + edgeDepth * 0.22,
-      creamWidth - edgeDepth * 0.44,
-      creamHeight - edgeDepth * 0.44,
-      edgeDepth * 1.18,
-    );
-    xCoordinates.forEach((x, index) => {
-      const offsetX = x - creamCenterX;
-      const width = stepX * (index % 2 === 0 ? 1.04 : 0.92);
-      creamSheet.fillEllipse(offsetX, -creamHeight * 0.5 + edgeDepth * 0.42, width, edgeDepth * 1.12);
-      creamSheet.fillEllipse(offsetX, creamHeight * 0.5 - edgeDepth * 0.36, width * 0.95, edgeDepth * 1.18);
-    });
-    yCoordinates.forEach((y, index) => {
-      const offsetY = y - creamCenterY;
-      const height = stepY * (index % 2 === 0 ? 1.02 : 0.9);
-      creamSheet.fillEllipse(-creamWidth * 0.5 + edgeDepth * 0.38, offsetY, edgeDepth * 1.12, height);
-      creamSheet.fillEllipse(creamWidth * 0.5 - edgeDepth * 0.34, offsetY, edgeDepth * 1.16, height * 0.94);
-    });
-    creamSheet.fillStyle(0xffffff, 0.12);
-    creamSheet.fillEllipse(
-      -creamWidth * 0.14,
-      -creamHeight * 0.18,
-      creamWidth * 0.42,
-      Math.max(8, edgeDepth * 0.42),
-    );
-    creamSheet.fillStyle(0x2f7137, 0.12);
-    creamSheet.fillEllipse(
-      creamWidth * 0.2,
-      creamHeight * 0.21,
-      creamWidth * 0.34,
-      Math.max(7, edgeDepth * 0.34),
-    );
-    creamSheet
-      .setPosition(creamCenterX, creamCenterY)
-      .setScale(0.985, 0.86)
-      .setAlpha(0);
-    oldView.root.add(creamSheet);
-
-    const blobDiameter = oldView.radius * 1.68;
-    const blobScaleX = Math.max(1.08, stepX * 1.12 / blobDiameter);
-    const blobScaleY = Math.max(1.08, stepY * 1.12 / blobDiameter);
-    const creamBlobs = cells.map((cell, index) => {
-      const blob = this.add.graphics();
-      const radius = oldView.radius * 0.84;
-      blob.fillStyle(oldView.ballColor, 0.99);
-      blob.fillCircle(0, 0, radius);
-      blob.fillCircle(-radius * 0.42, radius * 0.12, radius * 0.58);
-      blob.fillCircle(radius * 0.38, -radius * 0.08, radius * 0.63);
-      blob.fillEllipse(
-        index % 2 === 0 ? radius * 0.12 : -radius * 0.14,
-        radius * 0.43,
-        radius * 1.24,
-        radius * 0.58,
-      );
-      blob.fillStyle(0xffffff, 0.11);
-      blob.fillEllipse(-radius * 0.2, -radius * 0.22, radius * 0.82, radius * 0.25);
-      blob
-        .setPosition(cell.circle.x, cell.circle.y)
-        .setScale(0.74, 0.8)
-        .setAlpha(0);
-      oldView.root.add(blob);
-      return blob;
-    });
-
-    if (reducedMotion) {
-      oldView.root.setAlpha(0);
-    } else {
-      this.tweens.add({
-        targets: [oldView.lines, oldView.solutionLines, oldView.pointerLine],
-        alpha: 0,
-        duration: 180,
-        ease: 'Sine.easeOut',
-      });
-      cells.forEach((cell) => {
-        this.tweens.add({
-          targets: [
-            cell.label,
-            cell.questionMark,
-            cell.glow,
-            ...(cell.boardMarker ? [cell.boardMarker] : []),
-            ...(cell.brushMarker ? [cell.brushMarker] : []),
-            ...(cell.collectibleDot ? [cell.collectibleDot] : []),
-          ],
-          alpha: 0,
-          delay: Math.min(160, cell.index * 4),
-          duration: 120,
-          ease: 'Sine.easeIn',
-        });
-      });
-
-      const melts = cells.map((cell, index) => new Promise<void>((resolve) => {
-        const delay = (index % 6) * 12 + (Math.floor(index / 6) % 2) * 8;
-        const cellTargets = [
-          cell.liquidRing,
-          cell.circle,
-          cell.hollowRing,
-        ];
-        const originY = cell.circle.y;
-        this.tweens.add({
-          targets: cellTargets,
-          y: originY + oldView.radius * 0.16,
-          scaleX: 1.12,
-          scaleY: 0.62,
-          alpha: 0.88,
-          delay,
-          duration: 180,
-          ease: 'Sine.easeInOut',
-          onComplete: () => {
-            this.tweens.add({
-              targets: cellTargets,
-              y: originY + oldView.radius * 0.42,
-              scaleX: 1.48,
-              scaleY: 0.24,
-              alpha: 0,
-              duration: 230,
-              ease: 'Cubic.easeOut',
-              onComplete: () => resolve(),
-            });
-          },
-        });
-        this.tweens.add({
-          targets: creamBlobs[index],
-          y: originY + oldView.radius * 0.13,
-          alpha: 1,
-          scaleX: blobScaleX * (index % 2 === 0 ? 1.03 : 0.97),
-          scaleY: blobScaleY * (index % 3 === 0 ? 1.04 : 0.98),
-          angle: index % 2 === 0 ? 2.5 : -2.5,
-          delay: 72 + delay,
-          duration: 390,
-          ease: 'Sine.easeOut',
-        });
-      }));
-      const sheet = new Promise<void>((resolve) => {
-        this.tweens.add({
-          targets: creamSheet,
-          alpha: 1,
-          scaleX: 1,
-          scaleY: 1,
-          delay: 280,
-          duration: 310,
-          ease: 'Sine.easeOut',
-          onComplete: () => resolve(),
-        });
-      });
-      await Promise.all([...melts, sheet]);
-      await new Promise<void>((resolve) => this.time.delayedCall(120, resolve));
-      await new Promise<void>((resolve) => {
-        this.tweens.add({
-          targets: oldView.root,
-          alpha: 0,
-          duration: 140,
-          ease: 'Sine.easeIn',
-          onComplete: () => resolve(),
-        });
-      });
-    }
-
-    oldView.root.destroy(true);
-    const newView = this.buildView(session, 0);
-    this.view = newView;
-    this.applyBoardViewport(newView);
-    this.refreshView();
-    this.stopHintPulse();
-
-    const targetX = newView.root.x;
-    const targetY = newView.root.y;
-    const targetScaleX = newView.root.scaleX;
-    const targetScaleY = newView.root.scaleY;
-    if (reducedMotion) {
-      newView.root.setAlpha(1);
-    } else {
-      newView.root
-        .setAlpha(0)
-        .setPosition(targetX, targetY)
-        .setScale(targetScaleX * 0.975, targetScaleY * 0.975);
-      await new Promise<void>((resolve) => {
-        this.tweens.add({
-          targets: newView.root,
-          alpha: 1,
-          x: targetX,
-          y: targetY,
-          scaleX: targetScaleX,
-          scaleY: targetScaleY,
-          duration: 320,
-          ease: 'Cubic.easeOut',
-          onComplete: () => resolve(),
-        });
-      });
-    }
-
-    this.transitioning = false;
-    this.locked = this.paused
-      || this.connection?.complete === true;
-    if (!this.locked) this.refreshView();
-  }
 
   public async showCompletion({ revealImage = false }: { revealImage?: boolean } = {}): Promise<void> {
     if (!this.view || !this.session) return;
@@ -1426,6 +1191,38 @@ export class BoardScene extends Phaser.Scene {
     return this.add.container(x, y, [backing, board]).setVisible(false);
   }
 
+  private createLevelThreePaletteMarker(
+    x: number,
+    y: number,
+    radius: number,
+  ): Phaser.GameObjects.Container {
+    const backing = this.add.graphics();
+    backing.fillStyle(0xffffff, 0.18);
+    backing.fillCircle(0, 0, radius * 0.8);
+    backing.lineStyle(Math.max(1, radius * 0.055), 0xfff0bf, 0.55);
+    backing.strokeCircle(0, 0, radius * 0.8);
+
+    const palette = this.add.graphics();
+    palette.fillStyle(0xf3d59a, 1);
+    palette.lineStyle(Math.max(1, radius * 0.06), 0xa76f37, 0.95);
+    palette.fillEllipse(0, 0, radius * 1.36, radius * 1.08);
+    palette.strokeEllipse(0, 0, radius * 1.36, radius * 1.08);
+    palette.fillStyle(0xffffff, 0.82);
+    palette.fillCircle(radius * 0.37, radius * 0.2, radius * 0.18);
+    [
+      { x: -0.34, y: -0.2, color: 0xf45f72 },
+      { x: -0.04, y: -0.34, color: 0xffc84a },
+      { x: 0.27, y: -0.24, color: 0x52c981 },
+      { x: -0.31, y: 0.18, color: 0x56a9ef },
+      { x: 0.02, y: 0.22, color: 0x986eea },
+    ].forEach((drop) => {
+      palette.fillStyle(drop.color, 1);
+      palette.fillCircle(radius * drop.x, radius * drop.y, radius * 0.115);
+    });
+    palette.setAngle(-10);
+    return this.add.container(x, y, [backing, palette]).setVisible(false);
+  }
+
   private createLevelThreeCollectibleDot(
     x: number,
     y: number,
@@ -1616,6 +1413,11 @@ export class BoardScene extends Phaser.Scene {
         },
       ).setOrigin(0.5);
       const levelThreeCollectible = session.collectiblePresentation === 'level-three';
+      const paletteMarker = session.paletteCollectibleIndex === index
+        ? levelThreeCollectible
+          ? this.createLevelThreePaletteMarker(position.x, position.y, radius)
+          : undefined
+        : undefined;
       const boardMarker = session.boardCollectibleIndex === index
         ? levelThreeCollectible
           ? this.createLevelThreeBoardMarker(position.x, position.y, radius)
@@ -1626,7 +1428,7 @@ export class BoardScene extends Phaser.Scene {
           ? this.createLevelThreeBrushMarker(position.x, position.y, radius)
           : this.createBrushCollectibleMarker(position.x, position.y, radius)
         : undefined;
-      const collectibleMarker = boardMarker ?? brushMarker;
+      const collectibleMarker = paletteMarker ?? boardMarker ?? brushMarker;
       const collectibleDot = levelThreeCollectible && collectibleMarker
         ? this.createLevelThreeCollectibleDot(position.x, position.y, radius)
         : undefined;
@@ -1660,6 +1462,7 @@ export class BoardScene extends Phaser.Scene {
         liquidRing,
         circle,
         hollowRing,
+        ...(paletteMarker ? [paletteMarker] : []),
         ...(boardMarker ? [boardMarker] : []),
         ...(brushMarker ? [brushMarker] : []),
         ...(collectibleDot ? [collectibleDot] : []),
@@ -1676,6 +1479,7 @@ export class BoardScene extends Phaser.Scene {
         hollowRing,
         glow,
         label,
+        paletteMarker,
         boardMarker,
         brushMarker,
         collectibleDot,
@@ -1953,7 +1757,6 @@ export class BoardScene extends Phaser.Scene {
     const path = this.session.level.solutionPath;
     const baseRadius = liquidBallRadius(this.view.radius);
     this.view.lines.clear();
-    this.view.lines.fillStyle(this.view.ballColor, 1);
 
     for (const [fromIndex, toIndex] of this.connection?.connectedNodePairs() ?? []) {
       const from = this.view.cells.get(cellKey(path[fromIndex]));
@@ -1975,7 +1778,27 @@ export class BoardScene extends Phaser.Scene {
         to.y,
         baseRadius * toScale,
       );
-      if (bridge.length > 0) this.view.lines.fillPoints(bridge, true, true);
+      const fromColor = this.session.artworkCellColors?.[fromIndex] ?? this.view.ballColor;
+      const toColor = this.session.artworkCellColors?.[toIndex] ?? this.view.ballColor;
+      if (fromColor === toColor) {
+        this.view.lines.fillStyle(fromColor, 1);
+        if (bridge.length > 0) this.view.lines.fillPoints(bridge, true, true);
+        continue;
+      }
+
+      const midpointX = (from.x + to.x) * 0.5;
+      const midpointY = (from.y + to.y) * 0.5;
+      const bridgeWidth = Math.max(4, baseRadius * 0.72);
+      this.view.lines.lineStyle(bridgeWidth, fromColor, 1);
+      this.view.lines.beginPath();
+      this.view.lines.moveTo(from.x, from.y);
+      this.view.lines.lineTo(midpointX, midpointY);
+      this.view.lines.strokePath();
+      this.view.lines.lineStyle(bridgeWidth, toColor, 1);
+      this.view.lines.beginPath();
+      this.view.lines.moveTo(midpointX, midpointY);
+      this.view.lines.lineTo(to.x, to.y);
+      this.view.lines.strokePath();
     }
   }
 
@@ -2335,7 +2158,8 @@ export class BoardScene extends Phaser.Scene {
       localY,
       pointerRadius,
     );
-    pointerLine.fillStyle(this.view.ballColor, 1);
+    const pointerColor = this.session.artworkCellColors?.[activeIndex] ?? this.view.ballColor;
+    pointerLine.fillStyle(pointerColor, 1);
     if (bridge.length > 0) pointerLine.fillPoints(bridge, true, true);
     pointerLine.fillCircle(localX, localY, pointerRadius);
   }
@@ -2352,10 +2176,12 @@ export class BoardScene extends Phaser.Scene {
     }
 
     this.wrongFeedbackActive = false;
+    const paletteCollectibleIndex = this.session.paletteCollectibleIndex;
     const boardCollectibleIndex = this.session.boardCollectibleIndex;
     const brushCollectibleIndex = this.session.brushCollectibleIndex;
     const connectedCollectibleIndex = action.type === 'advanced' && action.added
-      ? [boardCollectibleIndex, brushCollectibleIndex].find((index) => index === action.index)
+      ? [paletteCollectibleIndex, boardCollectibleIndex, brushCollectibleIndex]
+          .find((index) => index === action.index)
       : undefined;
     const connectedCollectibleCell = connectedCollectibleIndex === undefined
       ? undefined
@@ -2396,6 +2222,15 @@ export class BoardScene extends Phaser.Scene {
 
   private notifyLevelOneCollectiblesIfReached(playReward: boolean): void {
     if (!this.session || !this.connection) return;
+    const paletteIndex = this.session.paletteCollectibleIndex;
+    if (
+      !this.paletteCollectibleTriggered
+      && paletteIndex !== undefined
+      && this.connection.isNodeConnected(paletteIndex)
+    ) {
+      this.paletteCollectibleTriggered = true;
+      this.session.onPaletteCollectible?.(playReward);
+    }
     const boardIndex = this.session.boardCollectibleIndex;
     if (
       !this.boardCollectibleTriggered
@@ -2431,6 +2266,7 @@ export class BoardScene extends Phaser.Scene {
       cell.circle,
       cell.hollowRing,
       cell.label,
+      ...(cell.paletteMarker ? [cell.paletteMarker] : []),
       ...(cell.boardMarker ? [cell.boardMarker] : []),
       ...(cell.brushMarker ? [cell.brushMarker] : []),
       ...(cell.collectibleDot ? [cell.collectibleDot] : []),
