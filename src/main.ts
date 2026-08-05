@@ -867,7 +867,11 @@ class NumberConnectApp {
   }
 
   private renderHoldScore(score: BoardHoldScore | null): void {
-    const visible = score !== null && this.currentScreen === 'play';
+    const visible = (
+      this.settings.showDifficultyScore
+      && score !== null
+      && this.currentScreen === 'play'
+    );
     this.holdScoreFormula.classList.toggle('is-inactive', !visible);
     this.holdScoreFormula.setAttribute('aria-hidden', String(!visible));
     if (!score) return;
@@ -1442,7 +1446,7 @@ class NumberConnectApp {
     const value = this.touchPreviewSizeControl.querySelector<HTMLInputElement>(
       'input[name="touch-preview-size"]:checked',
     )?.value;
-    return isTouchPreviewSize(value) ? value : 'small';
+    return isTouchPreviewSize(value) ? value : 'off';
   }
 
   private setTouchPreviewSizeControl(size: TouchPreviewSize): void {
@@ -1924,10 +1928,12 @@ class NumberConnectApp {
         ? this.currentBeadReward.map((bead) => bead.color)
         : undefined,
       showNextNumber: this.settings.showNextNumber,
+      showDifficultyScore: this.settings.showDifficultyScore,
       soundEnabled: this.settings.soundEnabled,
       inputMode: this.settings.inputMode,
       touchPreviewRingDepth: this.settings.touchPreviewSize === 'large' ? 2 : 1,
       boardZoomEnabled: this.isTouchPreviewZoomMode(),
+      collectiblePresentation: artworkStage?.levelId === 3 ? 'level-three' : 'standard',
       mode: this.mode,
       onProgress: (stageProgress, _stageTotal) => {
         const current = (stagedLevel?.numberOffset ?? 0) + stageProgress;
@@ -3234,6 +3240,7 @@ class NumberConnectApp {
     this.settingsSelectedLevel.textContent = `关卡 ${this.settings.selectedLevelId} ›`;
     this.setInputModeControl(this.settings.inputMode);
     query<HTMLInputElement>('#settings-next').checked = this.settings.showNextNumber;
+    query<HTMLInputElement>('#settings-difficulty-score').checked = this.settings.showDifficultyScore;
     query<HTMLInputElement>('#settings-sound').checked = this.settings.soundEnabled;
     this.setUiThemeControl(this.settings.uiTheme);
     this.solutionToggle.checked = this.solutionRevealed;
@@ -3277,6 +3284,7 @@ class NumberConnectApp {
   private applySettingsChange(): void {
     this.settings.inputMode = this.selectedInputMode();
     this.settings.showNextNumber = query<HTMLInputElement>('#settings-next').checked;
+    this.settings.showDifficultyScore = query<HTMLInputElement>('#settings-difficulty-score').checked;
     this.settings.soundEnabled = query<HTMLInputElement>('#settings-sound').checked;
     this.settings.uiTheme = this.selectedUiTheme();
     this.settings.touchPreviewSize = this.selectedTouchPreviewSize();
@@ -3289,6 +3297,7 @@ class NumberConnectApp {
     this.renderInputMode();
     this.boardScene.setRuntimePreferences({
       showNextNumber: this.settings.showNextNumber,
+      showDifficultyScore: this.settings.showDifficultyScore,
       soundEnabled: this.settings.soundEnabled,
       inputMode: this.settings.inputMode,
       touchPreviewRingDepth: this.settings.touchPreviewSize === 'large' ? 2 : 1,

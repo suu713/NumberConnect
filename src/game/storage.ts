@@ -56,12 +56,14 @@ export const loadSettings = (): GameSettings => {
         : DEFAULT_SETTINGS.touchPreviewSize;
     const uiTheme = isUiTheme(stored.uiTheme) ? stored.uiTheme : DEFAULT_SETTINGS.uiTheme;
     const inputMode = isInputMode(stored.inputMode) ? stored.inputMode : DEFAULT_SETTINGS.inputMode;
+    const showDifficultyScore = stored.showDifficultyScore === true;
     return {
       ...DEFAULT_SETTINGS,
       ...currentSettings,
       inputMode,
       uiTheme,
       touchPreviewSize,
+      showDifficultyScore,
       shape: BoardShape.Level,
       squareSize: DEFAULT_SETTINGS.squareSize,
       diamondSize: DEFAULT_SETTINGS.diamondSize,

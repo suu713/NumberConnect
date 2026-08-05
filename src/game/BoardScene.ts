@@ -46,7 +46,11 @@ interface CellView {
   glow: CellShape;
   label: Phaser.GameObjects.Text;
   boardMarker?: Phaser.GameObjects.Container;
+  boardDot?: Phaser.GameObjects.Arc;
   brushMarker?: Phaser.GameObjects.Container;
+  brushGradient?: Phaser.GameObjects.Container;
+  boardRevealed: boolean;
+  boardFlipAnimating: boolean;
   questionMark: Phaser.GameObjects.Text;
   questionShown: boolean;
 }
@@ -102,6 +106,7 @@ const HIDDEN_QUESTION_ALPHA = 0.28;
 const HIDDEN_QUESTION_MIN_SCALE = 0.55;
 const HIDDEN_QUESTION_SHOW_DURATION_MS = 170;
 const HIDDEN_QUESTION_HIDE_DURATION_MS = 120;
+const COLLECTIBLE_FLIP_SCALE_X = 0.055;
 const colorHex = (color: number): string =>
   `#${(color & 0xffffff).toString(16).padStart(6, '0')}`;
 
@@ -522,7 +527,12 @@ export class BoardScene extends Phaser.Scene {
   public setRuntimePreferences(
     preferences: Pick<
       BoardSessionInput,
-      'showNextNumber' | 'soundEnabled' | 'inputMode' | 'touchPreviewRingDepth' | 'boardZoomEnabled'
+      | 'showNextNumber'
+      | 'showDifficultyScore'
+      | 'soundEnabled'
+      | 'inputMode'
+      | 'touchPreviewRingDepth'
+      | 'boardZoomEnabled'
     >,
   ): void {
     if (!this.session) return;
@@ -534,6 +544,7 @@ export class BoardScene extends Phaser.Scene {
       if (usesClickInput(preferences.inputMode)) this.connection?.enableClickMode();
     }
     this.session.showNextNumber = preferences.showNextNumber;
+    this.session.showDifficultyScore = preferences.showDifficultyScore;
     this.session.soundEnabled = preferences.soundEnabled;
     this.session.inputMode = preferences.inputMode;
     this.session.touchPreviewRingDepth = preferences.touchPreviewRingDepth;
@@ -546,6 +557,7 @@ export class BoardScene extends Phaser.Scene {
     if (boardZoomChanged && !this.session.boardZoomEnabled) {
       this.session.onNeighborhoodPreview?.(null);
     }
+    if (!this.session.showDifficultyScore) this.hideHeldCellChoiceScore();
     if (!this.locked && this.neighborhoodPreviewIndex !== undefined) {
       this.emitNeighborhoodPreview(this.neighborhoodPreviewIndex);
     }
@@ -572,7 +584,9 @@ export class BoardScene extends Phaser.Scene {
       cell.glow.setAlpha(0).setScale(1);
       cell.label.setVisible(false).setAlpha(0).setScale(0.16);
       cell.boardMarker?.setAlpha(0).setScale(0.62);
+      cell.boardDot?.setAlpha(0).setScale(0.16);
       cell.brushMarker?.setAlpha(0).setScale(0.62);
+      cell.brushGradient?.setAlpha(0).setScale(0.16);
     });
 
     if (cells.length === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -612,7 +626,10 @@ export class BoardScene extends Phaser.Scene {
       ease: 'Sine.easeOut',
     });
     const labelTween = this.tweens.add({
-      targets: visibleCells.map((cell) => cell.label),
+      targets: visibleCells.flatMap((cell) => [
+        cell.label,
+        ...(cell.boardDot ? [cell.boardDot] : []),
+      ]),
       alpha: 1,
       scaleX: 1,
       scaleY: 1,
@@ -622,7 +639,10 @@ export class BoardScene extends Phaser.Scene {
       easeParams: [2.35],
     });
     const circleTween = this.tweens.add({
-      targets: visibleCells.map((cell) => cell.circle),
+      targets: visibleCells.flatMap((cell) => [
+        cell.circle,
+        ...(cell.brushGradient ? [cell.brushGradient] : []),
+      ]),
       alpha: 1,
       scaleX: 1,
       scaleY: 1,
@@ -634,7 +654,7 @@ export class BoardScene extends Phaser.Scene {
     });
     const collectibleMarkers: Phaser.GameObjects.Container[] = [];
     visibleCells.forEach((cell) => {
-      if (cell.boardMarker) collectibleMarkers.push(cell.boardMarker);
+      if (cell.boardMarker && !cell.boardDot) collectibleMarkers.push(cell.boardMarker);
       if (cell.brushMarker) collectibleMarkers.push(cell.brushMarker);
     });
     const markerTween = collectibleMarkers.length > 0
@@ -667,7 +687,9 @@ export class BoardScene extends Phaser.Scene {
       cell.glow.setAlpha(1).setScale(1);
       cell.label.setAlpha(1).setScale(1);
       cell.boardMarker?.setAlpha(1).setScale(1);
+      cell.boardDot?.setAlpha(1).setScale(1);
       cell.brushMarker?.setAlpha(1).setScale(1);
+      cell.brushGradient?.setAlpha(1).setScale(1);
     });
     this.entranceAnimating = false;
     this.locked = this.paused
@@ -860,7 +882,9 @@ export class BoardScene extends Phaser.Scene {
             cell.questionMark,
             cell.glow,
             ...(cell.boardMarker ? [cell.boardMarker] : []),
+            ...(cell.boardDot ? [cell.boardDot] : []),
             ...(cell.brushMarker ? [cell.brushMarker] : []),
+            ...(cell.brushGradient ? [cell.brushGradient] : []),
           ],
           alpha: 0,
           delay: Math.min(160, cell.index * 4),
@@ -871,7 +895,12 @@ export class BoardScene extends Phaser.Scene {
 
       const melts = cells.map((cell, index) => new Promise<void>((resolve) => {
         const delay = (index % 6) * 12 + (Math.floor(index / 6) % 2) * 8;
-        const cellTargets = [cell.liquidRing, cell.circle, cell.hollowRing];
+        const cellTargets = [
+          cell.liquidRing,
+          cell.circle,
+          cell.hollowRing,
+          ...(cell.brushGradient ? [cell.brushGradient] : []),
+        ];
         const originY = cell.circle.y;
         this.tweens.add({
           targets: cellTargets,
@@ -1380,6 +1409,88 @@ export class BoardScene extends Phaser.Scene {
     return board;
   }
 
+  private levelThreeBrushGradientTexture(): string {
+    const textureKey = 'level-three-brush-gradient';
+    if (this.textures.exists(textureKey)) return textureKey;
+
+    const textureSize = 128;
+    const center = textureSize * 0.5;
+    const radius = textureSize * 0.47;
+    const texture = this.textures.createCanvas(textureKey, textureSize, textureSize);
+    if (!texture) return '__DEFAULT';
+    const context = texture.context;
+    context.clearRect(0, 0, textureSize, textureSize);
+    context.save();
+    context.beginPath();
+    context.arc(center, center, radius, 0, Math.PI * 2);
+    context.clip();
+
+    const color = context.createLinearGradient(8, textureSize - 8, textureSize - 8, 8);
+    color.addColorStop(0, '#ff5577');
+    color.addColorStop(0.18, '#ff9f43');
+    color.addColorStop(0.36, '#ffe36d');
+    color.addColorStop(0.54, '#62d98b');
+    color.addColorStop(0.72, '#45bdf4');
+    color.addColorStop(0.87, '#8b72f3');
+    color.addColorStop(1, '#ec62cb');
+    context.fillStyle = color;
+    context.fillRect(0, 0, textureSize, textureSize);
+
+    const sheen = context.createRadialGradient(38, 30, 3, center, center, 78);
+    sheen.addColorStop(0, 'rgba(255,255,255,.52)');
+    sheen.addColorStop(0.42, 'rgba(255,255,255,.12)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = sheen;
+    context.fillRect(0, 0, textureSize, textureSize);
+    context.restore();
+
+    context.beginPath();
+    context.arc(center, center, radius - 2, 0, Math.PI * 2);
+    context.strokeStyle = 'rgba(255,255,255,.68)';
+    context.lineWidth = 4;
+    context.stroke();
+    texture.refresh();
+    return textureKey;
+  }
+
+  private createLevelThreeBoardMarker(
+    x: number,
+    y: number,
+    radius: number,
+  ): Phaser.GameObjects.Container {
+    const backing = this.add.graphics();
+    backing.fillStyle(0xffffff, 0.18);
+    backing.fillCircle(0, 0, radius * 0.8);
+    backing.lineStyle(Math.max(1, radius * 0.055), 0xfff0bf, 0.55);
+    backing.strokeCircle(0, 0, radius * 0.8);
+    const board = this.createDrawingBoardVisual(radius * 1.55);
+    return this.add.container(x, y, [backing, board]).setVisible(false);
+  }
+
+  private createLevelThreeBoardDot(
+    x: number,
+    y: number,
+    radius: number,
+  ): Phaser.GameObjects.Arc {
+    return this.add.circle(
+      x,
+      y + radius * 0.52,
+      Math.max(2.2, radius * 0.105),
+      0xfff4d0,
+      1,
+    ).setStrokeStyle(Math.max(1, radius * 0.045), 0x285d32, 0.42);
+  }
+
+  private createLevelThreeBrushGradient(
+    x: number,
+    y: number,
+    radius: number,
+  ): Phaser.GameObjects.Container {
+    const gradient = this.add.image(0, 0, this.levelThreeBrushGradientTexture());
+    gradient.setDisplaySize(radius * 2.04, radius * 2.04);
+    return this.add.container(x, y, [gradient]);
+  }
+
   private createBoardCollectibleMarker(
     x: number,
     y: number,
@@ -1536,16 +1647,26 @@ export class BoardScene extends Phaser.Scene {
           align: 'center',
         },
       ).setOrigin(0.5);
+      const levelThreeCollectible = session.collectiblePresentation === 'level-three';
       const boardMarker = session.boardCollectibleIndex === index
-        ? this.createBoardCollectibleMarker(position.x, position.y, radius)
+        ? levelThreeCollectible
+          ? this.createLevelThreeBoardMarker(position.x, position.y, radius)
+          : this.createBoardCollectibleMarker(position.x, position.y, radius)
+        : undefined;
+      const boardDot = levelThreeCollectible && session.boardCollectibleIndex === index
+        ? this.createLevelThreeBoardDot(position.x, position.y, radius)
         : undefined;
       const brushMarker = session.brushCollectibleIndex === index
         ? this.createBrushCollectibleMarker(position.x, position.y, radius)
+        : undefined;
+      const brushGradient = levelThreeCollectible && session.brushCollectibleIndex === index
+        ? this.createLevelThreeBrushGradient(position.x, position.y, radius)
         : undefined;
       const labelTextHeight = label.height;
       const labelSize = baseRadius * 2;
       label.setFixedSize(labelSize, labelSize);
       label.setPadding(0, Math.max(0, (labelSize - labelTextHeight) * 0.5), 0, 0);
+      if (boardDot) label.setY(position.y - radius * 0.12);
       const questionMark = this.add.text(position.x, position.y, '?', {
         fontFamily: 'Nunito Sans, sans-serif',
         fontStyle: '700',
@@ -1571,7 +1692,9 @@ export class BoardScene extends Phaser.Scene {
         liquidRing,
         circle,
         hollowRing,
+        ...(brushGradient ? [brushGradient] : []),
         ...(boardMarker ? [boardMarker] : []),
+        ...(boardDot ? [boardDot] : []),
         ...(brushMarker ? [brushMarker] : []),
         label,
         questionMark,
@@ -1587,7 +1710,11 @@ export class BoardScene extends Phaser.Scene {
         glow,
         label,
         boardMarker,
+        boardDot,
         brushMarker,
+        brushGradient,
+        boardRevealed: false,
+        boardFlipAnimating: false,
         questionMark,
         questionShown: false,
       });
@@ -1623,7 +1750,7 @@ export class BoardScene extends Phaser.Scene {
     };
   }
 
-  private refreshView(): void {
+  private refreshView(collectibleFlipIndex?: number): void {
     if (!this.view || !this.session) return;
     const path = this.session.level.solutionPath;
     const selectingCell = this.cellSelectionHandler !== undefined;
@@ -1691,6 +1818,12 @@ export class BoardScene extends Phaser.Scene {
             : COLORS.text,
       );
       cellView.label.setFontStyle(revealedHidden ? 'italic 900' : '900');
+      this.updateLevelThreeBoardFace(
+        cellView,
+        this.connection?.isNodeConnected(cellView.index) === true,
+        numberVisible,
+        cellView.index === collectibleFlipIndex,
+      );
       cellView.questionMark.setColor(colorHex(this.view!.ballColor));
       this.setQuestionMarkVisible(cellView, showQuestion);
       const hint = cellView.index === nextHint?.index;
@@ -1717,6 +1850,77 @@ export class BoardScene extends Phaser.Scene {
     if (this.session.boardZoomEnabled && this.neighborhoodPreviewIndex === undefined) {
       this.emitNeighborhoodPreview(null);
     }
+  }
+
+  private updateLevelThreeBoardFace(
+    cell: CellView,
+    revealed: boolean,
+    numberVisible: boolean,
+    animate: boolean,
+  ): void {
+    if (!cell.boardDot || !cell.boardMarker) return;
+
+    const applyFace = (): void => {
+      cell.label.setVisible(numberVisible && !revealed);
+      cell.boardDot?.setVisible(numberVisible && !revealed);
+      cell.boardMarker?.setVisible(revealed);
+    };
+    if (cell.boardRevealed === revealed) {
+      if (!cell.boardFlipAnimating) applyFace();
+      return;
+    }
+
+    const frontTargets = [cell.liquidRing, cell.circle, cell.label, cell.boardDot];
+    const backTargets = [cell.liquidRing, cell.circle, cell.boardMarker];
+    this.tweens.killTweensOf([...frontTargets, ...backTargets]);
+    cell.boardRevealed = revealed;
+
+    if (
+      !animate
+      || !revealed
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      cell.boardFlipAnimating = false;
+      [...frontTargets, ...backTargets].forEach((target) => { target.scaleX = 1; });
+      applyFace();
+      this.redrawLiquidConnections();
+      return;
+    }
+
+    cell.boardFlipAnimating = true;
+    cell.boardMarker.setVisible(false);
+    cell.boardMarker.scaleX = 1;
+    cell.boardDot.setVisible(numberVisible);
+    cell.boardDot.scaleX = 1;
+    cell.label.setVisible(numberVisible);
+    cell.label.scaleX = 1;
+    this.tweens.add({
+      targets: frontTargets,
+      scaleX: COLLECTIBLE_FLIP_SCALE_X,
+      duration: 145,
+      ease: 'Cubic.easeIn',
+      onUpdate: () => this.redrawLiquidConnections(),
+      onComplete: () => {
+        cell.label.setVisible(false);
+        cell.boardDot?.setVisible(false);
+        if (cell.boardMarker) {
+          cell.boardMarker.setVisible(true);
+          cell.boardMarker.scaleX = COLLECTIBLE_FLIP_SCALE_X;
+        }
+        this.tweens.add({
+          targets: backTargets,
+          scaleX: 1,
+          duration: 190,
+          ease: 'Back.easeOut',
+          easeParams: [1.7],
+          onUpdate: () => this.redrawLiquidConnections(),
+          onComplete: () => {
+            cell.boardFlipAnimating = false;
+            this.redrawLiquidConnections();
+          },
+        });
+      },
+    });
   }
 
   private setQuestionMarkVisible(cell: CellView, visible: boolean): void {
@@ -2082,6 +2286,10 @@ export class BoardScene extends Phaser.Scene {
 
   private showHeldCellChoiceScore(index: number): void {
     if (!this.session || !this.connection || !this.view) return;
+    if (!this.session.showDifficultyScore) {
+      this.hideHeldCellChoiceScore();
+      return;
+    }
     const heldCell = this.session.level.solutionPath[index];
     const heldCellView = heldCell
       ? this.view.cells.get(cellKey(heldCell))
@@ -2173,11 +2381,29 @@ export class BoardScene extends Phaser.Scene {
     }
 
     this.wrongFeedbackActive = false;
-    this.refreshView();
+    const boardCollectibleIndex = this.session.boardCollectibleIndex;
+    const boardCollectibleCell = boardCollectibleIndex === undefined
+      ? undefined
+      : this.session.level.solutionPath[boardCollectibleIndex];
+    const boardCollectibleView = boardCollectibleCell
+      ? this.view.cells.get(cellKey(boardCollectibleCell))
+      : undefined;
+    const collectibleFlipIndex = (
+      playFeedback
+      && action.type === 'advanced'
+      && action.added
+      && this.session.collectiblePresentation === 'level-three'
+      && boardCollectibleIndex !== undefined
+      && boardCollectibleView?.boardRevealed === false
+      && this.connection?.isNodeConnected(boardCollectibleIndex) === true
+    )
+      ? boardCollectibleIndex
+      : undefined;
+    this.refreshView(collectibleFlipIndex);
     if (action.type === 'started' || !action.added) return;
 
     if (playFeedback) {
-      this.playConnectedCellBounce(action.index);
+      if (action.index !== collectibleFlipIndex) this.playConnectedCellBounce(action.index);
       this.playSound(`combo-${Math.min(8, action.progress - 1)}`);
     }
     this.session.onProgress(action.progress, this.session.level.solutionPath.length);
@@ -2231,7 +2457,9 @@ export class BoardScene extends Phaser.Scene {
       cell.hollowRing,
       cell.label,
       ...(cell.boardMarker ? [cell.boardMarker] : []),
+      ...(cell.boardDot ? [cell.boardDot] : []),
       ...(cell.brushMarker ? [cell.brushMarker] : []),
+      ...(cell.brushGradient ? [cell.brushGradient] : []),
     ];
     this.tweens.killTweensOf(targets);
     targets.forEach((target) => target.setScale(0.84));

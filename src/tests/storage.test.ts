@@ -42,6 +42,7 @@ describe('game settings migration', () => {
         targetCrossings: DEFAULT_SETTINGS.targetCrossings,
         selectedLevelId: 4,
         showNextNumber: false,
+        showDifficultyScore: false,
         inputMode: DEFAULT_SETTINGS.inputMode,
         touchPreviewSize: DEFAULT_SETTINGS.touchPreviewSize,
         touchPreviewFollowsPointer: DEFAULT_SETTINGS.touchPreviewFollowsPointer,
@@ -74,6 +75,23 @@ describe('game settings migration', () => {
 
     try {
       expect(loadSettings().touchPreviewSize).toBe('zoom');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('defaults optional playfield overlays off and restores an explicit score preference', () => {
+    const getItem = vi.fn()
+      .mockReturnValueOnce('{}')
+      .mockReturnValueOnce(JSON.stringify({ showDifficultyScore: true }));
+    vi.stubGlobal('window', { localStorage: { getItem } });
+
+    try {
+      expect(loadSettings()).toMatchObject({
+        showDifficultyScore: false,
+        touchPreviewSize: 'off',
+      });
+      expect(loadSettings().showDifficultyScore).toBe(true);
     } finally {
       vi.unstubAllGlobals();
     }
