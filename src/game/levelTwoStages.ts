@@ -1,8 +1,11 @@
 import { BoardShape, type Cell, type LevelData } from './types';
 
-export const LEVEL_TWO_TOTAL = 100;
-export const LEVEL_TWO_STAR_MILESTONES = [25, 60, 100] as const;
-export const LEVEL_TWO_BALL_COLOR = 0x4f8f45;
+export const LEVEL_TWO_TOTAL = 86;
+export const LEVEL_TWO_STAR_MILESTONES = [25, 50, 86] as const;
+export const LEVEL_TWO_BALL_COLOR = 0x276fcb;
+export const LEVEL_TWO_PALETTE_STAGE_INDEX = 0;
+export const LEVEL_TWO_BRUSH_STAGE_INDEX = 1;
+export const LEVEL_TWO_BOARD_STAGE_INDEX = 2;
 
 export interface LevelTwoStageDefinition {
   columns: number;
@@ -12,8 +15,8 @@ export interface LevelTwoStageDefinition {
 
 export const LEVEL_TWO_STAGE_DEFINITIONS: readonly LevelTwoStageDefinition[] = [
   { columns: 5, rows: 5, numberOffset: 0 },
-  { columns: 5, rows: 7, numberOffset: 25 },
-  { columns: 5, rows: 8, numberOffset: 60 },
+  { columns: 5, rows: 5, numberOffset: 25 },
+  { columns: 6, rows: 6, numberOffset: 50 },
 ];
 
 const activeCellsFor = (columns: number, rows: number): Cell[] => (
@@ -69,3 +72,30 @@ export const createLevelTwoStages = (source: LevelData): LevelData[] => [
 export const levelTwoStageTotal = (stages: readonly LevelData[]): number => (
   stages.reduce((total, stage) => total + stage.solutionPath.length, 0)
 );
+
+const chooseLevelTwoCollectibleCellIndex = (
+  cellCount: number,
+  random: () => number = Math.random,
+): number => {
+  const normalizedCount = Math.max(1, Math.floor(cellCount));
+  const edgePadding = Math.min(5, Math.floor((normalizedCount - 1) / 2));
+  const firstCandidate = edgePadding;
+  const candidateCount = Math.max(1, normalizedCount - edgePadding * 2);
+  const sample = Math.max(0, Math.min(0.999999, random()));
+  return firstCandidate + Math.floor(sample * candidateCount);
+};
+
+export const chooseLevelTwoPaletteCellIndex = (
+  cellCount: number,
+  random: () => number = Math.random,
+): number => chooseLevelTwoCollectibleCellIndex(cellCount, random);
+
+export const chooseLevelTwoBrushCellIndex = (
+  cellCount: number,
+  random: () => number = Math.random,
+): number => chooseLevelTwoCollectibleCellIndex(cellCount, random);
+
+export const chooseLevelTwoBoardCellIndex = (
+  cellCount: number,
+  random: () => number = Math.random,
+): number => chooseLevelTwoCollectibleCellIndex(cellCount, random);

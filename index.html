@@ -238,8 +238,8 @@
               <div class="level-one-painting-reveal-canvas">
                 <span id="artwork-stage-clusters" class="artwork-stage-clusters" aria-hidden="true"></span>
                 <span id="artwork-mosaic-grid" class="artwork-mosaic-grid" aria-hidden="true"></span>
-                <img class="level-one-painting-reveal-base" src="./level-one-landscape.png" alt="" draggable="false" />
-                <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-landscape.png" alt="" draggable="false" /></span>
+                <img class="level-one-painting-reveal-base" src="./level-one-pink-landscape.png" alt="" draggable="false" />
+                <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-pink-landscape.png" alt="" draggable="false" /></span>
                 <img class="level-one-painting-brush" src="./ui/powerups/watercolor-brush.png" alt="" aria-hidden="true" draggable="false" />
                 <span class="level-one-painting-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
               </div>
@@ -443,22 +443,22 @@
         <button class="level-one-mission-close" type="submit" value="cancel" aria-label="关闭关卡任务">×</button>
         <div class="level-one-mission-heading">
           <span id="artwork-mission-kicker">关卡 1 · 创作任务</span>
-          <h2 id="level-one-mission-title">获得画板和画笔以完成这幅画！</h2>
-          <p id="level-one-mission-description">沿着数字前进，找到藏在三个阶段里的两件创作工具。</p>
+          <h2 id="level-one-mission-title">集齐调色盘、画笔和画板，完成这幅画！</h2>
+          <p id="level-one-mission-description">在两个连续阶段中找到三件创作工具，让 25 个粉紫色圆汇成最终画作。</p>
         </div>
         <figure class="level-one-mission-artwork">
           <span class="level-one-mission-artwork-preview">
-            <img src="./level-one-landscape.png" alt="结算画作的模糊预览" draggable="false" />
+            <img id="artwork-mission-preview-image" src="./level-one-pink-landscape.png" alt="结算画作的模糊预览" draggable="false" />
             <i class="level-one-mission-preview-haze" aria-hidden="true"></i>
           </span>
           <figcaption><strong>结算画作预览</strong><small>通关后清晰呈现</small></figcaption>
         </figure>
-        <div id="artwork-mission-items" class="level-one-mission-items" aria-label="需要收集画板和画笔">
+        <div id="artwork-mission-items" class="level-one-mission-items has-three-tools" aria-label="需要收集调色盘、画笔和画板">
           <span id="artwork-mission-palette-item"><span class="artwork-palette-icon" aria-hidden="true"><i></i></span><b>调色盘</b><small>阶段 1</small></span>
-          <span id="artwork-mission-board-item"><span class="level-one-mission-board" aria-hidden="true"><i></i></span><b>画板</b><small>阶段 2</small></span>
           <i id="artwork-mission-items-join-a" aria-hidden="true"></i>
-          <span id="artwork-mission-brush-item"><img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" /><b>画笔</b><small>阶段 3</small></span>
+          <span id="artwork-mission-brush-item"><img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" /><b>画笔</b><small>阶段 2</small></span>
           <i id="artwork-mission-items-join-b" aria-hidden="true"></i>
+          <span id="artwork-mission-board-item"><span class="level-one-mission-board" aria-hidden="true"><i></i></span><b>画板</b><small>阶段 2</small></span>
         </div>
         <button class="level-one-mission-start" type="submit" value="start">开始闯关</button>
       </form>

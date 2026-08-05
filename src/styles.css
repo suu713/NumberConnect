@@ -1455,14 +1455,27 @@ html[data-theme="night"] .primary-tab-button.is-active::before { background: var
 .level-one-painting-reveal.is-clusters-joining .artwork-stage-cluster--3 { opacity: 0; transform: translate(-140%, 18%) scale(.58); }
 .artwork-mosaic-grid { position: absolute; z-index: 1; inset: 0; display: grid; grid-template-columns: repeat(var(--artwork-columns, 15), minmax(0, 1fr)); grid-template-rows: repeat(var(--artwork-rows, 10), minmax(0, 1fr)); overflow: hidden; background: #1e3b38; opacity: 0; pointer-events: none; }
 .artwork-mosaic-tile { min-width: 0; min-height: 0; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background: var(--tile-color, #4f8f45); box-shadow: inset 0 0 0 1px rgba(15,35,46,.1); opacity: 0; transform: translate3d(var(--tile-start-x, 0), var(--tile-start-y, -7px), 0) scale(.5); transform-origin: center; transition: opacity .18s ease, transform .36s cubic-bezier(.2,.9,.28,1.15), border-radius .3s ease, border-color .2s ease; transition-delay: var(--tile-enter-delay, 0ms); will-change: transform, border-radius, opacity; }
-.level-one-painting-reveal.is-level-three .level-one-painting-tools-intro { display: none; }
-.level-one-painting-reveal.is-level-three .level-one-painting-board { opacity: 1; filter: none; transform: translateY(0) scale(1); }
-.level-one-painting-reveal.is-level-three .level-one-painting-reveal-base { opacity: 0; }
-.level-one-painting-reveal.is-level-three .artwork-mosaic-grid { opacity: 1; }
-.level-one-painting-reveal.is-level-three .artwork-mosaic-tile { border-color: transparent; border-radius: 1px; }
-.level-one-painting-reveal.is-level-three.is-mosaic-forming .artwork-mosaic-tile { border-color: transparent; border-radius: 1px; opacity: 1; transform: scale(1.035); transition-duration: .16s, .32s, .32s, .2s; transition-delay: var(--tile-wave-delay, 0ms); }
-.level-one-painting-reveal.is-level-three .level-one-painting-reveal-color { z-index: 4; }
-.level-one-painting-reveal.is-level-three.is-finished .artwork-mosaic-grid { filter: saturate(1.08); }
+.level-one-painting-reveal.is-artwork-mosaic-reveal .level-one-painting-tools-intro { display: none; }
+.level-one-painting-reveal.is-artwork-mosaic-reveal .level-one-painting-board { opacity: 1; filter: none; transform: translateY(0) scale(1); }
+.level-one-painting-reveal.is-artwork-mosaic-reveal .level-one-painting-reveal-base { opacity: 0; }
+.level-one-painting-reveal.is-artwork-mosaic-reveal .artwork-mosaic-grid { opacity: 1; }
+.level-one-painting-reveal.is-artwork-mosaic-reveal .artwork-mosaic-tile { border-color: transparent; border-radius: 1px; }
+.level-one-painting-reveal.is-artwork-mosaic-reveal.is-mosaic-forming .artwork-mosaic-tile { border-color: transparent; border-radius: 1px; opacity: 1; transform: scale(1.035); transition-duration: .16s, .32s, .32s, .2s; transition-delay: var(--tile-wave-delay, 0ms); }
+.level-one-painting-reveal.is-artwork-mosaic-reveal .level-one-painting-reveal-color { z-index: 4; }
+.level-one-painting-reveal.is-artwork-mosaic-reveal.is-finished .artwork-mosaic-grid { filter: saturate(1.08); }
+.artwork-mosaic-grid.is-two-halves { display: flex; background: #4b256f; }
+.artwork-mosaic-half { width: 50%; height: 100%; flex: 0 0 50%; display: grid; grid-template-columns: repeat(var(--artwork-half-columns, 5), minmax(0, 1fr)); grid-template-rows: repeat(var(--artwork-half-rows, 6), minmax(0, 1fr)); opacity: 0; transition: opacity .24s ease, transform .9s cubic-bezier(.2,.82,.2,1); will-change: transform, opacity; }
+.artwork-mosaic-half--1 { transform: translateX(-94%) scale(.96); transform-origin: right center; }
+.artwork-mosaic-half--2 { transform: translateX(94%) scale(.96); transform-origin: left center; }
+.level-one-painting-reveal.is-mosaic-forming .artwork-mosaic-half { opacity: 1; transform: translateX(0) scale(1); }
+.artwork-mosaic-grid.is-two-halves .artwork-mosaic-tile, .level-one-painting-reveal.is-artwork-mosaic-reveal.is-mosaic-forming .artwork-mosaic-grid.is-two-halves .artwork-mosaic-tile { opacity: 1; transform: none; transition: none; }
+.artwork-mosaic-grid.is-three-thirds { display: flex; background: #0d2c72; }
+.artwork-mosaic-third { width: 33.3334%; height: 100%; flex: 0 0 33.3334%; display: grid; grid-template-columns: repeat(var(--artwork-third-columns, 4), minmax(0, 1fr)); grid-template-rows: repeat(var(--artwork-third-rows, 8), minmax(0, 1fr)); opacity: 0; transition: opacity .24s ease, transform .9s cubic-bezier(.2,.82,.2,1); will-change: transform, opacity; }
+.artwork-mosaic-third--1 { transform: translateX(-112%) scale(.96); transform-origin: right center; }
+.artwork-mosaic-third--2 { transform: translateY(-76%) scale(.93); transform-origin: center bottom; }
+.artwork-mosaic-third--3 { transform: translateX(112%) scale(.96); transform-origin: left center; }
+.level-one-painting-reveal.is-mosaic-forming .artwork-mosaic-third { opacity: 1; transform: translate(0) scale(1); }
+.artwork-mosaic-grid.is-three-thirds .artwork-mosaic-tile, .level-one-painting-reveal.is-artwork-mosaic-reveal.is-mosaic-forming .artwork-mosaic-grid.is-three-thirds .artwork-mosaic-tile { opacity: 1; transform: none; transition: none; }
 .level-one-painting-reveal-base, .level-one-painting-reveal-color, .level-one-painting-reveal-color img { width: 100%; height: 100%; position: absolute; inset: 0; display: block; object-fit: cover; }
 .level-one-painting-reveal-base { filter: grayscale(1) blur(5px) brightness(.72); transform: scale(1.05); }
 .level-one-painting-reveal-color { overflow: hidden; clip-path: inset(0 100% 0 0); }
@@ -1470,7 +1483,7 @@ html[data-theme="night"] .primary-tab-button.is-active::before { background: var
 .level-one-painting-reveal.is-painting .level-one-painting-reveal-color { animation: level-one-painting-color-in 1.82s cubic-bezier(.32,.02,.18,1) forwards; }
 .level-one-painting-brush { width: 58px; height: 58px; position: absolute; z-index: 4; top: 5%; left: -12%; display: block; object-fit: contain; opacity: 0; filter: drop-shadow(0 7px 8px rgba(13,45,65,.36)); }
 .level-one-painting-reveal.is-painting .level-one-painting-brush { animation: level-one-painting-brush 1.82s cubic-bezier(.36,.03,.24,1) forwards; }
-.level-one-painting-reveal.is-level-three.is-painting .level-one-painting-brush { animation: level-three-painting-brush 1.82s cubic-bezier(.36,.03,.24,1) forwards; }
+.level-one-painting-reveal.is-artwork-mosaic-reveal.is-painting .level-one-painting-brush { animation: level-three-painting-brush 1.82s cubic-bezier(.36,.03,.24,1) forwards; }
 .level-one-painting-sparkles i { width: 6px; height: 6px; position: absolute; z-index: 5; border-radius: 50%; background: #fff5ad; box-shadow: 0 0 9px #fff4a0; opacity: 0; }
 .level-one-painting-sparkles i:nth-child(1) { top: 18%; left: 22%; animation-delay: .42s; }
 .level-one-painting-sparkles i:nth-child(2) { top: 34%; right: 17%; animation-delay: .76s; }
@@ -1559,7 +1572,7 @@ html[data-theme="night"] .primary-tab-button.is-active::before { background: var
   .level-one-painting-reveal.is-painting .level-one-painting-reveal-color { animation: none; clip-path: inset(0); }
   .level-one-painting-reveal.is-painting .level-one-painting-brush,
   .level-one-painting-reveal.is-painting .level-one-painting-sparkles { display: none; }
-  .artwork-mosaic-tile { transition: none; }
+  .artwork-mosaic-tile, .artwork-mosaic-half, .artwork-mosaic-third { transition: none; }
   .level-three-artwork-palette-progress, .level-three-artwork-palette-layer--color, .level-three-stage-mosaic-tile, .level-three-stage-mosaic-tile b, .game-host canvas { transition: none; animation: none; }
 }
 
