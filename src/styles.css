@@ -1484,6 +1484,10 @@ html[data-theme="night"] .primary-tab-button.is-active::before { background: var
 .level-one-painting-brush { width: 58px; height: 58px; position: absolute; z-index: 4; top: 5%; left: -12%; display: block; object-fit: contain; opacity: 0; filter: drop-shadow(0 7px 8px rgba(13,45,65,.36)); }
 .level-one-painting-reveal.is-painting .level-one-painting-brush { animation: level-one-painting-brush 1.82s cubic-bezier(.36,.03,.24,1) forwards; }
 .level-one-painting-reveal.is-artwork-mosaic-reveal.is-painting .level-one-painting-brush { animation: level-three-painting-brush 1.82s cubic-bezier(.36,.03,.24,1) forwards; }
+.level-one-painting-reveal.is-level-one .level-one-painting-brush,
+.level-one-painting-reveal.is-level-one .level-one-painting-sparkles,
+.level-one-painting-reveal.is-level-two .level-one-painting-brush,
+.level-one-painting-reveal.is-level-two .level-one-painting-sparkles { display: none; }
 .level-one-painting-sparkles i { width: 6px; height: 6px; position: absolute; z-index: 5; border-radius: 50%; background: #fff5ad; box-shadow: 0 0 9px #fff4a0; opacity: 0; }
 .level-one-painting-sparkles i:nth-child(1) { top: 18%; left: 22%; animation-delay: .42s; }
 .level-one-painting-sparkles i:nth-child(2) { top: 34%; right: 17%; animation-delay: .76s; }
