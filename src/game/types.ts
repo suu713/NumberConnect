@@ -66,6 +66,7 @@ export interface GameSettings {
   maxVisibleRun: number;
   targetCrossings: number;
   showNextNumber: boolean;
+  showDifficultyScore: boolean;
   soundEnabled: boolean;
   inputMode: InputMode;
   uiTheme: UiTheme;
@@ -144,16 +145,21 @@ export interface BoardSessionInput {
   hiddenCells: Set<string>;
   numberOffset?: number;
   ballColor?: number;
+  paletteCollectibleIndex?: number;
   boardCollectibleIndex?: number;
   brushCollectibleIndex?: number;
+  artworkCellColors?: readonly number[];
   completionGemColors?: readonly string[];
   showNextNumber: boolean;
+  showDifficultyScore: boolean;
   soundEnabled: boolean;
   inputMode: InputMode;
   touchPreviewRingDepth: 1 | 2;
   boardZoomEnabled: boolean;
+  collectiblePresentation?: 'standard' | 'level-three';
   mode: GameMode;
   onProgress: (current: number, total: number) => void;
+  onPaletteCollectible?: (playReward: boolean) => void;
   onBoardCollectible?: (playReward: boolean) => void;
   onBrushCollectible?: (playReward: boolean) => void;
   onWrong: (message: string) => void;
@@ -182,10 +188,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   maxVisibleRun: 4,
   targetCrossings: 5,
   showNextNumber: true,
+  showDifficultyScore: false,
   soundEnabled: true,
   inputMode: 'drag',
   uiTheme: 'default',
-  touchPreviewSize: 'small',
+  touchPreviewSize: 'off',
   touchPreviewFollowsPointer: false,
 };
 
