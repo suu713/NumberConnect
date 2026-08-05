@@ -147,6 +147,7 @@ export interface BoardSessionInput {
   ballColor?: number;
   boardCollectibleIndex?: number;
   brushCollectibleIndex?: number;
+  artworkCellColors?: readonly number[];
   completionGemColors?: readonly string[];
   showNextNumber: boolean;
   showDifficultyScore: boolean;

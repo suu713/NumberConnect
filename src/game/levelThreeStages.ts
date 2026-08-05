@@ -9,6 +9,8 @@ import {
 export const LEVEL_THREE_TOTAL = 108;
 export const LEVEL_THREE_STAR_MILESTONES = [24, 60, 108] as const;
 export const LEVEL_THREE_BALL_COLOR = 0x4f8f45;
+export const LEVEL_THREE_BRUSH_STAGE_INDEX = 1;
+export const LEVEL_THREE_BOARD_STAGE_INDEX = 2;
 
 export const LEVEL_THREE_STAGE_DEFINITIONS = LEVEL_ONE_STAGE_DEFINITIONS.map((definition) => ({
   ...definition,

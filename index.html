@@ -222,6 +222,7 @@
             </div>
             <div class="level-one-painting-board" aria-label="完成后的画板作品">
               <div class="level-one-painting-reveal-canvas">
+                <span id="artwork-mosaic-grid" class="artwork-mosaic-grid" aria-hidden="true"></span>
                 <img class="level-one-painting-reveal-base" src="./level-one-landscape.png" alt="" draggable="false" />
                 <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-landscape.png" alt="" draggable="false" /></span>
                 <img class="level-one-painting-brush" src="./ui/powerups/watercolor-brush.png" alt="" aria-hidden="true" draggable="false" />
@@ -454,10 +455,10 @@
           </span>
           <figcaption><strong>结算画作预览</strong><small>通关后清晰呈现</small></figcaption>
         </figure>
-        <div class="level-one-mission-items" aria-label="需要收集画板和画笔">
-          <span><span class="level-one-mission-board" aria-hidden="true"><i></i></span><b>画板</b><small>阶段 2</small></span>
-          <i aria-hidden="true"></i>
-          <span><img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" /><b>画笔</b><small>阶段 3</small></span>
+        <div id="artwork-mission-items" class="level-one-mission-items" aria-label="需要收集画板和画笔">
+          <span id="artwork-mission-board-item"><span class="level-one-mission-board" aria-hidden="true"><i></i></span><b>画板</b><small>阶段 2</small></span>
+          <i id="artwork-mission-items-join" aria-hidden="true"></i>
+          <span id="artwork-mission-brush-item"><img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" /><b>画笔</b><small>阶段 3</small></span>
         </div>
         <button class="level-one-mission-start" type="submit" value="start">开始闯关</button>
       </form>

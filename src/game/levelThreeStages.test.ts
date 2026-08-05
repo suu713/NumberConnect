@@ -6,6 +6,8 @@ import {
   chooseLevelThreeBrushCellIndex,
   createLevelThreeStages,
   LEVEL_THREE_BALL_COLOR,
+  LEVEL_THREE_BOARD_STAGE_INDEX,
+  LEVEL_THREE_BRUSH_STAGE_INDEX,
   LEVEL_THREE_STAGE_DEFINITIONS,
   LEVEL_THREE_STAR_MILESTONES,
   LEVEL_THREE_TOTAL,
@@ -48,5 +50,10 @@ describe('level three stages', () => {
     expect(chooseLevelThreeBoardCellIndex(36, () => 0.999999)).toBe(27);
     expect(chooseLevelThreeBrushCellIndex(48, () => 0)).toBe(8);
     expect(chooseLevelThreeBrushCellIndex(48, () => 0.999999)).toBe(39);
+  });
+
+  it('hides the brush before the board in level three', () => {
+    expect(LEVEL_THREE_BRUSH_STAGE_INDEX).toBe(1);
+    expect(LEVEL_THREE_BOARD_STAGE_INDEX).toBe(2);
   });
 });
