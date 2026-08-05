@@ -4,6 +4,8 @@ export const LEVEL_THREE_ARTWORK_TILE_COUNT = (
   LEVEL_THREE_ARTWORK_COLUMNS * LEVEL_THREE_ARTWORK_ROWS
 );
 
+export const LEVEL_THREE_ARTWORK_STAGE_COUNT = 4;
+
 // Representative colors sampled from public/level-one-landscape.png on a 15 x 10 grid.
 export const LEVEL_THREE_ARTWORK_COLORS: readonly number[] = [
   0x345635, 0x476b54, 0x616f32, 0x8b9342, 0x72bada,
@@ -66,6 +68,65 @@ export const levelThreeArtworkColorForNumber = (numberIndex: number): number => 
   ));
   const slot = LEVEL_THREE_ARTWORK_SLOT_BY_NUMBER[normalized] ?? 0;
   return LEVEL_THREE_ARTWORK_COLORS[slot] ?? LEVEL_THREE_ARTWORK_COLORS[0] ?? 0x4f8f45;
+};
+
+const clampInteger = (value: number, minimum: number, maximum: number): number => (
+  Math.max(minimum, Math.min(maximum, Math.floor(value)))
+);
+
+/**
+ * Maps a board cell into one of four equal spatial regions of the finished artwork.
+ * Stages are ordered top-left, top-right, bottom-left, bottom-right.
+ */
+export const levelThreeArtworkSlotForStageCell = (
+  stageIndex: number,
+  cell: { x: number; y: number },
+  columns: number,
+  rows: number,
+): number => {
+  const normalizedStage = clampInteger(stageIndex, 0, LEVEL_THREE_ARTWORK_STAGE_COUNT - 1);
+  const quadrantColumn = normalizedStage % 2;
+  const quadrantRow = Math.floor(normalizedStage / 2);
+  const safeColumns = Math.max(1, Math.floor(columns));
+  const safeRows = Math.max(1, Math.floor(rows));
+  const normalizedX = (
+    clampInteger(cell.x, 0, safeColumns - 1) + 0.5
+  ) / safeColumns;
+  const normalizedY = (
+    clampInteger(cell.y, 0, safeRows - 1) + 0.5
+  ) / safeRows;
+  const artworkX = (quadrantColumn + normalizedX) * 0.5;
+  const artworkY = (quadrantRow + normalizedY) * 0.5;
+  const artworkColumn = Math.min(
+    LEVEL_THREE_ARTWORK_COLUMNS - 1,
+    Math.floor(artworkX * LEVEL_THREE_ARTWORK_COLUMNS),
+  );
+  const artworkRow = Math.min(
+    LEVEL_THREE_ARTWORK_ROWS - 1,
+    Math.floor(artworkY * LEVEL_THREE_ARTWORK_ROWS),
+  );
+  return artworkRow * LEVEL_THREE_ARTWORK_COLUMNS + artworkColumn;
+};
+
+export const levelThreeArtworkColorForStageCell = (
+  stageIndex: number,
+  cell: { x: number; y: number },
+  columns: number,
+  rows: number,
+): number => {
+  const slot = levelThreeArtworkSlotForStageCell(stageIndex, cell, columns, rows);
+  return LEVEL_THREE_ARTWORK_COLORS[slot]
+    ?? LEVEL_THREE_ARTWORK_COLORS[0]
+    ?? 0x4f8f45;
+};
+
+export const levelThreeArtworkQuadrantForSlot = (slot: number): number => {
+  const normalizedSlot = clampInteger(slot, 0, LEVEL_THREE_ARTWORK_TILE_COUNT - 1);
+  const row = Math.floor(normalizedSlot / LEVEL_THREE_ARTWORK_COLUMNS);
+  const column = normalizedSlot % LEVEL_THREE_ARTWORK_COLUMNS;
+  const quadrantColumn = (column + 0.5) / LEVEL_THREE_ARTWORK_COLUMNS >= 0.5 ? 1 : 0;
+  const quadrantRow = (row + 0.5) / LEVEL_THREE_ARTWORK_ROWS >= 0.5 ? 1 : 0;
+  return quadrantRow * 2 + quadrantColumn;
 };
 
 export const levelThreeArtworkCssColor = (color: number): string => (

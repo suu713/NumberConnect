@@ -4,7 +4,10 @@ import {
   LEVEL_THREE_ARTWORK_NUMBER_BY_SLOT,
   LEVEL_THREE_ARTWORK_SLOT_BY_NUMBER,
   LEVEL_THREE_ARTWORK_TILE_COUNT,
+  levelThreeArtworkColorForStageCell,
   levelThreeArtworkColorForNumber,
+  levelThreeArtworkQuadrantForSlot,
+  levelThreeArtworkSlotForStageCell,
 } from './levelThreeArtwork';
 
 describe('level three artwork mapping', () => {
@@ -21,6 +24,35 @@ describe('level three artwork mapping', () => {
     LEVEL_THREE_ARTWORK_SLOT_BY_NUMBER.forEach((slot, numberIndex) => {
       expect(LEVEL_THREE_ARTWORK_NUMBER_BY_SLOT[slot]).toBe(numberIndex);
       expect(levelThreeArtworkColorForNumber(numberIndex)).toBe(LEVEL_THREE_ARTWORK_COLORS[slot]);
+    });
+  });
+
+  it('maps the four stages to top-left, top-right, bottom-left, bottom-right', () => {
+    const stageSizes = [
+      { columns: 5, rows: 5 },
+      { columns: 5, rows: 7 },
+      { columns: 5, rows: 8 },
+      { columns: 5, rows: 10 },
+    ];
+
+    stageSizes.forEach(({ columns, rows }, stageIndex) => {
+      for (let y = 0; y < rows; y += 1) {
+        for (let x = 0; x < columns; x += 1) {
+          const slot = levelThreeArtworkSlotForStageCell(
+            stageIndex,
+            { x, y },
+            columns,
+            rows,
+          );
+          expect(levelThreeArtworkQuadrantForSlot(slot)).toBe(stageIndex);
+          expect(levelThreeArtworkColorForStageCell(
+            stageIndex,
+            { x, y },
+            columns,
+            rows,
+          )).toBe(LEVEL_THREE_ARTWORK_COLORS[slot]);
+        }
+      }
     });
   });
 });

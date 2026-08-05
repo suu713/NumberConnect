@@ -1331,6 +1331,50 @@ html[data-theme="night"] .primary-tab-button.is-active::before { background: var
 .level-progress-collectible--brush img { width: 21px; height: 21px; display: block; object-fit: contain; transform: rotate(-8deg); }
 .level-progress-collectible--board.is-earned i { border-color: #a66d2e; }
 
+.level-three-artwork-palette-progress {
+  --palette-fill: 0%;
+  width: 58px;
+  height: 58px;
+  position: absolute;
+  z-index: 12;
+  top: 112px;
+  left: 3px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(117, 139, 160, .2);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .72);
+  box-shadow: 0 9px 24px rgba(52, 76, 99, .13), inset 0 1px rgba(255, 255, 255, .92);
+  pointer-events: none;
+  transition: border-color .3s ease, box-shadow .3s ease, transform .3s ease;
+}
+.level-three-artwork-palette-progress[hidden] { display: none; }
+.level-three-artwork-palette-progress-glow { position: absolute; inset: 4px; border-radius: 15px; background: radial-gradient(circle, rgba(255, 205, 83, .24), transparent 70%); opacity: 0; transition: opacity .35s ease; }
+.level-three-artwork-palette-progress.has-progress .level-three-artwork-palette-progress-glow { opacity: 1; }
+.level-three-artwork-palette-progress-icon { width: 48px; height: 41px; position: relative; display: block; }
+.level-three-artwork-palette-layer { width: 38px; height: 31px; position: absolute; top: 4px; left: 5px; border-width: 2px; transform: rotate(-9deg); }
+.level-three-artwork-palette-layer::before { width: 8px; height: 8px; right: 4px; bottom: 5px; }
+.level-three-artwork-palette-layer i { width: 6px; height: 6px; top: 6px; left: 6px; box-shadow: 9px -1px 0 #f7bc3d, 18px 2px 0 #55bd79, 2px 11px 0 #579bea, 13px 11px 0 #8e68d9; }
+.level-three-artwork-palette-layer--muted { filter: grayscale(1) saturate(0) contrast(.78); opacity: .62; }
+.level-three-artwork-palette-layer--color { clip-path: inset(0 calc(100% - var(--palette-fill)) 0 0); transition: clip-path .44s cubic-bezier(.22, .78, .18, 1); }
+.level-three-artwork-palette-progress small { position: absolute; right: 4px; bottom: 2px; padding: 1px 3px; border-radius: 999px; color: #718196; background: rgba(255, 255, 255, .86); font-size: .46rem; font-weight: 950; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.level-three-artwork-palette-progress.is-absorbing { animation: level-three-palette-absorb .58s cubic-bezier(.2, .9, .28, 1.22); }
+.level-three-artwork-palette-progress.is-complete { border-color: rgba(235, 179, 49, .62); box-shadow: 0 0 0 5px rgba(255, 209, 85, .14), 0 10px 26px rgba(65, 82, 94, .18), inset 0 1px rgba(255,255,255,.94); }
+
+@keyframes level-three-palette-absorb {
+  0% { transform: scale(1); }
+  48% { transform: scale(1.18) rotate(4deg); }
+  100% { transform: scale(1); }
+}
+
+.level-three-stage-mosaic-flight { position: fixed; z-index: 9998; overflow: visible; pointer-events: none; transform-origin: center; filter: drop-shadow(0 9px 15px rgba(27, 52, 66, .2)); will-change: transform, opacity, filter; }
+.level-three-stage-mosaic-tile { width: var(--circle-size); height: var(--circle-size); position: absolute; left: var(--tile-x); top: var(--tile-y); box-sizing: border-box; display: grid; place-items: center; border: 2px solid rgba(255, 255, 255, .72); border-radius: 50%; color: #fff; background: var(--tile-color); box-shadow: inset 0 -2px 5px rgba(11, 34, 45, .13), 0 2px 6px rgba(33, 62, 73, .18); transform: translate(-50%, -50%) scale(.96); transition: width .4s cubic-bezier(.2,.8,.24,1), height .4s cubic-bezier(.2,.8,.24,1), border-radius .38s ease, border-color .3s ease, box-shadow .3s ease, transform .4s cubic-bezier(.2,.8,.24,1); transition-delay: var(--tile-delay); will-change: width, height, transform, border-radius; }
+.level-three-stage-mosaic-tile b { font-size: var(--number-size); font-weight: 950; line-height: 1; text-shadow: 0 2px 4px rgba(20, 48, 58, .32); opacity: 1; transform: scale(1); transition: opacity .16s ease, transform .22s ease; transition-delay: var(--tile-delay); }
+.level-three-stage-mosaic-flight.is-forming .level-three-stage-mosaic-tile { width: var(--mosaic-width); height: var(--mosaic-height); border-color: rgba(255,255,255,.25); border-radius: 1px; box-shadow: inset 0 0 0 1px rgba(19, 42, 48, .06); transform: translate(-50%, -50%) scale(1.025); }
+.level-three-stage-mosaic-flight.is-forming .level-three-stage-mosaic-tile b { opacity: 0; transform: scale(.45); }
+.game-host canvas { transition: opacity .16s ease, filter .16s ease; }
+.game-host.is-stage-mosaic-collecting canvas { opacity: .04; filter: blur(2px); }
+
 @keyframes level-progress-collectible-earned {
   0% { transform: translateX(-50%) scale(.72) rotate(-9deg); }
   64% { transform: translateX(-50%) scale(1.22) rotate(5deg); }
@@ -1406,13 +1450,12 @@ html[data-theme="night"] .primary-tab-button.is-active::before { background: var
 .level-one-painting-reveal.is-clusters-joining .artwork-stage-cluster--2 { opacity: 0; transform: translate(0, 12%) scale(.58); }
 .level-one-painting-reveal.is-clusters-joining .artwork-stage-cluster--3 { opacity: 0; transform: translate(-140%, 18%) scale(.58); }
 .artwork-mosaic-grid { position: absolute; z-index: 1; inset: 0; display: grid; grid-template-columns: repeat(var(--artwork-columns, 15), minmax(0, 1fr)); grid-template-rows: repeat(var(--artwork-rows, 10), minmax(0, 1fr)); overflow: hidden; background: #1e3b38; opacity: 0; pointer-events: none; }
-.artwork-mosaic-tile { min-width: 0; min-height: 0; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background: var(--tile-color, #4f8f45); box-shadow: inset 0 0 0 1px rgba(15,35,46,.1); opacity: 0; transform: translateY(-7px) scale(.5); transform-origin: center; transition: opacity .18s ease, transform .28s cubic-bezier(.2,.9,.28,1.15), border-radius .3s ease, border-color .2s ease; transition-delay: var(--tile-enter-delay, 0ms); will-change: transform, border-radius, opacity; }
+.artwork-mosaic-tile { min-width: 0; min-height: 0; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background: var(--tile-color, #4f8f45); box-shadow: inset 0 0 0 1px rgba(15,35,46,.1); opacity: 0; transform: translate3d(var(--tile-start-x, 0), var(--tile-start-y, -7px), 0) scale(.5); transform-origin: center; transition: opacity .18s ease, transform .36s cubic-bezier(.2,.9,.28,1.15), border-radius .3s ease, border-color .2s ease; transition-delay: var(--tile-enter-delay, 0ms); will-change: transform, border-radius, opacity; }
 .level-one-painting-reveal.is-level-three .level-one-painting-tools-intro { display: none; }
 .level-one-painting-reveal.is-level-three .level-one-painting-board { opacity: 1; filter: none; transform: translateY(0) scale(1); }
 .level-one-painting-reveal.is-level-three .level-one-painting-reveal-base { opacity: 0; }
 .level-one-painting-reveal.is-level-three .artwork-mosaic-grid { opacity: 1; }
-.level-one-painting-reveal.is-level-three.is-mosaic-circles .artwork-mosaic-tile:not(.is-final-stage) { opacity: 1; transform: translateY(0) scale(.68); }
-.level-one-painting-reveal.is-level-three.is-stage-four-joining .artwork-mosaic-tile.is-final-stage { opacity: 1; transform: translateY(0) scale(.68); }
+.level-one-painting-reveal.is-level-three.is-mosaic-circles .artwork-mosaic-tile { opacity: 1; transform: translate3d(0, 0, 0) scale(.68); }
 .level-one-painting-reveal.is-level-three.is-mosaic-forming .artwork-mosaic-tile { border-color: transparent; border-radius: 1px; opacity: 1; transform: scale(1.035); transition-duration: .16s, .32s, .32s, .2s; transition-delay: var(--tile-wave-delay, 0ms); }
 .level-one-painting-reveal.is-level-three .level-one-painting-reveal-color { z-index: 4; }
 .level-one-painting-reveal.is-level-three.is-finished .artwork-mosaic-grid { filter: saturate(1.08); }
@@ -1537,6 +1580,7 @@ html[data-theme="night"] .primary-tab-button.is-active::before { background: var
   .level-one-painting-reveal.is-painting .level-one-painting-sparkles { display: none; }
   .artwork-mosaic-tile { transition: none; }
   .artwork-tool-flight { display: none !important; }
+  .level-three-artwork-palette-progress, .level-three-artwork-palette-layer--color, .level-three-stage-mosaic-tile, .level-three-stage-mosaic-tile b, .game-host canvas { transition: none; animation: none; }
 }
 
 .hold-score-formula { width: max-content; max-width: calc(100vw - 24px); margin: 0; position: absolute; z-index: 4; top: calc(100% + 3px); left: 50%; display: grid; justify-items: center; gap: 2px; color: #7b8998; font-size: clamp(.58rem, 2.35cqw, .78rem); font-weight: 800; line-height: 1.15; white-space: nowrap; transform: translateX(-50%); }

@@ -35,10 +35,10 @@ import {
 import {
   LEVEL_THREE_ARTWORK_COLORS,
   LEVEL_THREE_ARTWORK_COLUMNS,
-  LEVEL_THREE_ARTWORK_NUMBER_BY_SLOT,
   LEVEL_THREE_ARTWORK_ROWS,
-  levelThreeArtworkColorForNumber,
+  levelThreeArtworkColorForStageCell,
   levelThreeArtworkCssColor,
+  levelThreeArtworkQuadrantForSlot,
 } from './game/levelThreeArtwork';
 import {
   chooseLevelThreeBoardCellIndex,
@@ -291,6 +291,8 @@ interface ArtworkStageRun {
   stages: LevelData[];
   index: number;
   transitioning: boolean;
+  completedArtworkStages: number;
+  revealingArtworkStage: boolean;
   paletteCellIndex?: number;
   paletteCollected: boolean;
   boardCellIndex: number;
@@ -381,6 +383,12 @@ class NumberConnectApp {
   private readonly levelProgressPaletteMarker = query<HTMLElement>('#level-progress-palette-marker');
   private readonly levelProgressBoardMarker = query<HTMLElement>('#level-progress-board-marker');
   private readonly levelProgressBrushMarker = query<HTMLElement>('#level-progress-brush-marker');
+  private readonly levelThreeArtworkPaletteProgress = query<HTMLElement>(
+    '#level-three-artwork-palette-progress',
+  );
+  private readonly levelThreeArtworkPaletteProgressLabel = query<HTMLElement>(
+    '#level-three-artwork-palette-progress-label',
+  );
   private readonly levelOneCollectibleToast = query<HTMLElement>('#level-one-collectible-toast');
   private readonly levelOneCollectibleToastLabel = query<HTMLElement>('#level-one-collectible-toast-label');
   private readonly levelOneMissionDialog = query<HTMLDialogElement>('#level-one-mission-dialog');
@@ -1970,8 +1978,13 @@ class NumberConnectApp {
       boardCollectibleIndex,
       brushCollectibleIndex,
       artworkCellColors: artworkStage?.levelId === 3
-        ? level.solutionPath.map((_, index) => (
-            levelThreeArtworkColorForNumber(artworkStage.numberOffset + index)
+        ? level.solutionPath.map((cell) => (
+            levelThreeArtworkColorForStageCell(
+              artworkStage.index,
+              cell,
+              level.columns,
+              level.rows,
+            )
           ))
         : undefined,
       completionGemColors: this.playContext === 'bead'
@@ -2060,6 +2073,8 @@ class NumberConnectApp {
         stages,
         index: 0,
         transitioning: false,
+        completedArtworkStages: 0,
+        revealingArtworkStage: false,
         paletteCellIndex: levelId === 3
           ? chooseLevelThreePaletteCellIndex(
               stages[LEVEL_THREE_PALETTE_STAGE_INDEX].solutionPath.length,
@@ -2181,6 +2196,9 @@ class NumberConnectApp {
   private renderProgress(): void {
     this.progressLabel.textContent = `${this.currentProgress} / ${this.currentTotal}`;
     const artworkRun = this.activeArtworkStageRun();
+    this.renderLevelThreeArtworkPaletteProgress(
+      artworkRun?.levelId === 3 ? artworkRun : undefined,
+    );
     const stagedLevelId = artworkRun
       ? artworkRun.levelId
       : this.levelTwoStageRun
@@ -2277,6 +2295,26 @@ class NumberConnectApp {
       star.classList.toggle('is-earned', earned);
       star.title = `${milestone}：${earned ? '已点亮' : '未点亮'}`;
     });
+  }
+
+  private renderLevelThreeArtworkPaletteProgress(run?: ArtworkStageRun): void {
+    const visible = run?.levelId === 3;
+    this.levelThreeArtworkPaletteProgress.hidden = !visible;
+    if (!visible || !run) return;
+
+    const completed = Math.max(0, Math.min(run.stages.length, run.completedArtworkStages));
+    const percentage = Math.round((completed / Math.max(1, run.stages.length)) * 100);
+    this.levelThreeArtworkPaletteProgress.style.setProperty('--palette-fill', `${percentage}%`);
+    this.levelThreeArtworkPaletteProgress.classList.toggle('has-progress', completed > 0);
+    this.levelThreeArtworkPaletteProgress.classList.toggle(
+      'is-complete',
+      completed === run.stages.length,
+    );
+    this.levelThreeArtworkPaletteProgressLabel.textContent = `${percentage}%`;
+    this.levelThreeArtworkPaletteProgress.setAttribute(
+      'aria-label',
+      `画作调色盘，已点亮 ${percentage}%`,
+    );
   }
 
   private renderLevelOneCollectibleMarker(
@@ -2818,9 +2856,147 @@ class NumberConnectApp {
     this.resultOverlay.hidden = false;
   }
 
+  private completeLevelThreeArtworkStage(run: ArtworkStageRun): void {
+    if (this.activeArtworkStageRun() !== run) return;
+    run.completedArtworkStages = Math.max(run.completedArtworkStages, run.index + 1);
+    this.renderProgress();
+    const palette = this.levelThreeArtworkPaletteProgress;
+    palette.classList.remove('is-absorbing');
+    void palette.offsetWidth;
+    palette.classList.add('is-absorbing');
+    window.setTimeout(() => palette.classList.remove('is-absorbing'), 620);
+  }
+
+  private async collectLevelThreeStageMosaic(run: ArtworkStageRun): Promise<void> {
+    if (run.levelId !== 3 || this.activeArtworkStageRun() !== run) return;
+    const stage = run.stages[run.index];
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      this.completeLevelThreeArtworkStage(run);
+      await waitFor(120);
+      return;
+    }
+
+    const cells = stage.solutionPath.map((cell, pathIndex) => ({
+      cell,
+      pathIndex,
+      position: this.boardScene.cellClientPosition(cell),
+    })).filter((entry): entry is typeof entry & { position: ClientPoint } => (
+      entry.position !== undefined
+    ));
+    if (cells.length === 0) {
+      this.completeLevelThreeArtworkStage(run);
+      return;
+    }
+
+    const distinctCoordinates = (values: number[]): number[] => Array.from(new Set(
+      values.map((value) => Math.round(value * 10) / 10),
+    )).sort((left, right) => left - right);
+    const smallestGap = (values: number[], fallback: number): number => {
+      let gap = Number.POSITIVE_INFINITY;
+      for (let index = 1; index < values.length; index += 1) {
+        const candidate = values[index] - values[index - 1];
+        if (candidate > 1) gap = Math.min(gap, candidate);
+      }
+      return Number.isFinite(gap) ? gap : fallback;
+    };
+    const hostBounds = this.gameHost.getBoundingClientRect();
+    const xCoordinates = distinctCoordinates(cells.map(({ position }) => position.x));
+    const yCoordinates = distinctCoordinates(cells.map(({ position }) => position.y));
+    const xGap = smallestGap(xCoordinates, hostBounds.width / Math.max(1, stage.columns));
+    const yGap = smallestGap(yCoordinates, hostBounds.height / Math.max(1, stage.rows));
+    const mosaicWidth = Math.max(18, xGap * 1.035);
+    const mosaicHeight = Math.max(18, yGap * 1.035);
+    const circleSize = Math.max(22, Math.min(58, Math.min(xGap, yGap) * 0.68));
+    const left = Math.min(...cells.map(({ position }) => position.x)) - mosaicWidth * 0.5;
+    const top = Math.min(...cells.map(({ position }) => position.y)) - mosaicHeight * 0.5;
+    const right = Math.max(...cells.map(({ position }) => position.x)) + mosaicWidth * 0.5;
+    const bottom = Math.max(...cells.map(({ position }) => position.y)) + mosaicHeight * 0.5;
+    const overlay = document.createElement('div');
+    overlay.className = 'level-three-stage-mosaic-flight';
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.style.left = `${left}px`;
+    overlay.style.top = `${top}px`;
+    overlay.style.width = `${right - left}px`;
+    overlay.style.height = `${bottom - top}px`;
+    const numberOffset = LEVEL_THREE_STAGE_DEFINITIONS[run.index].numberOffset;
+    let maximumDelay = 0;
+
+    cells.forEach(({ cell, pathIndex, position }) => {
+      const tile = document.createElement('span');
+      const number = document.createElement('b');
+      const spatialIndex = cell.y * stage.columns + cell.x;
+      const delay = spatialIndex * 15;
+      maximumDelay = Math.max(maximumDelay, delay);
+      tile.className = 'level-three-stage-mosaic-tile';
+      tile.style.setProperty('--tile-x', `${position.x - left}px`);
+      tile.style.setProperty('--tile-y', `${position.y - top}px`);
+      tile.style.setProperty('--circle-size', `${circleSize}px`);
+      tile.style.setProperty('--number-size', `${Math.max(11, circleSize * 0.4)}px`);
+      tile.style.setProperty('--mosaic-width', `${mosaicWidth}px`);
+      tile.style.setProperty('--mosaic-height', `${mosaicHeight}px`);
+      tile.style.setProperty('--tile-delay', `${delay}ms`);
+      tile.style.setProperty(
+        '--tile-color',
+        levelThreeArtworkCssColor(levelThreeArtworkColorForStageCell(
+          run.index,
+          cell,
+          stage.columns,
+          stage.rows,
+        )),
+      );
+      number.textContent = String(numberOffset + pathIndex + 1);
+      tile.append(number);
+      overlay.append(tile);
+    });
+
+    document.body.append(overlay);
+    this.gameHost.classList.add('is-stage-mosaic-collecting');
+    void overlay.offsetWidth;
+    overlay.classList.add('is-forming');
+
+    try {
+      await waitFor(maximumDelay + 470);
+      const paletteIcon = this.levelThreeArtworkPaletteProgress.querySelector<HTMLElement>(
+        '.level-three-artwork-palette-progress-icon',
+      ) ?? this.levelThreeArtworkPaletteProgress;
+      const target = paletteIcon.getBoundingClientRect();
+      const source = overlay.getBoundingClientRect();
+      const deltaX = target.left + target.width * 0.5 - (source.left + source.width * 0.5);
+      const deltaY = target.top + target.height * 0.5 - (source.top + source.height * 0.5);
+      const targetScale = Math.max(.05, Math.min(
+        target.width / Math.max(1, source.width),
+        target.height / Math.max(1, source.height),
+      ) * 0.72);
+      const flight = overlay.animate([
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'saturate(1)' },
+        {
+          offset: .22,
+          opacity: 1,
+          transform: `translate3d(${deltaX * .12}px, ${deltaY * .12 - 16}px, 0) scale(1.025)`,
+          filter: 'saturate(1.12)',
+        },
+        {
+          opacity: .12,
+          transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale}) rotate(-8deg)`,
+          filter: 'saturate(1.2) brightness(1.08)',
+        },
+      ], {
+        duration: 680,
+        easing: 'cubic-bezier(.22,.76,.2,1)',
+        fill: 'forwards',
+      });
+      await flight.finished.catch(() => undefined);
+      this.completeLevelThreeArtworkStage(run);
+      await waitFor(190);
+    } finally {
+      overlay.remove();
+      this.gameHost.classList.remove('is-stage-mosaic-collecting');
+    }
+  }
+
   private renderLevelThreeArtworkMosaic(): void {
     const fragment = document.createDocumentFragment();
-    const clusterFragment = document.createDocumentFragment();
     this.artworkMosaicGrid.style.setProperty(
       '--artwork-columns',
       String(LEVEL_THREE_ARTWORK_COLUMNS),
@@ -2830,44 +3006,23 @@ class NumberConnectApp {
       String(LEVEL_THREE_ARTWORK_ROWS),
     );
 
-    LEVEL_THREE_ARTWORK_NUMBER_BY_SLOT.forEach((numberIndex, slot) => {
-      const color = LEVEL_THREE_ARTWORK_COLORS[slot] ?? LEVEL_THREE_BALL_COLOR;
+    LEVEL_THREE_ARTWORK_COLORS.forEach((color, slot) => {
       const tile = document.createElement('span');
       const row = Math.floor(slot / LEVEL_THREE_ARTWORK_COLUMNS);
       const column = slot % LEVEL_THREE_ARTWORK_COLUMNS;
-      tile.className = 'artwork-mosaic-tile';
-      tile.classList.toggle(
-        'is-final-stage',
-        numberIndex >= LEVEL_THREE_STAGE_DEFINITIONS[3].numberOffset,
-      );
+      const quadrant = levelThreeArtworkQuadrantForSlot(slot);
+      const startX = quadrant % 2 === 0 ? '-13px' : '13px';
+      const startY = quadrant < 2 ? '-9px' : '9px';
+      tile.className = `artwork-mosaic-tile artwork-mosaic-tile--quadrant-${quadrant + 1}`;
       tile.style.setProperty('--tile-color', levelThreeArtworkCssColor(color));
-      tile.style.setProperty('--tile-enter-delay', `${(numberIndex % 15) * 6}ms`);
+      tile.style.setProperty('--tile-start-x', startX);
+      tile.style.setProperty('--tile-start-y', startY);
+      tile.style.setProperty('--tile-enter-delay', `${quadrant * 80 + (row + column) * 7}ms`);
       tile.style.setProperty('--tile-wave-delay', `${(row + column) * 30}ms`);
       fragment.append(tile);
     });
     this.artworkMosaicGrid.replaceChildren(fragment);
-
-    LEVEL_THREE_STAGE_DEFINITIONS.slice(0, 3).forEach((definition, stageIndex) => {
-      const nextOffset = LEVEL_THREE_STAGE_DEFINITIONS[stageIndex + 1].numberOffset;
-      const cluster = document.createElement('span');
-      cluster.className = `artwork-stage-cluster artwork-stage-cluster--${stageIndex + 1}`;
-      cluster.style.setProperty('--cluster-columns', String(definition.columns));
-      cluster.style.setProperty('--cluster-rows', String(definition.rows));
-      for (let numberIndex = definition.numberOffset; numberIndex < nextOffset; numberIndex += 1) {
-        const circle = document.createElement('i');
-        circle.style.setProperty(
-          '--cluster-color',
-          levelThreeArtworkCssColor(levelThreeArtworkColorForNumber(numberIndex)),
-        );
-        circle.style.setProperty(
-          '--cluster-delay',
-          `${(numberIndex - definition.numberOffset) * 5}ms`,
-        );
-        cluster.append(circle);
-      }
-      clusterFragment.append(cluster);
-    });
-    this.artworkStageClusters.replaceChildren(clusterFragment);
+    this.artworkStageClusters.replaceChildren();
   }
 
   private levelThreeToolFlightOrigins(): Array<{
@@ -2955,7 +3110,6 @@ class NumberConnectApp {
     if (reduceMotion) {
       reveal.classList.add(
         'is-mosaic-circles',
-        'is-stage-four-joining',
         'is-mosaic-forming',
         'is-palette-ready',
         'is-painting',
@@ -2965,12 +3119,8 @@ class NumberConnectApp {
     } else {
       await waitFor(80);
       await this.playLevelThreeToolFlights(flightOrigins, false);
-      reveal.classList.add('is-stage-clusters');
-      await waitFor(620);
-      reveal.classList.add('is-clusters-joining', 'is-mosaic-circles');
-      await waitFor(840);
-      reveal.classList.add('is-stage-four-joining');
-      await waitFor(460);
+      reveal.classList.add('is-mosaic-circles');
+      await waitFor(960);
       reveal.classList.add('is-mosaic-forming');
       await waitFor(900);
       reveal.classList.add('is-palette-ready', 'is-brush-dipping');
@@ -3175,6 +3325,18 @@ class NumberConnectApp {
 
   private async handleComplete(): Promise<void> {
     const artworkRun = this.activeArtworkStageRun();
+    let levelThreeStageAnimated = false;
+    if (artworkRun?.levelId === 3) {
+      if (artworkRun.revealingArtworkStage) return;
+      artworkRun.revealingArtworkStage = true;
+      try {
+        await this.collectLevelThreeStageMosaic(artworkRun);
+      } finally {
+        artworkRun.revealingArtworkStage = false;
+      }
+      if (this.activeArtworkStageRun() !== artworkRun) return;
+      levelThreeStageAnimated = true;
+    }
     if (artworkRun && artworkRun.index + 1 < artworkRun.stages.length) {
       await this.advanceArtworkStage();
       return;
@@ -3229,7 +3391,7 @@ class NumberConnectApp {
       this.completeCollectionLevel();
       this.showCollectionResult();
     } else {
-      await this.boardScene.showCompletion();
+      if (!levelThreeStageAnimated) await this.boardScene.showCompletion();
       const completedArtworkRun = this.activeArtworkStageRun();
       if (completedArtworkRun) await this.showArtworkPaintingReveal(completedArtworkRun);
       this.showNormalResult();
