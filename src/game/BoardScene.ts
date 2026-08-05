@@ -1778,27 +1778,12 @@ export class BoardScene extends Phaser.Scene {
         to.y,
         baseRadius * toScale,
       );
-      const fromColor = this.session.artworkCellColors?.[fromIndex] ?? this.view.ballColor;
-      const toColor = this.session.artworkCellColors?.[toIndex] ?? this.view.ballColor;
-      if (fromColor === toColor) {
-        this.view.lines.fillStyle(fromColor, 1);
-        if (bridge.length > 0) this.view.lines.fillPoints(bridge, true, true);
-        continue;
-      }
-
-      const midpointX = (from.x + to.x) * 0.5;
-      const midpointY = (from.y + to.y) * 0.5;
-      const bridgeWidth = Math.max(4, baseRadius * 0.72);
-      this.view.lines.lineStyle(bridgeWidth, fromColor, 1);
-      this.view.lines.beginPath();
-      this.view.lines.moveTo(from.x, from.y);
-      this.view.lines.lineTo(midpointX, midpointY);
-      this.view.lines.strokePath();
-      this.view.lines.lineStyle(bridgeWidth, toColor, 1);
-      this.view.lines.beginPath();
-      this.view.lines.moveTo(midpointX, midpointY);
-      this.view.lines.lineTo(to.x, to.y);
-      this.view.lines.strokePath();
+      // A connection inherits the color of the circle it leaves. The color
+      // changes only after reaching the next circle, matching the visual rule
+      // "7 -> 8 uses 7's color; the next segment starts with 8's color".
+      const segmentColor = this.session.artworkCellColors?.[fromIndex] ?? this.view.ballColor;
+      this.view.lines.fillStyle(segmentColor, 1);
+      if (bridge.length > 0) this.view.lines.fillPoints(bridge, true, true);
     }
   }
 
