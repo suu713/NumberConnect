@@ -295,6 +295,7 @@ interface ArtworkStageRun {
   revealingArtworkStage: boolean;
   paletteCellIndex?: number;
   paletteCollected: boolean;
+  paletteProgressRevealed: boolean;
   boardCellIndex: number;
   boardCollected: boolean;
   brushCellIndex: number;
@@ -2081,6 +2082,7 @@ class NumberConnectApp {
             )
           : undefined,
         paletteCollected: false,
+        paletteProgressRevealed: false,
         boardCellIndex: levelId === 1
           ? chooseLevelOneBoardCellIndex(stages[1].solutionPath.length)
           : chooseLevelThreeBoardCellIndex(
@@ -2304,6 +2306,15 @@ class NumberConnectApp {
 
     const completed = Math.max(0, Math.min(run.stages.length, run.completedArtworkStages));
     const percentage = Math.round((completed / Math.max(1, run.stages.length)) * 100);
+    this.levelThreeArtworkPaletteProgress.classList.toggle(
+      'is-undiscovered',
+      !run.paletteProgressRevealed,
+    );
+    if (run.paletteProgressRevealed) {
+      this.levelThreeArtworkPaletteProgress.removeAttribute('aria-hidden');
+    } else {
+      this.levelThreeArtworkPaletteProgress.setAttribute('aria-hidden', 'true');
+    }
     this.levelThreeArtworkPaletteProgress.style.setProperty('--palette-fill', `${percentage}%`);
     this.levelThreeArtworkPaletteProgress.classList.toggle('has-progress', completed > 0);
     this.levelThreeArtworkPaletteProgress.classList.toggle(
@@ -2867,11 +2878,113 @@ class NumberConnectApp {
     window.setTimeout(() => palette.classList.remove('is-absorbing'), 620);
   }
 
+  private revealLevelThreeArtworkPaletteProgress(run: ArtworkStageRun): void {
+    if (
+      this.activeArtworkStageRun() !== run
+      || run.paletteProgressRevealed
+    ) return;
+    run.paletteProgressRevealed = true;
+    this.renderProgress();
+  }
+
+  private async playLevelThreePaletteDiscoveryFlight(
+    run: ArtworkStageRun,
+    reduceMotion: boolean,
+  ): Promise<void> {
+    if (
+      run.index !== LEVEL_THREE_PALETTE_STAGE_INDEX
+      || run.paletteProgressRevealed
+    ) return;
+
+    if (reduceMotion) {
+      this.revealLevelThreeArtworkPaletteProgress(run);
+      return;
+    }
+
+    const paletteIndex = run.paletteCellIndex;
+    const paletteCell = paletteIndex === undefined
+      ? undefined
+      : run.stages[run.index].solutionPath[paletteIndex];
+    const source = paletteCell
+      ? this.boardScene.cellClientPosition(paletteCell)
+      : undefined;
+    const targetIcon = this.levelThreeArtworkPaletteProgress.querySelector<HTMLElement>(
+      '.level-three-artwork-palette-progress-icon',
+    ) ?? this.levelThreeArtworkPaletteProgress;
+    const target = targetIcon.getBoundingClientRect();
+
+    if (!source || target.width <= 0 || target.height <= 0) {
+      this.revealLevelThreeArtworkPaletteProgress(run);
+      return;
+    }
+
+    const flight = document.createElement('span');
+    const icon = document.createElement('span');
+    flight.className = 'level-three-palette-discovery-flight';
+    flight.setAttribute('aria-hidden', 'true');
+    icon.className = 'level-three-artwork-palette-layer artwork-palette-icon';
+    icon.append(document.createElement('i'));
+    flight.append(icon);
+    flight.style.left = `${source.x - 24}px`;
+    flight.style.top = `${source.y - 20.5}px`;
+    document.body.append(flight);
+
+    const deltaX = target.left - (source.x - 24);
+    const deltaY = target.top - (source.y - 20.5);
+    const landingTransform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(1) rotate(0deg)`;
+    const landingFilter = 'grayscale(1) saturate(0) contrast(.78) drop-shadow(0 2px 3px rgba(27, 52, 66, .12))';
+    try {
+      const animation = flight.animate([
+        {
+          opacity: 1,
+          transform: 'translate3d(0, 0, 0) scale(.76) rotate(-8deg)',
+          filter: 'saturate(1) drop-shadow(0 6px 9px rgba(27, 52, 66, .25))',
+        },
+        {
+          offset: .2,
+          opacity: 1,
+          transform: 'translate3d(0, -12px, 0) scale(1.06) rotate(-14deg)',
+          filter: 'saturate(1.12) drop-shadow(0 10px 13px rgba(27, 52, 66, .3))',
+        },
+        {
+          offset: .78,
+          opacity: 1,
+          transform: `translate3d(${deltaX * .86}px, ${deltaY * .86 - 8}px, 0) scale(.98) rotate(4deg)`,
+          filter: 'saturate(1.16) drop-shadow(0 8px 10px rgba(27, 52, 66, .25))',
+        },
+        {
+          opacity: 1,
+          transform: landingTransform,
+          filter: landingFilter,
+        },
+      ], {
+        duration: 720,
+        easing: 'cubic-bezier(.2,.78,.22,1)',
+        fill: 'forwards',
+      });
+      await animation.finished.catch(() => undefined);
+      this.revealLevelThreeArtworkPaletteProgress(run);
+      const handoff = flight.animate([
+        { opacity: 1, transform: landingTransform, filter: landingFilter },
+        { opacity: 0, transform: landingTransform, filter: landingFilter },
+      ], {
+        duration: 280,
+        easing: 'ease-out',
+        fill: 'forwards',
+      });
+      await handoff.finished.catch(() => undefined);
+    } finally {
+      this.revealLevelThreeArtworkPaletteProgress(run);
+      flight.remove();
+    }
+  }
+
   private async collectLevelThreeStageMosaic(run: ArtworkStageRun): Promise<void> {
     if (run.levelId !== 3 || this.activeArtworkStageRun() !== run) return;
     const stage = run.stages[run.index];
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion) {
+      await this.playLevelThreePaletteDiscoveryFlight(run, true);
       this.completeLevelThreeArtworkStage(run);
       await waitFor(120);
       return;
@@ -2885,6 +2998,7 @@ class NumberConnectApp {
       entry.position !== undefined
     ));
     if (cells.length === 0) {
+      await this.playLevelThreePaletteDiscoveryFlight(run, true);
       this.completeLevelThreeArtworkStage(run);
       return;
     }
@@ -2954,9 +3068,13 @@ class NumberConnectApp {
     this.gameHost.classList.add('is-stage-mosaic-collecting');
     void overlay.offsetWidth;
     overlay.classList.add('is-forming');
+    const paletteDiscoveryFlight = this.playLevelThreePaletteDiscoveryFlight(run, false);
 
     try {
-      await waitFor(maximumDelay + 470);
+      await Promise.all([
+        waitFor(maximumDelay + 470),
+        paletteDiscoveryFlight,
+      ]);
       const paletteIcon = this.levelThreeArtworkPaletteProgress.querySelector<HTMLElement>(
         '.level-three-artwork-palette-progress-icon',
       ) ?? this.levelThreeArtworkPaletteProgress;
@@ -3025,65 +3143,9 @@ class NumberConnectApp {
     this.artworkStageClusters.replaceChildren();
   }
 
-  private levelThreeToolFlightOrigins(): Array<{
-    kind: 'palette' | 'board' | 'brush';
-    marker: HTMLElement;
-    rect: DOMRect;
-  }> {
-    return [
-      { kind: 'palette' as const, marker: this.levelProgressPaletteMarker },
-      { kind: 'brush' as const, marker: this.levelProgressBrushMarker },
-      { kind: 'board' as const, marker: this.levelProgressBoardMarker },
-    ].map(({ kind, marker }) => ({ kind, marker, rect: marker.getBoundingClientRect() }));
-  }
-
-  private async playLevelThreeToolFlights(
-    origins: ReturnType<NumberConnectApp['levelThreeToolFlightOrigins']>,
-    reduceMotion: boolean,
-  ): Promise<void> {
-    if (reduceMotion) return;
-    const target = this.artworkMosaicGrid.getBoundingClientRect();
-    const animations = origins.map(({ kind, marker, rect }) => {
-      const flight = marker.cloneNode(true) as HTMLElement;
-      const targetRatio = kind === 'board' ? 0.2 : kind === 'palette' ? 0.5 : 0.8;
-      const targetCenterX = target.left + target.width * targetRatio;
-      const targetCenterY = target.top + target.height * 0.16;
-      const deltaX = targetCenterX - (rect.left + rect.width * 0.5);
-      const deltaY = targetCenterY - (rect.top + rect.height * 0.5);
-      flight.removeAttribute('id');
-      flight.removeAttribute('role');
-      flight.removeAttribute('aria-label');
-      flight.setAttribute('aria-hidden', 'true');
-      flight.hidden = false;
-      flight.classList.add('artwork-tool-flight', 'is-earned');
-      flight.style.left = `${rect.left}px`;
-      flight.style.top = `${rect.top}px`;
-      document.body.append(flight);
-      const animation = flight.animate([
-        { opacity: 0.75, transform: 'translate3d(0, 0, 0) scale(.82) rotate(-8deg)' },
-        {
-          offset: 0.72,
-          opacity: 1,
-          transform: `translate3d(${deltaX * 0.84}px, ${deltaY * 0.84}px, 0) scale(1.28) rotate(6deg)`,
-        },
-        {
-          opacity: 0,
-          transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(.56) rotate(0deg)`,
-        },
-      ], {
-        duration: 620,
-        easing: 'cubic-bezier(.2,.82,.25,1)',
-        fill: 'forwards',
-      });
-      return animation.finished.catch(() => undefined).finally(() => flight.remove());
-    });
-    await Promise.all(animations);
-  }
-
   private async showLevelThreePaintingReveal(): Promise<void> {
     const reveal = this.levelOnePaintingReveal;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const flightOrigins = this.levelThreeToolFlightOrigins();
     const classes = [
       'is-active',
       'is-tools-intro',
@@ -3091,11 +3153,8 @@ class NumberConnectApp {
       'is-level-three',
       'is-stage-clusters',
       'is-clusters-joining',
-      'is-mosaic-circles',
       'is-stage-four-joining',
       'is-mosaic-forming',
-      'is-palette-ready',
-      'is-brush-dipping',
       'is-painting',
       'is-finished',
       'is-leaving',
@@ -3109,23 +3168,15 @@ class NumberConnectApp {
 
     if (reduceMotion) {
       reveal.classList.add(
-        'is-mosaic-circles',
         'is-mosaic-forming',
-        'is-palette-ready',
         'is-painting',
         'is-finished',
       );
       await waitFor(900);
     } else {
-      await waitFor(80);
-      await this.playLevelThreeToolFlights(flightOrigins, false);
-      reveal.classList.add('is-mosaic-circles');
-      await waitFor(960);
+      await waitFor(180);
       reveal.classList.add('is-mosaic-forming');
-      await waitFor(900);
-      reveal.classList.add('is-palette-ready', 'is-brush-dipping');
-      await waitFor(640);
-      reveal.classList.remove('is-brush-dipping');
+      await waitFor(1050);
       reveal.classList.add('is-painting');
       await waitFor(1900);
       reveal.classList.add('is-finished');
