@@ -15,6 +15,9 @@ export type UiTheme = typeof UI_THEMES[number];
 export const INPUT_MODES = ['drag', 'click', 'auto-click'] as const;
 export type InputMode = typeof INPUT_MODES[number];
 
+export const GAMEPLAY_MODES = ['drawing', 'puzzle'] as const;
+export type GameplayMode = typeof GAMEPLAY_MODES[number];
+
 export const isTouchPreviewSize = (value: unknown): value is TouchPreviewSize => (
   typeof value === 'string' && (TOUCH_PREVIEW_SIZES as readonly string[]).includes(value)
 );
@@ -25,6 +28,10 @@ export const isUiTheme = (value: unknown): value is UiTheme => (
 
 export const isInputMode = (value: unknown): value is InputMode => (
   typeof value === 'string' && (INPUT_MODES as readonly string[]).includes(value)
+);
+
+export const isGameplayMode = (value: unknown): value is GameplayMode => (
+  typeof value === 'string' && (GAMEPLAY_MODES as readonly string[]).includes(value)
 );
 
 export const usesClickInput = (mode: InputMode): boolean => mode !== 'drag';
@@ -61,6 +68,8 @@ export interface GameSettings {
   hexSize: number;
   rectangleSizeIndex: number;
   selectedLevelId: number;
+  selectedPuzzleLevelId: number;
+  gameplayMode: GameplayMode;
   hiddenPercent: number;
   maxHiddenRun: number;
   maxVisibleRun: number;
@@ -148,6 +157,10 @@ export interface BoardSessionInput {
   paletteCollectibleIndex?: number;
   boardCollectibleIndex?: number;
   brushCollectibleIndex?: number;
+  extraCollectibleIndex?: number;
+  boardCollectibleTextureKey?: string;
+  brushCollectibleTextureKey?: string;
+  extraCollectibleTextureKey?: string;
   artworkCellColors?: readonly number[];
   completionGemColors?: readonly string[];
   showNextNumber: boolean;
@@ -162,6 +175,7 @@ export interface BoardSessionInput {
   onPaletteCollectible?: (playReward: boolean) => void;
   onBoardCollectible?: (playReward: boolean) => void;
   onBrushCollectible?: (playReward: boolean) => void;
+  onExtraCollectible?: (playReward: boolean) => void;
   onWrong: (message: string) => void;
   onComplete: () => void;
   onNeighborhoodPreview?: (preview: BoardNeighborhoodPreview | null) => void;
@@ -183,6 +197,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hexSize: 6,
   rectangleSizeIndex: 1,
   selectedLevelId: 1,
+  selectedPuzzleLevelId: 1,
+  gameplayMode: 'drawing',
   hiddenPercent: 35,
   maxHiddenRun: 3,
   maxVisibleRun: 4,

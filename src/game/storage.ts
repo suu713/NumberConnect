@@ -1,6 +1,7 @@
 import {
   BoardShape,
   DEFAULT_SETTINGS,
+  isGameplayMode,
   isInputMode,
   isTouchPreviewSize,
   isUiTheme,
@@ -56,10 +57,14 @@ export const loadSettings = (): GameSettings => {
         : DEFAULT_SETTINGS.touchPreviewSize;
     const uiTheme = isUiTheme(stored.uiTheme) ? stored.uiTheme : DEFAULT_SETTINGS.uiTheme;
     const inputMode = isInputMode(stored.inputMode) ? stored.inputMode : DEFAULT_SETTINGS.inputMode;
+    const gameplayMode = isGameplayMode(stored.gameplayMode)
+      ? stored.gameplayMode
+      : DEFAULT_SETTINGS.gameplayMode;
     const showDifficultyScore = stored.showDifficultyScore === true;
     return {
       ...DEFAULT_SETTINGS,
       ...currentSettings,
+      gameplayMode,
       inputMode,
       uiTheme,
       touchPreviewSize,

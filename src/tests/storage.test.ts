@@ -41,6 +41,8 @@ describe('game settings migration', () => {
         maxHiddenRun: DEFAULT_SETTINGS.maxHiddenRun,
         targetCrossings: DEFAULT_SETTINGS.targetCrossings,
         selectedLevelId: 4,
+        gameplayMode: DEFAULT_SETTINGS.gameplayMode,
+        selectedPuzzleLevelId: DEFAULT_SETTINGS.selectedPuzzleLevelId,
         showNextNumber: false,
         showDifficultyScore: false,
         inputMode: DEFAULT_SETTINGS.inputMode,
@@ -108,6 +110,23 @@ describe('game settings migration', () => {
       expect(loadSettings().inputMode).toBe('auto-click');
       expect(loadSettings().inputMode).toBe('click');
       expect(loadSettings().inputMode).toBe('drag');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('loads a valid gameplay mode and falls back from an invalid one', () => {
+    const getItem = vi.fn()
+      .mockReturnValueOnce(JSON.stringify({ gameplayMode: 'puzzle', selectedPuzzleLevelId: 5 }))
+      .mockReturnValueOnce(JSON.stringify({ gameplayMode: 'arcade', selectedPuzzleLevelId: 4 }));
+    vi.stubGlobal('window', { localStorage: { getItem } });
+
+    try {
+      expect(loadSettings()).toMatchObject({ gameplayMode: 'puzzle', selectedPuzzleLevelId: 5 });
+      expect(loadSettings()).toMatchObject({
+        gameplayMode: DEFAULT_SETTINGS.gameplayMode,
+        selectedPuzzleLevelId: 4,
+      });
     } finally {
       vi.unstubAllGlobals();
     }
