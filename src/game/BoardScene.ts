@@ -48,6 +48,7 @@ interface CellView {
   paletteMarker?: Phaser.GameObjects.Container;
   boardMarker?: Phaser.GameObjects.Container;
   brushMarker?: Phaser.GameObjects.Container;
+  extraMarker?: Phaser.GameObjects.Container;
   collectibleDot?: Phaser.GameObjects.Arc;
   collectibleMarker?: Phaser.GameObjects.Container;
   collectibleRevealed: boolean;
@@ -295,6 +296,7 @@ export class BoardScene extends Phaser.Scene {
   private boardCollectibleTriggered = false;
   private brushCollectibleTriggered = false;
   private paletteCollectibleTriggered = false;
+  private extraCollectibleTriggered = false;
 
   public constructor() {
     super('board');
@@ -312,6 +314,13 @@ export class BoardScene extends Phaser.Scene {
     this.load.audio('victory', './audio/victory_bgm.mp3');
     this.load.image('bead-gem', './ui/beads/bead-gem.png');
     this.load.image('level-brush-collectible', './ui/powerups/watercolor-brush.png');
+    this.load.image('level-four-rabbit-collectible', './ui/collectibles/forest-rabbit-cutout.png');
+    this.load.image('level-four-cottage-collectible', './ui/collectibles/mushroom-cottage-cutout.png');
+    this.load.image('level-five-squirrel-collectible', './ui/collectibles/apple-squirrel-cutout.png');
+    this.load.image('level-five-basket-collectible', './ui/collectibles/apple-basket-cutout.png');
+    this.load.image('level-six-raccoon-collectible', './ui/collectibles/raccoon-leaf-canoe-cutout.png');
+    this.load.image('level-six-lantern-collectible', './ui/collectibles/forest-acorn-lantern-cutout.png');
+    this.load.image('level-six-water-lily-collectible', './ui/collectibles/twilight-water-lily-cutout.png');
     this.load.svg('bead-jar', './ui/beads/open-glass-jar.svg', { width: 512, height: 512 });
     for (const name of COLLECTION_ARTWORK_NAMES) {
       this.load.image(`background-${name}`, `./level-backgrounds/${name}.png`);
@@ -354,6 +363,7 @@ export class BoardScene extends Phaser.Scene {
     this.boardCollectibleTriggered = false;
     this.brushCollectibleTriggered = false;
     this.paletteCollectibleTriggered = false;
+    this.extraCollectibleTriggered = false;
     this.isDrawing = false;
     this.drawingPointerId = undefined;
     this.drawingNativePointerId = undefined;
@@ -594,6 +604,7 @@ export class BoardScene extends Phaser.Scene {
       cell.paletteMarker?.setAlpha(0).setScale(0.62);
       cell.boardMarker?.setAlpha(0).setScale(0.62);
       cell.brushMarker?.setAlpha(0).setScale(0.62);
+      cell.extraMarker?.setAlpha(0).setScale(0.62);
       cell.collectibleDot?.setAlpha(0).setScale(0.16);
     });
 
@@ -695,6 +706,7 @@ export class BoardScene extends Phaser.Scene {
       cell.paletteMarker?.setAlpha(1).setScale(1);
       cell.boardMarker?.setAlpha(1).setScale(1);
       cell.brushMarker?.setAlpha(1).setScale(1);
+      cell.extraMarker?.setAlpha(1).setScale(1);
       cell.collectibleDot?.setAlpha(1).setScale(1);
     });
     this.entranceAnimating = false;
@@ -732,6 +744,7 @@ export class BoardScene extends Phaser.Scene {
     this.boardCollectibleTriggered = false;
     this.brushCollectibleTriggered = false;
     this.paletteCollectibleTriggered = false;
+    this.extraCollectibleTriggered = false;
     this.boardViewportScroll = { x: 0.5, y: 0.5 };
     this.isDrawing = false;
     this.drawingPointerId = undefined;
@@ -1256,6 +1269,26 @@ export class BoardScene extends Phaser.Scene {
     return this.add.container(x, y, [backing, brush]).setVisible(false);
   }
 
+  private createLevelThreeImageMarker(
+    x: number,
+    y: number,
+    radius: number,
+    textureKey: string,
+  ): Phaser.GameObjects.Container {
+    const backing = this.add.graphics();
+    backing.fillStyle(0xffffff, 0.18);
+    backing.fillCircle(0, 0, radius * 0.8);
+    backing.lineStyle(Math.max(1, radius * 0.055), 0xfff0bf, 0.55);
+    backing.strokeCircle(0, 0, radius * 0.8);
+    const icon = this.add.image(0, 0, textureKey);
+    const scale = Math.min(
+      radius * 1.5 / Math.max(1, icon.width),
+      radius * 1.5 / Math.max(1, icon.height),
+    );
+    icon.setScale(scale);
+    return this.add.container(x, y, [backing, icon]).setVisible(false);
+  }
+
   private createBoardCollectibleMarker(
     x: number,
     y: number,
@@ -1420,15 +1453,39 @@ export class BoardScene extends Phaser.Scene {
         : undefined;
       const boardMarker = session.boardCollectibleIndex === index
         ? levelThreeCollectible
-          ? this.createLevelThreeBoardMarker(position.x, position.y, radius)
+          ? session.boardCollectibleTextureKey
+            ? this.createLevelThreeImageMarker(
+                position.x,
+                position.y,
+                radius,
+                session.boardCollectibleTextureKey,
+              )
+            : this.createLevelThreeBoardMarker(position.x, position.y, radius)
           : this.createBoardCollectibleMarker(position.x, position.y, radius)
         : undefined;
       const brushMarker = session.brushCollectibleIndex === index
         ? levelThreeCollectible
-          ? this.createLevelThreeBrushMarker(position.x, position.y, radius)
+          ? session.brushCollectibleTextureKey
+            ? this.createLevelThreeImageMarker(
+                position.x,
+                position.y,
+                radius,
+                session.brushCollectibleTextureKey,
+              )
+            : this.createLevelThreeBrushMarker(position.x, position.y, radius)
           : this.createBrushCollectibleMarker(position.x, position.y, radius)
         : undefined;
-      const collectibleMarker = paletteMarker ?? boardMarker ?? brushMarker;
+      const extraMarker = session.extraCollectibleIndex === index
+        ? levelThreeCollectible && session.extraCollectibleTextureKey
+          ? this.createLevelThreeImageMarker(
+              position.x,
+              position.y,
+              radius,
+              session.extraCollectibleTextureKey,
+            )
+          : undefined
+        : undefined;
+      const collectibleMarker = paletteMarker ?? boardMarker ?? brushMarker ?? extraMarker;
       const collectibleDot = levelThreeCollectible && collectibleMarker
         ? this.createLevelThreeCollectibleDot(position.x, position.y, radius)
         : undefined;
@@ -1465,6 +1522,7 @@ export class BoardScene extends Phaser.Scene {
         ...(paletteMarker ? [paletteMarker] : []),
         ...(boardMarker ? [boardMarker] : []),
         ...(brushMarker ? [brushMarker] : []),
+        ...(extraMarker ? [extraMarker] : []),
         ...(collectibleDot ? [collectibleDot] : []),
         label,
         questionMark,
@@ -1482,6 +1540,7 @@ export class BoardScene extends Phaser.Scene {
         paletteMarker,
         boardMarker,
         brushMarker,
+        extraMarker,
         collectibleDot,
         collectibleMarker,
         collectibleRevealed: false,
@@ -2164,8 +2223,14 @@ export class BoardScene extends Phaser.Scene {
     const paletteCollectibleIndex = this.session.paletteCollectibleIndex;
     const boardCollectibleIndex = this.session.boardCollectibleIndex;
     const brushCollectibleIndex = this.session.brushCollectibleIndex;
+    const extraCollectibleIndex = this.session.extraCollectibleIndex;
     const connectedCollectibleIndex = action.type === 'advanced' && action.added
-      ? [paletteCollectibleIndex, boardCollectibleIndex, brushCollectibleIndex]
+      ? [
+          paletteCollectibleIndex,
+          boardCollectibleIndex,
+          brushCollectibleIndex,
+          extraCollectibleIndex,
+        ]
           .find((index) => index === action.index)
       : undefined;
     const connectedCollectibleCell = connectedCollectibleIndex === undefined
@@ -2234,6 +2299,15 @@ export class BoardScene extends Phaser.Scene {
       this.brushCollectibleTriggered = true;
       this.session.onBrushCollectible?.(playReward);
     }
+    const extraIndex = this.session.extraCollectibleIndex;
+    if (
+      !this.extraCollectibleTriggered
+      && extraIndex !== undefined
+      && this.connection.isNodeConnected(extraIndex)
+    ) {
+      this.extraCollectibleTriggered = true;
+      this.session.onExtraCollectible?.(playReward);
+    }
   }
 
   private playConnectedCellBounce(index: number): void {
@@ -2254,6 +2328,7 @@ export class BoardScene extends Phaser.Scene {
       ...(cell.paletteMarker ? [cell.paletteMarker] : []),
       ...(cell.boardMarker ? [cell.boardMarker] : []),
       ...(cell.brushMarker ? [cell.brushMarker] : []),
+      ...(cell.extraMarker ? [cell.extraMarker] : []),
       ...(cell.collectibleDot ? [cell.collectibleDot] : []),
     ];
     this.tweens.killTweensOf(targets);

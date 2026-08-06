@@ -78,6 +78,29 @@
 
         </div>
 
+        <button id="storybook-button" class="storybook-button" type="button" aria-label="打开故事书图集">
+          <span class="storybook-button-glow" aria-hidden="true"></span>
+          <svg viewBox="0 0 84 68" aria-hidden="true">
+            <path class="storybook-button-sticker" d="M5 18C13 7 27 5 41 13C55 5 70 8 79 18L78 57C63 52 52 54 41 62C30 54 19 52 6 57Z" />
+            <path class="storybook-button-cover storybook-button-cover--left" d="M7 20C17 12 29 11 42 18V60C30 52 18 51 6 56Z" />
+            <path class="storybook-button-cover storybook-button-cover--right" d="M77 20C67 12 55 11 42 18V60C54 52 66 51 78 56Z" />
+            <path class="storybook-button-page storybook-button-page--left" d="M11 17C21 11 31 12 42 19V55C31 48 21 47 11 51Z" />
+            <path class="storybook-button-page storybook-button-page--right" d="M73 17C63 11 53 12 42 19V55C53 48 63 47 73 51Z" />
+            <path class="storybook-button-page-line" d="M14 21C24 16 33 17 40 22M70 21C60 16 51 17 44 22" />
+            <path class="storybook-button-spine" d="M42 19V56" />
+            <g class="storybook-button-butterfly">
+              <path class="storybook-button-wing storybook-button-wing--blue" d="M40.5 34.5C35 23 25 18 21 22C17 27 25 36 39 38Z" />
+              <path class="storybook-button-wing storybook-button-wing--violet" d="M40 38C31 36 24 39 25 44C27 49 35 46 41 40Z" />
+              <path class="storybook-button-wing storybook-button-wing--pink" d="M43.5 34.5C49 23 59 18 63 22C67 27 59 36 45 38Z" />
+              <path class="storybook-button-wing storybook-button-wing--gold" d="M44 38C53 36 60 39 59 44C57 49 49 46 43 40Z" />
+              <path class="storybook-button-butterfly-body" d="M42 31C39.8 34 40 41 42 45C44 41 44.2 34 42 31Z" />
+              <path class="storybook-button-antenna" d="M41 32C38 27 35 27 34 25M43 32C46 27 49 27 50 25" />
+            </g>
+            <path class="storybook-button-sparkle" d="M18 19L19.6 22.4L23 24L19.6 25.6L18 29L16.4 25.6L13 24L16.4 22.4Z" />
+            <path class="storybook-button-sparkle storybook-button-sparkle--right" d="M67 18L68.2 20.8L71 22L68.2 23.2L67 26L65.8 23.2L63 22L65.8 20.8Z" />
+          </svg>
+        </button>
+
         <div class="lobby-theme-panel lobby-theme-panel--night">
         <button id="night-editor-button" class="brand-lockup" type="button" aria-label="打开关卡编辑器">
           <span class="brand-mark" aria-hidden="true"><i>1</i><i>2</i><i>3</i></span>
@@ -156,26 +179,49 @@
                 <span class="level-progress-rail" aria-hidden="true">
                   <i id="level-progress-fill" class="level-progress-fill"></i>
                 </span>
-                <span class="level-progress-star" data-milestone="24" style="--milestone-position: 22.2222%" title="24">
-                  <span aria-hidden="true">★</span><small>24</small>
+                <span class="level-progress-star" data-milestone="24" style="--milestone-position: 22.2222%" role="img" title="24">
+                  <span aria-hidden="true">
+                    <span class="level-progress-star-glyph">★</span>
+                    <svg class="level-progress-puzzle-icon" viewBox="0 0 24 24" focusable="false"><path d="M9 2h4v2a2.5 2.5 0 1 0 5 0V2h2a2 2 0 0 1 2 2v5h-2a2.5 2.5 0 1 0 0 5h2v6a2 2 0 0 1-2 2h-6v-2a2.5 2.5 0 1 0-5 0v2H4a2 2 0 0 1-2-2v-5h2a2.5 2.5 0 1 0 0-5H2V4a2 2 0 0 1 2-2h5Z" /></svg>
+                  </span><small>24</small>
                 </span>
-                <span class="level-progress-star" data-milestone="60" style="--milestone-position: 55.5556%" title="60">
-                  <span aria-hidden="true">★</span><small>60</small>
+                <span class="level-progress-star" data-milestone="60" style="--milestone-position: 55.5556%" role="img" title="60">
+                  <span aria-hidden="true">
+                    <span class="level-progress-star-glyph">★</span>
+                    <svg class="level-progress-puzzle-icon" viewBox="0 0 24 24" focusable="false"><path d="M9 2h4v2a2.5 2.5 0 1 0 5 0V2h2a2 2 0 0 1 2 2v5h-2a2.5 2.5 0 1 0 0 5h2v6a2 2 0 0 1-2 2h-6v-2a2.5 2.5 0 1 0-5 0v2H4a2 2 0 0 1-2-2v-5h2a2.5 2.5 0 1 0 0-5H2V4a2 2 0 0 1 2-2h5Z" /></svg>
+                  </span><small>60</small>
                 </span>
-                <span class="level-progress-star level-progress-star--final" data-milestone="108" style="--milestone-position: 100%" title="108">
-                  <span aria-hidden="true">★</span><small>108</small>
+                <span class="level-progress-star level-progress-star--final" data-milestone="108" style="--milestone-position: 100%" role="img" title="108">
+                  <span aria-hidden="true">
+                    <span class="level-progress-star-glyph">★</span>
+                    <svg class="level-progress-puzzle-icon" viewBox="0 0 24 24" focusable="false"><path d="M9 2h4v2a2.5 2.5 0 1 0 5 0V2h2a2 2 0 0 1 2 2v5h-2a2.5 2.5 0 1 0 0 5h2v6a2 2 0 0 1-2 2h-6v-2a2.5 2.5 0 1 0-5 0v2H4a2 2 0 0 1-2-2v-5h2a2.5 2.5 0 1 0 0-5H2V4a2 2 0 0 1 2-2h5Z" /></svg>
+                  </span><small>108</small>
                 </span>
-                <span class="level-progress-star" data-milestone="150" style="--milestone-position: 100%" title="150" hidden>
-                  <span aria-hidden="true">★</span><small>150</small>
+                <span class="level-progress-star" data-milestone="150" style="--milestone-position: 100%" role="img" title="150" hidden>
+                  <span aria-hidden="true">
+                    <span class="level-progress-star-glyph">★</span>
+                    <svg class="level-progress-puzzle-icon" viewBox="0 0 24 24" focusable="false"><path d="M9 2h4v2a2.5 2.5 0 1 0 5 0V2h2a2 2 0 0 1 2 2v5h-2a2.5 2.5 0 1 0 0 5h2v6a2 2 0 0 1-2 2h-6v-2a2.5 2.5 0 1 0-5 0v2H4a2 2 0 0 1-2-2v-5h2a2.5 2.5 0 1 0 0-5H2V4a2 2 0 0 1 2-2h5Z" /></svg>
+                  </span><small>150</small>
                 </span>
-                <span id="level-progress-palette-marker" class="level-progress-collectible level-progress-collectible--palette" role="img" hidden>
-                  <span class="artwork-palette-icon" aria-hidden="true"><i></i></span>
+                <span id="puzzle-progress-frame" class="puzzle-progress-frame" role="img" aria-label="画框，已拼入 0 / 4 块" hidden>
+                  <span class="puzzle-progress-frame-shell" aria-hidden="true">
+                    <span class="puzzle-progress-frame-canvas">
+                      <i data-puzzle-piece="0"></i><i data-puzzle-piece="1"></i>
+                      <i data-puzzle-piece="2"></i><i data-puzzle-piece="3"></i>
+                    </span>
+                  </span>
+                  <small>66</small>
                 </span>
                 <span id="level-progress-board-marker" class="level-progress-collectible level-progress-collectible--board" role="img" hidden>
-                  <span aria-hidden="true"><i></i></span>
+                  <span class="level-progress-default-board" aria-hidden="true"><i></i></span>
+                  <img id="level-progress-board-special-icon" class="level-progress-special-icon" src="./ui/collectibles/mushroom-cottage-cutout.png" alt="" draggable="false" />
                 </span>
                 <span id="level-progress-brush-marker" class="level-progress-collectible level-progress-collectible--brush" role="img" hidden>
-                  <img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" />
+                  <img class="level-progress-default-brush" src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" />
+                  <img id="level-progress-brush-special-icon" class="level-progress-special-icon" src="./ui/collectibles/forest-rabbit-cutout.png" alt="" draggable="false" />
+                </span>
+                <span id="level-progress-extra-marker" class="level-progress-collectible level-progress-collectible--extra is-special" role="img" hidden>
+                  <img id="level-progress-extra-special-icon" class="level-progress-special-icon" src="./ui/collectibles/twilight-water-lily-cutout.png" alt="" draggable="false" />
                 </span>
               </span>
               <b id="play-progress" aria-live="polite">0 / 0</b>
@@ -236,15 +282,26 @@
             </div>
             <div class="level-one-painting-board" aria-label="完成后的画板作品">
               <div class="level-one-painting-reveal-canvas">
+                <svg id="puzzle-completion-artwork" class="puzzle-completion-artwork" viewBox="0 0 150 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" hidden>
+                  <defs>
+                    <clipPath id="puzzle-piece-clip-1" clipPathUnits="userSpaceOnUse"><path d="M0 0H75V18C66 18 66 32 75 32V50H52C52 43 38 43 38 50H0Z" /></clipPath>
+                    <clipPath id="puzzle-piece-clip-2" clipPathUnits="userSpaceOnUse"><path d="M75 0H150V50H112C112 57 98 57 98 50H75V32C66 32 66 18 75 18Z" /></clipPath>
+                    <clipPath id="puzzle-piece-clip-3" clipPathUnits="userSpaceOnUse"><path d="M0 50H38C38 43 52 43 52 50H75V68C84 68 84 82 75 82V100H0Z" /></clipPath>
+                    <clipPath id="puzzle-piece-clip-4" clipPathUnits="userSpaceOnUse"><path d="M75 50H98C98 57 112 57 112 50H150V100H75V82C84 82 84 68 75 68Z" /></clipPath>
+                  </defs>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--1"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-1)" /></g>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--2"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-2)" /></g>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--3"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-3)" /></g>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--4"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-4)" /></g>
+                </svg>
                 <span id="artwork-stage-clusters" class="artwork-stage-clusters" aria-hidden="true"></span>
                 <span id="artwork-mosaic-grid" class="artwork-mosaic-grid" aria-hidden="true"></span>
                 <img class="level-one-painting-reveal-base" src="./level-one-pink-landscape.png" alt="" draggable="false" />
                 <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-pink-landscape.png" alt="" draggable="false" /></span>
-                <img class="level-one-painting-brush" src="./ui/powerups/watercolor-brush.png" alt="" aria-hidden="true" draggable="false" />
                 <span class="level-one-painting-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
               </div>
             </div>
-            <h2>完成画作！</h2>
+            <h2 id="artwork-painting-reveal-title">完成画作！</h2>
           </section>
         </div>
         <div id="game-host" class="game-host" aria-label="数字连接棋盘"></div>
@@ -438,6 +495,134 @@
       </nav>
     </main>
 
+    <dialog id="storybook-dialog" class="storybook-dialog" aria-label="故事书图集">
+      <section class="storybook-card">
+        <button id="storybook-close" class="storybook-close" type="button" aria-label="关闭故事书">×</button>
+        <div id="storybook-book" class="storybook-book">
+          <span class="storybook-cover storybook-cover--left" aria-hidden="true"></span>
+          <span class="storybook-cover storybook-cover--right" aria-hidden="true"></span>
+          <div id="storybook-spreads" class="storybook-spreads">
+            <div class="storybook-spread is-current" data-spread-index="0" role="group" tabindex="0" aria-label="动物之森故事书，第 1 至 2 页，共八张画作，已解锁三张">
+              <section class="storybook-sheet storybook-sheet--left" aria-label="动物之森左页，画作一至四">
+                <header class="storybook-sheet-heading">
+                  <span class="storybook-kicker">故事书 · 第一册</span>
+                  <h2>动物之森</h2>
+                </header>
+                <div class="storybook-gallery-grid">
+                  <figure class="storybook-gallery-item is-unlocked">
+                    <div class="storybook-gallery-thumb"><img src="./level-four-forest-village.png" alt="画作一：兔子与蘑菇小屋的森林村落" draggable="false" /></div>
+                    <figcaption>森林村落</figcaption>
+                  </figure>
+                  <figure class="storybook-gallery-item is-unlocked">
+                    <div class="storybook-gallery-thumb"><img src="./level-five-apple-harvest.png" alt="画作二：森林里的苹果丰收" draggable="false" /></div>
+                    <figcaption>苹果丰收</figcaption>
+                  </figure>
+                  <figure class="storybook-gallery-item is-unlocked">
+                    <div class="storybook-gallery-thumb"><img src="./level-six-lantern-pond.png" alt="画作三：灯笼照亮的睡莲池塘" draggable="false" /></div>
+                    <figcaption>灯笼池塘</figcaption>
+                  </figure>
+                  <figure class="storybook-gallery-item is-locked">
+                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作四尚未解锁"><span aria-hidden="true">?</span></div>
+                    <figcaption>尚未解锁</figcaption>
+                  </figure>
+                </div>
+                <small class="storybook-sheet-number" aria-hidden="true">1</small>
+              </section>
+
+              <section class="storybook-sheet storybook-sheet--right" aria-label="动物之森右页，画作五至八">
+                <header class="storybook-sheet-heading storybook-sheet-heading--right">
+                  <span>收藏进度</span>
+                  <strong>3 / 8</strong>
+                </header>
+                <div class="storybook-gallery-grid">
+                  <figure class="storybook-gallery-item is-locked">
+                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作五尚未解锁"><span aria-hidden="true">?</span></div>
+                    <figcaption>尚未解锁</figcaption>
+                  </figure>
+                  <figure class="storybook-gallery-item is-locked">
+                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作六尚未解锁"><span aria-hidden="true">?</span></div>
+                    <figcaption>尚未解锁</figcaption>
+                  </figure>
+                  <figure class="storybook-gallery-item is-locked">
+                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作七尚未解锁"><span aria-hidden="true">?</span></div>
+                    <figcaption>尚未解锁</figcaption>
+                  </figure>
+                  <figure class="storybook-gallery-item is-locked">
+                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作八尚未解锁"><span aria-hidden="true">?</span></div>
+                    <figcaption>尚未解锁</figcaption>
+                  </figure>
+                </div>
+                <small class="storybook-sheet-number" aria-hidden="true">2</small>
+              </section>
+            </div>
+
+            <div class="storybook-spread" data-spread-index="1" role="group" tabindex="-1" aria-label="星光海湾故事书，第 3 至 4 页，共八张画作，全部尚未解锁" hidden>
+              <section class="storybook-sheet storybook-sheet--left" aria-label="星光海湾左页，画作一至四">
+                <header class="storybook-sheet-heading">
+                  <span class="storybook-kicker">故事书 · 第二册</span>
+                  <h2>星光海湾</h2>
+                </header>
+                <div class="storybook-gallery-grid">
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作一尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作二尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作三尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作四尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                </div>
+                <small class="storybook-sheet-number" aria-hidden="true">3</small>
+              </section>
+
+              <section class="storybook-sheet storybook-sheet--right" aria-label="星光海湾右页，画作五至八">
+                <header class="storybook-sheet-heading storybook-sheet-heading--right">
+                  <span>收藏进度</span>
+                  <strong>0 / 8</strong>
+                </header>
+                <div class="storybook-gallery-grid">
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作五尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作六尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作七尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作八尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                </div>
+                <small class="storybook-sheet-number" aria-hidden="true">4</small>
+              </section>
+            </div>
+
+            <div class="storybook-spread" data-spread-index="2" role="group" tabindex="-1" aria-label="云端花园故事书，第 5 至 6 页，共八张画作，全部尚未解锁" hidden>
+              <section class="storybook-sheet storybook-sheet--left" aria-label="云端花园左页，画作一至四">
+                <header class="storybook-sheet-heading">
+                  <span class="storybook-kicker">故事书 · 第三册</span>
+                  <h2>云端花园</h2>
+                </header>
+                <div class="storybook-gallery-grid">
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作一尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作二尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作三尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作四尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                </div>
+                <small class="storybook-sheet-number" aria-hidden="true">5</small>
+              </section>
+
+              <section class="storybook-sheet storybook-sheet--right" aria-label="云端花园右页，画作五至八">
+                <header class="storybook-sheet-heading storybook-sheet-heading--right">
+                  <span>收藏进度</span>
+                  <strong>0 / 8</strong>
+                </header>
+                <div class="storybook-gallery-grid">
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作五尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作六尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作七尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作八尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                </div>
+                <small class="storybook-sheet-number" aria-hidden="true">6</small>
+              </section>
+            </div>
+          </div>
+          <button id="storybook-prev-spread" class="storybook-page-turn storybook-page-turn--previous" type="button" aria-label="翻到上一组书页" disabled>‹</button>
+          <button id="storybook-next-spread" class="storybook-page-turn storybook-page-turn--next" type="button" aria-label="翻到下一组书页">›</button>
+          <span class="storybook-spine" aria-hidden="true"></span>
+        </div>
+      </section>
+    </dialog>
+
     <dialog id="level-one-mission-dialog" class="level-one-mission-dialog" aria-labelledby="level-one-mission-title" aria-describedby="level-one-mission-description">
       <form method="dialog" class="level-one-mission-card">
         <button class="level-one-mission-close" type="submit" value="cancel" aria-label="关闭关卡任务">×</button>
@@ -501,6 +686,7 @@
       <form method="dialog" class="settings-card">
         <header><div><h2>游戏设置</h2></div><button id="settings-close-button" class="icon-button" value="cancel" aria-label="关闭">×</button></header>
         <div class="settings-list">
+          <div class="setting-row setting-row--gameplay-mode"><span><b>游戏模式</b><small>切换绘画关卡或四阶段拼图关卡</small></span><div id="settings-gameplay-mode" class="setting-segmented setting-gameplay-mode-control" role="radiogroup" aria-label="游戏模式"><label><input type="radio" name="gameplay-mode" value="drawing" checked /><span>绘画</span></label><label><input type="radio" name="gameplay-mode" value="puzzle" /><span>拼图</span></label></div></div>
           <button id="settings-level-list-row" class="setting-row setting-row--button" type="button"><span><b>关卡列表</b><small>随时选择想进入的关卡</small></span><strong id="settings-selected-level">关卡 1 ›</strong></button>
           <div class="setting-row setting-row--input-mode"><span><b>操作方式</b><small>逐格点击、自动连接连续显示数字，或拖动连线</small></span><div id="settings-input-mode" class="setting-segmented setting-input-mode-control" role="radiogroup" aria-label="操作方式"><label><input type="radio" name="input-mode" value="click" /><span>点击</span></label><label><input type="radio" name="input-mode" value="auto-click" /><span>自动点击</span></label><label><input type="radio" name="input-mode" value="drag" checked /><span>拖动</span></label></div></div>
           <label class="setting-row"><span><b>下一个数字提示</b><small>高亮下一处可见数字</small></span><input id="settings-next" class="switch" type="checkbox" checked /></label>
