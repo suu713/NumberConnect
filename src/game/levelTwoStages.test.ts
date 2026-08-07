@@ -49,8 +49,8 @@ describe('level two stages', () => {
     expect(chooseLevelTwoPaletteCellIndex(25, () => 0.999999)).toBe(19);
     expect(chooseLevelTwoBrushCellIndex(25, () => 0)).toBe(5);
     expect(chooseLevelTwoBrushCellIndex(25, () => 0.999999)).toBe(19);
-    expect(chooseLevelTwoBoardCellIndex(36, () => 0)).toBe(5);
-    expect(chooseLevelTwoBoardCellIndex(36, () => 0.999999)).toBe(30);
+    expect(chooseLevelTwoBoardCellIndex(36, () => 0)).toBe(8);
+    expect(chooseLevelTwoBoardCellIndex(36, () => 0.999999)).toBe(15);
     expect(LEVEL_TWO_PALETTE_STAGE_INDEX).toBe(0);
     expect(LEVEL_TWO_BRUSH_STAGE_INDEX).toBe(1);
     expect(LEVEL_TWO_BOARD_STAGE_INDEX).toBe(2);

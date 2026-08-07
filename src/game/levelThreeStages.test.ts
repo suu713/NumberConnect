@@ -53,7 +53,9 @@ describe('level three stages', () => {
     expect(chooseLevelThreeBrushCellIndex(35, () => 0)).toBe(8);
     expect(chooseLevelThreeBrushCellIndex(35, () => 0.999999)).toBe(26);
     expect(chooseLevelThreeBoardCellIndex(40, () => 0)).toBe(8);
-    expect(chooseLevelThreeBoardCellIndex(40, () => 0.999999)).toBe(31);
+    expect(chooseLevelThreeBoardCellIndex(40, () => 0.999999)).toBe(16);
+    expect(chooseLevelThreeBoardCellIndex(50, () => 0)).toBe(10);
+    expect(chooseLevelThreeBoardCellIndex(50, () => 0.999999)).toBe(21);
   });
 
   it('hides the palette, brush, and board in the first three stages', () => {

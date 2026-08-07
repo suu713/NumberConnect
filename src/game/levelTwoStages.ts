@@ -85,6 +85,19 @@ const chooseLevelTwoCollectibleCellIndex = (
   return firstCandidate + Math.floor(sample * candidateCount);
 };
 
+const chooseLevelTwoFinalCollectibleCellIndex = (
+  cellCount: number,
+  random: () => number = Math.random,
+): number => {
+  const normalizedCount = Math.max(1, Math.floor(cellCount));
+  if (normalizedCount <= 2) return chooseLevelTwoCollectibleCellIndex(normalizedCount, random);
+  const lastInteriorIndex = normalizedCount - 2;
+  const firstCandidate = Math.max(1, Math.min(lastInteriorIndex, Math.round((normalizedCount - 1) * .22)));
+  const lastCandidate = Math.max(firstCandidate, Math.min(lastInteriorIndex, Math.round((normalizedCount - 1) * .42)));
+  const sample = Math.max(0, Math.min(.999999, random()));
+  return firstCandidate + Math.floor(sample * (lastCandidate - firstCandidate + 1));
+};
+
 export const chooseLevelTwoPaletteCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
@@ -98,4 +111,4 @@ export const chooseLevelTwoBrushCellIndex = (
 export const chooseLevelTwoBoardCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
-): number => chooseLevelTwoCollectibleCellIndex(cellCount, random);
+): number => chooseLevelTwoFinalCollectibleCellIndex(cellCount, random);

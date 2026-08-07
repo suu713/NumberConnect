@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   loadBuiltInLevels,
+  loadCompletedArtworkLevelIds,
   loadLevelCollection,
   loadSettings,
+  saveCompletedArtworkLevelIds,
   saveLevelCollection,
 } from '../game/storage';
 import { BoardShape, DEFAULT_SETTINGS, type LevelData } from '../game/types';
@@ -185,6 +187,45 @@ describe('level collection migration', () => {
         algorithm: { id: 'algorithm-4' },
         custom: false,
       }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('storybook artwork progress', () => {
+  it('loads only completed storybook artwork levels without duplicates', () => {
+    const getItem = vi.fn(() => JSON.stringify([6, 4, 4, 2, '5', 99]));
+    vi.stubGlobal('window', { localStorage: { getItem } });
+
+    try {
+      expect([...loadCompletedArtworkLevelIds()]).toEqual([4, 6]);
+      expect(getItem).toHaveBeenCalledWith('number-connect.storybook-artworks.v1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('falls back to no unlocked artwork when saved progress is invalid', () => {
+    vi.stubGlobal('window', { localStorage: { getItem: vi.fn(() => '{broken') } });
+
+    try {
+      expect([...loadCompletedArtworkLevelIds()]).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('saves supported artwork levels in stable order', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('window', { localStorage: { setItem } });
+
+    try {
+      saveCompletedArtworkLevelIds(new Set([6, 99, 5, 4]));
+      expect(setItem).toHaveBeenCalledWith(
+        'number-connect.storybook-artworks.v1',
+        JSON.stringify([4, 5, 6]),
+      );
     } finally {
       vi.unstubAllGlobals();
     }
