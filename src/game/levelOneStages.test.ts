@@ -45,9 +45,9 @@ describe('level one stages', () => {
   });
 
   it('places the brush before the drawing board in separate parts of stage two', () => {
-    expect(chooseLevelOneBrushCellIndex(16, () => 0)).toBe(3);
-    expect(chooseLevelOneBrushCellIndex(16, () => 0.999999)).toBe(6);
-    expect(chooseLevelOneBoardCellIndex(16, () => 0)).toBe(9);
-    expect(chooseLevelOneBoardCellIndex(16, () => 0.999999)).toBe(12);
+    expect(chooseLevelOneBrushCellIndex(16, () => 0)).toBe(2);
+    expect(chooseLevelOneBrushCellIndex(16, () => 0.999999)).toBe(3);
+    expect(chooseLevelOneBoardCellIndex(16, () => 0)).toBe(7);
+    expect(chooseLevelOneBoardCellIndex(16, () => 0.999999)).toBe(8);
   });
 });

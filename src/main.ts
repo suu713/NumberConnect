@@ -34,7 +34,6 @@ import {
   LEVEL_ONE_BRUSH_STAGE_INDEX,
   LEVEL_ONE_PALETTE_STAGE_INDEX,
   LEVEL_ONE_STAGE_DEFINITIONS,
-  LEVEL_ONE_STAR_MILESTONES,
   LEVEL_ONE_TOTAL,
 } from './game/levelOneStages';
 import {
@@ -54,7 +53,6 @@ import {
   LEVEL_TWO_BRUSH_STAGE_INDEX,
   LEVEL_TWO_PALETTE_STAGE_INDEX,
   LEVEL_TWO_STAGE_DEFINITIONS,
-  LEVEL_TWO_STAR_MILESTONES,
   LEVEL_TWO_TOTAL,
 } from './game/levelTwoStages';
 import {
@@ -74,7 +72,6 @@ import {
   LEVEL_THREE_BRUSH_STAGE_INDEX,
   LEVEL_THREE_PALETTE_STAGE_INDEX,
   LEVEL_THREE_STAGE_DEFINITIONS,
-  LEVEL_THREE_STAR_MILESTONES,
   LEVEL_THREE_TOTAL,
 } from './game/levelThreeStages';
 import {
@@ -98,6 +95,20 @@ import {
   levelSixArtworkColorForStageCell,
   levelSixArtworkCssColor,
 } from './game/levelSixArtwork';
+import {
+  LEVEL_SEVEN_ARTWORK_COLORS,
+  LEVEL_SEVEN_ARTWORK_COLUMNS,
+  LEVEL_SEVEN_ARTWORK_ROWS,
+  levelSevenArtworkColorForStageCell,
+  levelSevenArtworkCssColor,
+} from './game/levelSevenArtwork';
+import {
+  LEVEL_EIGHT_ARTWORK_COLORS,
+  LEVEL_EIGHT_ARTWORK_COLUMNS,
+  LEVEL_EIGHT_ARTWORK_ROWS,
+  levelEightArtworkColorForStageCell,
+  levelEightArtworkCssColor,
+} from './game/levelEightArtwork';
 import { formatLives } from './game/lives';
 import { levelBallColor, levelBallColorCss } from './game/levelTheme';
 import {
@@ -116,8 +127,10 @@ import {
 import {
   getNextLevelId,
   loadBuiltInLevels,
+  loadCompletedArtworkLevelIds,
   loadLevelCollection,
   loadSettings,
+  saveCompletedArtworkLevelIds,
   saveLevelCollection,
   saveSettings,
 } from './game/storage';
@@ -335,8 +348,20 @@ type ResultContext = 'normal' | 'collection' | 'daily' | 'endless-stage' | 'life
 type PlayContext = 'normal' | 'collection' | 'daily' | 'editor-playtest' | 'bead';
 type LevelPickerSource = 'play-header' | 'settings-lobby' | 'settings-play';
 type ArtworkTemplateLevelId = 1 | 2 | 3;
-type ArtworkLevelId = 1 | 2 | 3 | 4 | 5 | 6;
+type ArtworkLevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+type StorybookArtworkLevelId = 4 | 5 | 6;
 type PuzzleArtworkLevelId = 1 | 2 | 3;
+
+interface StorybookArtworkDetails {
+  title: string;
+  alt: string;
+}
+
+const STORYBOOK_ARTWORK_DETAILS: Record<StorybookArtworkLevelId, StorybookArtworkDetails> = {
+  4: { title: '森林村落', alt: '兔子与蘑菇小屋的森林村落' },
+  5: { title: '苹果丰收', alt: '森林里的苹果丰收' },
+  6: { title: '灯笼池塘', alt: '灯笼照亮的睡莲池塘' },
+};
 
 interface ArtworkCollectibleTheme {
   boardLabel: string;
@@ -348,14 +373,21 @@ interface ArtworkCollectibleTheme {
   extraLabel?: string;
   extraTextureKey?: string;
   extraIconPath?: string;
+  bonusLabel?: string;
+  bonusTextureKey?: string;
+  bonusIconPath?: string;
 }
 
 const isArtworkLevelId = (levelId: number): levelId is ArtworkLevelId => (
-  Number.isInteger(levelId) && levelId >= 1 && levelId <= 6
+  Number.isInteger(levelId) && levelId >= 1 && levelId <= 8
+);
+
+const isStorybookArtworkLevelId = (levelId: number): levelId is StorybookArtworkLevelId => (
+  levelId === 4 || levelId === 5 || levelId === 6
 );
 
 const artworkTemplateLevelId = (levelId: ArtworkLevelId): ArtworkTemplateLevelId => (
-  levelId <= 3 ? levelId : levelId - 3
+  ((levelId - 1) % 3) + 1
 ) as ArtworkTemplateLevelId;
 
 const artworkStageDefinitions = (levelId: ArtworkLevelId) => (
@@ -364,14 +396,6 @@ const artworkStageDefinitions = (levelId: ArtworkLevelId) => (
     : artworkTemplateLevelId(levelId) === 2
       ? LEVEL_TWO_STAGE_DEFINITIONS
       : LEVEL_THREE_STAGE_DEFINITIONS
-);
-
-const artworkStarMilestones = (levelId: ArtworkLevelId): readonly number[] => (
-  artworkTemplateLevelId(levelId) === 1
-    ? LEVEL_ONE_STAR_MILESTONES
-    : artworkTemplateLevelId(levelId) === 2
-      ? LEVEL_TWO_STAR_MILESTONES
-      : LEVEL_THREE_STAR_MILESTONES
 );
 
 const artworkTotal = (levelId: ArtworkLevelId): number => (
@@ -400,7 +424,7 @@ const artworkPaletteStageIndex = (levelId: ArtworkLevelId): number => (
       : LEVEL_THREE_PALETTE_STAGE_INDEX
 );
 
-const artworkHasSecondaryCollectibles = (levelId: ArtworkLevelId): boolean => levelId <= 6;
+const artworkHasSecondaryCollectibles = (levelId: ArtworkLevelId): boolean => levelId <= 8;
 
 const artworkCollectibleTheme = (
   levelId: ArtworkLevelId,
@@ -438,6 +462,35 @@ const artworkCollectibleTheme = (
       extraIconPath: './ui/collectibles/twilight-water-lily-cutout.png',
     };
   }
+  if (levelId === 7) {
+    return {
+      boardLabel: '狐狸',
+      brushLabel: '提篮兔子',
+      boardTextureKey: 'level-seven-fox-collectible',
+      brushTextureKey: 'level-seven-rabbit-collectible',
+      boardIconPath: './ui/collectibles/tropical-fox-cutout.png',
+      brushIconPath: './ui/collectibles/tropical-basket-rabbit-cutout.png',
+      extraLabel: '松鼠',
+      extraTextureKey: 'level-seven-squirrel-collectible',
+      extraIconPath: './ui/collectibles/tropical-squirrel-cutout.png',
+    };
+  }
+  if (levelId === 8) {
+    return {
+      boardLabel: '变色龙',
+      brushLabel: '青蛙',
+      boardTextureKey: 'level-eight-chameleon-collectible',
+      brushTextureKey: 'level-eight-frog-collectible',
+      boardIconPath: './ui/collectibles/tropical-chameleon-cutout.png',
+      brushIconPath: './ui/collectibles/tropical-frog-cutout.png',
+      extraLabel: '白鸟',
+      extraTextureKey: 'level-eight-bird-collectible',
+      extraIconPath: './ui/collectibles/tropical-white-bird-cutout.png',
+      bonusLabel: '灌木小兔',
+      bonusTextureKey: 'level-eight-rabbit-collectible',
+      bonusIconPath: './ui/collectibles/tropical-shy-rabbit-cutout.png',
+    };
+  }
   return undefined;
 };
 
@@ -462,7 +515,15 @@ const artworkBoardStageIndex = (levelId: ArtworkLevelId): number | undefined => 
 };
 
 const artworkExtraStageIndex = (levelId: ArtworkLevelId): number | undefined => (
-  levelId === 6 ? 3 : undefined
+  levelId === 6
+    ? 3
+    : levelId === 7 || levelId === 8
+      ? 1
+      : undefined
+);
+
+const artworkBonusStageIndex = (levelId: ArtworkLevelId): number | undefined => (
+  levelId === 8 ? 2 : undefined
 );
 
 const artworkImagePath = (levelId: ArtworkLevelId): string | undefined => {
@@ -472,8 +533,12 @@ const artworkImagePath = (levelId: ArtworkLevelId): string | undefined => {
   if (levelId === 4) return './level-four-forest-village.png';
   if (levelId === 5) return './level-five-apple-harvest.png';
   if (levelId === 6) return './level-six-lantern-pond.png';
+  if (levelId === 7) return './level-seven-tropical-friends.png';
+  if (levelId === 8) return './level-eight-tropical-garden.png';
   return undefined;
 };
+
+const LEVEL_EIGHT_REVEAL_BASE_IMAGE_PATH = './level-eight-tropical-garden-empty.png';
 
 const isPuzzleArtworkLevelId = (levelId: number): levelId is PuzzleArtworkLevelId => (
   Number.isInteger(levelId) && levelId >= 1 && levelId <= PUZZLE_ARTWORK_LEVEL_COUNT
@@ -515,6 +580,33 @@ const chooseArtworkBrushCellIndex = (levelId: ArtworkLevelId, cellCount: number)
   return chooseLevelThreeBrushCellIndex(cellCount);
 };
 
+const chooseDistinctArtworkCellIndex = (
+  cellCount: number,
+  preferredRatio: number,
+  occupied: readonly (number | undefined)[],
+): number | undefined => {
+  const normalizedCount = Math.max(0, Math.floor(cellCount));
+  if (normalizedCount === 0) return undefined;
+  const minimum = normalizedCount > 2 ? 1 : 0;
+  const maximum = normalizedCount > 2
+    ? Math.max(minimum, Math.min(normalizedCount - 2, Math.floor((normalizedCount - 1) * .58)))
+    : normalizedCount - 1;
+  const preferred = Math.max(
+    minimum,
+    Math.min(maximum, Math.round((normalizedCount - 1) * preferredRatio)),
+  );
+  const occupiedSet = new Set(occupied.filter((index): index is number => index !== undefined));
+  const candidates = Array.from(
+    { length: Math.max(0, maximum - minimum + 1) },
+    (_, offset) => minimum + offset,
+  ).filter((index) => !occupiedSet.has(index));
+  candidates.sort((left, right) => (
+    Math.abs(left - preferred) - Math.abs(right - preferred)
+    || left - right
+  ));
+  return candidates[0];
+};
+
 const artworkColorForStageCell = (
   levelId: ArtworkLevelId,
   stageIndex: number,
@@ -539,6 +631,12 @@ const artworkColorForStageCell = (
   }
   if (levelId === 6) {
     return levelSixArtworkColorForStageCell(stageIndex, cell, columns, rows);
+  }
+  if (levelId === 7) {
+    return levelSevenArtworkColorForStageCell(stageIndex, cell, columns, rows);
+  }
+  if (levelId === 8) {
+    return levelEightArtworkColorForStageCell(stageIndex, cell, columns, rows);
   }
   return artworkBallColor(levelId);
 };
@@ -601,6 +699,22 @@ const artworkMosaicDefinition = (
       cssColor: levelSixArtworkCssColor,
     };
   }
+  if (levelId === 7) {
+    return {
+      colors: LEVEL_SEVEN_ARTWORK_COLORS,
+      columns: LEVEL_SEVEN_ARTWORK_COLUMNS,
+      rows: LEVEL_SEVEN_ARTWORK_ROWS,
+      cssColor: levelSevenArtworkCssColor,
+    };
+  }
+  if (levelId === 8) {
+    return {
+      colors: LEVEL_EIGHT_ARTWORK_COLORS,
+      columns: LEVEL_EIGHT_ARTWORK_COLUMNS,
+      rows: LEVEL_EIGHT_ARTWORK_ROWS,
+      cssColor: levelEightArtworkCssColor,
+    };
+  }
   return undefined;
 };
 
@@ -633,17 +747,19 @@ interface ArtworkStageRun {
   stages: LevelData[];
   index: number;
   transitioning: boolean;
-  completedArtworkStages: number;
   revealingArtworkStage: boolean;
   paletteCellIndex?: number;
   paletteCollected: boolean;
   paletteProgressRevealed: boolean;
+  palettePolished: boolean;
   boardCellIndex?: number;
   boardCollected: boolean;
   brushCellIndex?: number;
   brushCollected: boolean;
   extraCellIndex?: number;
   extraCollected: boolean;
+  bonusCellIndex?: number;
+  bonusCollected: boolean;
 }
 
 interface PuzzleStageRun {
@@ -659,6 +775,12 @@ interface PuzzleStageRun {
 interface ClientPoint {
   x: number;
   y: number;
+}
+
+interface ArtworkMosaicParticle {
+  element: HTMLElement;
+  pathIndex: number;
+  position: ClientPoint;
 }
 
 const powerUpTransform = (
@@ -744,11 +866,12 @@ class NumberConnectApp {
   private readonly levelProgressExtraSpecialIcon = query<HTMLImageElement>(
     '#level-progress-extra-special-icon',
   );
+  private readonly levelProgressBonusMarker = query<HTMLElement>('#level-progress-bonus-marker');
+  private readonly levelProgressBonusSpecialIcon = query<HTMLImageElement>(
+    '#level-progress-bonus-special-icon',
+  );
   private readonly levelThreeArtworkPaletteProgress = query<HTMLElement>(
     '#level-three-artwork-palette-progress',
-  );
-  private readonly levelThreeArtworkPaletteProgressLabel = query<HTMLElement>(
-    '#level-three-artwork-palette-progress-label',
   );
   private readonly levelOneMissionDialog = query<HTMLDialogElement>('#level-one-mission-dialog');
   private readonly artworkMissionKicker = query<HTMLElement>('#artwork-mission-kicker');
@@ -816,14 +939,22 @@ class NumberConnectApp {
   private readonly settingsSelectedLevel = query<HTMLElement>('#settings-selected-level');
   private readonly settingsRestartButton = query<HTMLButtonElement>('#settings-restart-button');
   private readonly storybookDialog = query<HTMLDialogElement>('#storybook-dialog');
+  private readonly storybookCard = query<HTMLElement>('.storybook-card');
+  private readonly storybookBook = query<HTMLElement>('#storybook-book');
   private readonly storybookSpreadsContainer = query<HTMLElement>('#storybook-spreads');
   private readonly storybookSpreads = Array.from(this.storybookSpreadsContainer.querySelectorAll<HTMLElement>('.storybook-spread'));
   private readonly storybookPreviousButton = query<HTMLButtonElement>('#storybook-prev-spread');
   private readonly storybookNextButton = query<HTMLButtonElement>('#storybook-next-spread');
+  private readonly storybookFirstProgress = query<HTMLElement>('#storybook-first-progress');
+  private readonly storybookPreview = query<HTMLElement>('#storybook-preview');
+  private readonly storybookPreviewImage = query<HTMLImageElement>('#storybook-preview-image');
+  private readonly storybookPreviewTitle = query<HTMLElement>('#storybook-preview-title');
+  private readonly storybookPreviewBack = query<HTMLButtonElement>('#storybook-preview-back');
   private storybookSpreadIndex = 0;
   private storybookTurning = false;
   private storybookTurnToken = 0;
   private storybookOpenAnimationTimer?: number;
+  private storybookPreviewReturnFocus?: HTMLElement;
   private readonly videoStatsDialog = query<HTMLDialogElement>('#video-stats-dialog');
   private readonly videoStatsCount = query<HTMLElement>('#video-stats-count');
   private readonly videoStatsTotal = query<HTMLElement>('#video-stats-total');
@@ -894,6 +1025,8 @@ class NumberConnectApp {
   private currentScreen: ScreenName = 'lobby';
   private primaryActionTransition?: Animation;
   private primaryActionTransitionToken = 0;
+  private artworkPaletteMotionToken = 0;
+  private artworkPaletteAbsorptionAnimation?: Animation;
   private currentLevel?: LevelData;
   private currentProgress = 0;
   private currentTotal = 0;
@@ -925,6 +1058,7 @@ class NumberConnectApp {
   private beadJarLongPressTriggered = false;
   private beadJarPressTimer?: number;
   private collectionCompletedCount = loadCollectionCompletedCount();
+  private completedArtworkLevelIds = loadCompletedArtworkLevelIds();
   private currentCollectionIndex = 0;
   private dailyCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
   private dailyChallengeDateKey = formatDailyDateKey(new Date());
@@ -1098,6 +1232,8 @@ class NumberConnectApp {
       if (this.storybookDialog.open) return;
       this.storybookTurnToken += 1;
       this.storybookTurning = false;
+      this.closeStorybookPreview(false);
+      this.renderStorybookGallery();
       this.renderStorybookSpread(0);
       if (this.storybookOpenAnimationTimer !== undefined) {
         window.clearTimeout(this.storybookOpenAnimationTimer);
@@ -1114,6 +1250,16 @@ class NumberConnectApp {
     });
     this.storybookPreviousButton.addEventListener('click', () => void this.turnStorybookSpread(-1));
     this.storybookNextButton.addEventListener('click', () => void this.turnStorybookSpread(1));
+    this.storybookSpreadsContainer.addEventListener('click', (event) => {
+      const trigger = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>('[data-storybook-preview-level]')
+        : null;
+      const levelId = Number(trigger?.dataset.storybookPreviewLevel);
+      if (!trigger || !isStorybookArtworkLevelId(levelId)) return;
+      this.storybookPreviewReturnFocus = trigger;
+      this.openStorybookPreview(levelId);
+    });
+    this.storybookPreviewBack.addEventListener('click', () => this.closeStorybookPreview());
     query<HTMLElement>('#storybook-book').addEventListener('keydown', (event) => {
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
@@ -1129,9 +1275,15 @@ class NumberConnectApp {
     this.storybookDialog.addEventListener('click', (event) => {
       if (event.target === this.storybookDialog) this.storybookDialog.close();
     });
+    this.storybookDialog.addEventListener('cancel', (event) => {
+      if (this.storybookPreview.hidden) return;
+      event.preventDefault();
+      this.closeStorybookPreview();
+    });
     this.storybookDialog.addEventListener('close', () => {
       this.storybookTurnToken += 1;
       this.storybookTurning = false;
+      this.closeStorybookPreview(false);
       if (this.storybookOpenAnimationTimer !== undefined) {
         window.clearTimeout(this.storybookOpenAnimationTimer);
         this.storybookOpenAnimationTimer = undefined;
@@ -1139,6 +1291,92 @@ class NumberConnectApp {
       this.storybookDialog.classList.remove('is-opening');
       this.renderStorybookSpread(this.storybookSpreadIndex);
     });
+  }
+
+  private renderStorybookGallery(): void {
+    let unlockedCount = 0;
+    this.storybookSpreadsContainer.querySelectorAll<HTMLElement>(
+      '[data-storybook-level-id]',
+    ).forEach((item) => {
+      const levelId = Number(item.dataset.storybookLevelId);
+      if (!isStorybookArtworkLevelId(levelId)) return;
+      const details = STORYBOOK_ARTWORK_DETAILS[levelId];
+      const thumb = item.querySelector<HTMLButtonElement>('.storybook-gallery-thumb');
+      const caption = item.querySelector<HTMLElement>('figcaption');
+      if (!thumb || !caption) return;
+      const unlocked = this.completedArtworkLevelIds.has(levelId);
+
+      item.classList.toggle('is-unlocked', unlocked);
+      item.classList.toggle('is-locked', !unlocked);
+      thumb.disabled = !unlocked;
+      thumb.classList.toggle('storybook-locked-page', !unlocked);
+      thumb.replaceChildren();
+
+      if (unlocked) {
+        unlockedCount += 1;
+        const imagePath = artworkImagePath(levelId);
+        const image = document.createElement('img');
+        image.src = imagePath ?? '';
+        image.alt = details.alt;
+        image.draggable = false;
+        thumb.append(image);
+        thumb.dataset.storybookPreviewLevel = String(levelId);
+        thumb.setAttribute('aria-label', `${details.title}，点击放大查看`);
+        caption.textContent = details.title;
+      } else {
+        const lock = document.createElement('span');
+        lock.setAttribute('aria-hidden', 'true');
+        lock.textContent = '?';
+        thumb.append(lock);
+        delete thumb.dataset.storybookPreviewLevel;
+        thumb.setAttribute('aria-label', `完成关卡 ${levelId} 后解锁${details.title}`);
+        caption.textContent = `完成关卡 ${levelId} 解锁`;
+      }
+    });
+
+    this.storybookFirstProgress.textContent = `${unlockedCount} / 3`;
+    query<HTMLElement>('#storybook-first-page').setAttribute(
+      'aria-label',
+      unlockedCount === 0
+        ? '动物之森故事书，第 1 页，共三张可收集画作，尚未解锁'
+        : `动物之森故事书，第 1 页，共三张可收集画作，已解锁 ${unlockedCount} 张`,
+    );
+  }
+
+  private openStorybookPreview(levelId: StorybookArtworkLevelId): void {
+    if (!this.completedArtworkLevelIds.has(levelId)) return;
+    const imagePath = artworkImagePath(levelId);
+    if (!imagePath) return;
+    const details = STORYBOOK_ARTWORK_DETAILS[levelId];
+    this.storybookPreviewImage.src = imagePath;
+    this.storybookPreviewImage.alt = details.alt;
+    this.storybookPreviewTitle.textContent = details.title;
+    this.storybookPreview.hidden = false;
+    this.storybookPreview.removeAttribute('aria-hidden');
+    this.storybookBook.setAttribute('inert', '');
+    this.storybookCard.classList.add('is-previewing');
+    requestAnimationFrame(() => this.storybookPreviewBack.focus());
+  }
+
+  private closeStorybookPreview(restoreFocus = true): void {
+    if (!this.storybookPreview.hidden) {
+      this.storybookPreview.hidden = true;
+      this.storybookPreview.setAttribute('aria-hidden', 'true');
+      this.storybookPreviewImage.removeAttribute('src');
+      this.storybookPreviewImage.alt = '';
+      this.storybookPreviewTitle.textContent = '';
+      this.storybookBook.removeAttribute('inert');
+      this.storybookCard.classList.remove('is-previewing');
+    }
+    if (restoreFocus) this.storybookPreviewReturnFocus?.focus();
+    this.storybookPreviewReturnFocus = undefined;
+  }
+
+  private unlockStorybookArtwork(levelId: ArtworkLevelId): void {
+    if (!isStorybookArtworkLevelId(levelId) || this.completedArtworkLevelIds.has(levelId)) return;
+    this.completedArtworkLevelIds.add(levelId);
+    saveCompletedArtworkLevelIds(this.completedArtworkLevelIds);
+    this.renderStorybookGallery();
   }
 
   private renderStorybookSpread(index: number): void {
@@ -1178,7 +1416,6 @@ class NumberConnectApp {
     const isNext = direction === 1;
     const turningClass = isNext ? 'is-turning-next' : 'is-turning-previous';
     const enteringClass = isNext ? 'is-entering-next' : 'is-entering-previous';
-    const turningSheetSelector = isNext ? '.storybook-sheet--right' : '.storybook-sheet--left';
     const turnToken = ++this.storybookTurnToken;
 
     this.storybookTurning = true;
@@ -1191,7 +1428,9 @@ class NumberConnectApp {
 
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduceMotion) {
-      const turningSheet = currentSpread.querySelector<HTMLElement>(turningSheetSelector);
+      const turningSheet = isNext
+        ? currentSpread.querySelector<HTMLElement>('.storybook-sheet--right')
+        : targetSpread.querySelector<HTMLElement>('.storybook-sheet--right');
       await new Promise<void>((resolve) => {
         let finished = false;
         let timeoutId = 0;
@@ -2428,6 +2667,7 @@ class NumberConnectApp {
     boardCollectibleIndex?: number;
     brushCollectibleIndex?: number;
     extraCollectibleIndex?: number;
+    bonusCollectibleIndex?: number;
   } | undefined {
     const run = this.activeArtworkStageRun();
     if (!run || run.stages[run.index] !== level) return undefined;
@@ -2449,6 +2689,9 @@ class NumberConnectApp {
         : undefined,
       extraCollectibleIndex: artworkExtraStageIndex(run.levelId) === run.index
         ? run.extraCellIndex
+        : undefined,
+      bonusCollectibleIndex: artworkBonusStageIndex(run.levelId) === run.index
+        ? run.bonusCellIndex
         : undefined,
     };
   }
@@ -2494,11 +2737,13 @@ class NumberConnectApp {
     const boardCollectibleIndex = artworkStage?.boardCollectibleIndex;
     const brushCollectibleIndex = artworkStage?.brushCollectibleIndex;
     const extraCollectibleIndex = artworkStage?.extraCollectibleIndex;
+    const bonusCollectibleIndex = artworkStage?.bonusCollectibleIndex;
     [
       paletteCollectibleIndex,
       boardCollectibleIndex,
       brushCollectibleIndex,
       extraCollectibleIndex,
+      bonusCollectibleIndex,
     ]
       .forEach((collectibleIndex) => {
       if (collectibleIndex === undefined) return;
@@ -2527,9 +2772,11 @@ class NumberConnectApp {
       boardCollectibleIndex,
       brushCollectibleIndex,
       extraCollectibleIndex,
+      bonusCollectibleIndex,
       boardCollectibleTextureKey: collectibleTheme?.boardTextureKey,
       brushCollectibleTextureKey: collectibleTheme?.brushTextureKey,
       extraCollectibleTextureKey: collectibleTheme?.extraTextureKey,
+      bonusCollectibleTextureKey: collectibleTheme?.bonusTextureKey,
       artworkCellColors: artworkStage
         ? level.solutionPath.map((cell) => artworkColorForStageCell(
             artworkStage.levelId,
@@ -2580,6 +2827,9 @@ class NumberConnectApp {
       onExtraCollectible: extraCollectibleIndex === undefined
         ? undefined
         : (playReward) => this.collectArtworkExtra(playReward),
+      onBonusCollectible: bonusCollectibleIndex === undefined
+        ? undefined
+        : (playReward) => this.collectArtworkBonus(playReward),
       onWrong: (message) => {
         if (this.playContext !== 'editor-playtest') {
           this.events.emit('level.wrong-move', { ...eventContext, current: this.currentProgress, message });
@@ -2601,6 +2851,7 @@ class NumberConnectApp {
   }
 
   private setCurrentBoard(level: LevelData, profile?: EndlessStageSettings): void {
+    this.resetArtworkPaletteMotion();
     let boardLevel = level;
     const canUsePuzzleStages = (
       this.playContext === 'normal'
@@ -2646,35 +2897,72 @@ class NumberConnectApp {
       const boardStageIndex = artworkBoardStageIndex(levelId);
       const brushStageIndex = artworkBrushStageIndex(levelId);
       const extraStageIndex = artworkExtraStageIndex(levelId);
+      const bonusStageIndex = artworkBonusStageIndex(levelId);
       const boardStage = boardStageIndex === undefined ? undefined : stages[boardStageIndex];
       const brushStage = brushStageIndex === undefined ? undefined : stages[brushStageIndex];
       const extraStage = extraStageIndex === undefined ? undefined : stages[extraStageIndex];
+      const bonusStage = bonusStageIndex === undefined ? undefined : stages[bonusStageIndex];
+      const paletteCellIndex = chooseArtworkPaletteCellIndex(
+        levelId,
+        stages[paletteStageIndex].solutionPath.length,
+      );
+      const boardCellIndex = boardStage
+        ? levelId === 7
+          ? chooseDistinctArtworkCellIndex(boardStage.solutionPath.length, .54, [])
+          : levelId === 8
+            ? chooseDistinctArtworkCellIndex(boardStage.solutionPath.length, .48, [])
+            : chooseArtworkBoardCellIndex(levelId, boardStage.solutionPath.length)
+        : undefined;
+      const brushCellIndex = brushStage
+        ? levelId === 7
+          ? chooseDistinctArtworkCellIndex(brushStage.solutionPath.length, .14, [])
+          : levelId === 8
+            ? chooseDistinctArtworkCellIndex(brushStage.solutionPath.length, .18, [])
+            : chooseArtworkBrushCellIndex(levelId, brushStage.solutionPath.length)
+        : undefined;
+      const occupiedOnStage = (stageIndex: number): (number | undefined)[] => [
+        paletteStageIndex === stageIndex ? paletteCellIndex : undefined,
+        boardStageIndex === stageIndex ? boardCellIndex : undefined,
+        brushStageIndex === stageIndex ? brushCellIndex : undefined,
+      ];
+      const extraCellIndex = extraStage
+        ? levelId === 6
+          ? chooseArtworkBoardCellIndex(levelId, extraStage.solutionPath.length)
+          : chooseDistinctArtworkCellIndex(
+              extraStage.solutionPath.length,
+              levelId === 7 ? .34 : .48,
+              occupiedOnStage(extraStageIndex!),
+            )
+        : undefined;
+      const bonusCellIndex = bonusStage
+        ? chooseDistinctArtworkCellIndex(
+            bonusStage.solutionPath.length,
+            levelId === 8 ? .2 : .3,
+            [
+              ...occupiedOnStage(bonusStageIndex!),
+              extraStageIndex === bonusStageIndex ? extraCellIndex : undefined,
+            ],
+          )
+        : undefined;
       const run: ArtworkStageRun = {
         levelId,
         sourceLevel,
         stages,
         index: 0,
         transitioning: false,
-        completedArtworkStages: 0,
         revealingArtworkStage: false,
-        paletteCellIndex: chooseArtworkPaletteCellIndex(
-          levelId,
-          stages[paletteStageIndex].solutionPath.length,
-        ),
+        paletteCellIndex,
         paletteCollected: false,
         paletteProgressRevealed: false,
-        boardCellIndex: boardStage
-          ? chooseArtworkBoardCellIndex(levelId, boardStage.solutionPath.length)
-          : undefined,
+        palettePolished: false,
+        boardCellIndex,
         boardCollected: false,
-        brushCellIndex: brushStage
-          ? chooseArtworkBrushCellIndex(levelId, brushStage.solutionPath.length)
-          : undefined,
+        brushCellIndex,
         brushCollected: false,
-        extraCellIndex: extraStage
-          ? chooseArtworkBoardCellIndex(levelId, extraStage.solutionPath.length)
-          : undefined,
+        extraCellIndex,
         extraCollected: false,
+        bonusCellIndex,
+        bonusCollected: false,
       };
       this.artworkStageRun = run;
       [boardLevel] = stages;
@@ -2771,6 +3059,9 @@ class NumberConnectApp {
     const extraStageIndex = artworkRun
       ? artworkExtraStageIndex(artworkRun.levelId)
       : undefined;
+    const bonusStageIndex = artworkRun
+      ? artworkBonusStageIndex(artworkRun.levelId)
+      : undefined;
     const showBoardMarker = (
       artworkRun !== undefined
       && boardStageIndex !== undefined
@@ -2786,6 +3077,11 @@ class NumberConnectApp {
       && extraStageIndex !== undefined
       && artworkRun.extraCellIndex !== undefined
     );
+    const showBonusMarker = (
+      artworkRun !== undefined
+      && bonusStageIndex !== undefined
+      && artworkRun.bonusCellIndex !== undefined
+    );
     const collectibleTheme = artworkRun
       ? artworkCollectibleTheme(artworkRun.levelId)
       : undefined;
@@ -2796,6 +3092,9 @@ class NumberConnectApp {
       if (collectibleTheme.extraIconPath) {
         this.levelProgressExtraSpecialIcon.src = collectibleTheme.extraIconPath;
       }
+      if (collectibleTheme.bonusIconPath) {
+        this.levelProgressBonusSpecialIcon.src = collectibleTheme.bonusIconPath;
+      }
     }
     this.progressCounter.classList.toggle('is-staged', staged);
     this.levelProgressTrack.classList.toggle('is-puzzle-progress', puzzleRun !== undefined);
@@ -2804,9 +3103,11 @@ class NumberConnectApp {
     this.levelProgressBoardMarker.hidden = !showBoardMarker;
     this.levelProgressBrushMarker.hidden = !showBrushMarker;
     this.levelProgressExtraMarker.hidden = !showExtraMarker;
+    this.levelProgressBonusMarker.hidden = !showBonusMarker;
     this.levelProgressBoardMarker.classList.toggle('is-special', useSpecialCollectibles);
     this.levelProgressBrushMarker.classList.toggle('is-special', useSpecialCollectibles);
     this.levelProgressExtraMarker.classList.toggle('is-special', showExtraMarker);
+    this.levelProgressBonusMarker.classList.toggle('is-special', showBonusMarker);
     if (!staged) {
       this.progressCounter.setAttribute(
         'aria-label',
@@ -2821,7 +3122,6 @@ class NumberConnectApp {
     }
 
     const total = artworkTotal(stagedLevelId!);
-    const milestones = artworkStarMilestones(stagedLevelId!);
     const progress = Math.max(0, Math.min(total, this.currentProgress));
     const percentage = (progress / total) * 100;
     this.levelProgressFill.style.width = `${percentage}%`;
@@ -2865,22 +3165,19 @@ class NumberConnectApp {
           total,
         );
       }
+      if (showBonusMarker && bonusStageIndex !== undefined) {
+        this.renderLevelOneCollectibleMarker(
+          this.levelProgressBonusMarker,
+          collectibleTheme?.bonusLabel ?? '特别元素',
+          definitions[bonusStageIndex].numberOffset + artworkRun.bonusCellIndex! + 1,
+          artworkRun.bonusCollected,
+          total,
+        );
+      }
     }
-    this.levelProgressStars.forEach((star, index) => {
-      const milestone = milestones[index];
-      star.hidden = milestone === undefined;
-      if (milestone === undefined) return;
-      const earned = progress >= milestone;
-      star.dataset.milestone = String(milestone);
-      star.style.setProperty('--milestone-position', `${milestone / total * 100}%`);
-      const label = star.querySelector<HTMLElement>('small');
-      if (label) label.textContent = String(milestone);
-      star.classList.toggle('is-earned', earned);
-      star.title = `${milestone}：${earned ? '已点亮' : '未点亮'}`;
-      star.setAttribute(
-        'aria-label',
-        `星星目标，连接 ${milestone} 个数字，${earned ? '已点亮' : '未点亮'}`,
-      );
+    this.levelProgressStars.forEach((star) => {
+      star.hidden = true;
+      star.classList.remove('is-earned');
     });
   }
 
@@ -2942,27 +3239,37 @@ class NumberConnectApp {
     this.levelThreeArtworkPaletteProgress.hidden = !visible;
     if (!visible || !run) return;
 
-    const completed = Math.max(0, Math.min(run.stages.length, run.completedArtworkStages));
-    const percentage = Math.round((completed / Math.max(1, run.stages.length)) * 100);
+    const revealed = run.paletteProgressRevealed;
     this.levelThreeArtworkPaletteProgress.classList.toggle(
       'is-undiscovered',
-      !run.paletteProgressRevealed,
+      !revealed,
     );
-    if (run.paletteProgressRevealed) {
+    if (revealed) {
       this.levelThreeArtworkPaletteProgress.removeAttribute('aria-hidden');
     } else {
       this.levelThreeArtworkPaletteProgress.setAttribute('aria-hidden', 'true');
     }
-    this.levelThreeArtworkPaletteProgress.style.setProperty('--palette-fill', `${percentage}%`);
-    this.levelThreeArtworkPaletteProgress.classList.toggle('has-progress', completed > 0);
-    this.levelThreeArtworkPaletteProgress.classList.toggle(
-      'is-complete',
-      completed === run.stages.length,
+    this.levelThreeArtworkPaletteProgress.style.setProperty(
+      '--palette-fill',
+      revealed ? '100%' : '0%',
     );
-    this.levelThreeArtworkPaletteProgressLabel.textContent = `${percentage}%`;
+    this.levelThreeArtworkPaletteProgress.classList.toggle('has-progress', revealed);
+
+    if (
+      run.palettePolished
+      && !this.levelThreeArtworkPaletteProgress.classList.contains('is-polishing')
+    ) {
+      this.levelThreeArtworkPaletteProgress.classList.remove('is-polishing');
+      void this.levelThreeArtworkPaletteProgress.offsetWidth;
+      this.levelThreeArtworkPaletteProgress.classList.add('is-polishing');
+    } else if (!run.palettePolished) {
+      this.levelThreeArtworkPaletteProgress.classList.remove('is-polishing');
+    }
     this.levelThreeArtworkPaletteProgress.setAttribute(
       'aria-label',
-      `画作调色盘，已点亮 ${percentage}%`,
+      revealed
+        ? `画作调色盘，${run.palettePolished ? '已擦亮' : '已点亮'}`
+        : '画作调色盘，完成第一阶段后点亮',
     );
   }
 
@@ -3015,6 +3322,14 @@ class NumberConnectApp {
     const extraStageIndex = run ? artworkExtraStageIndex(run.levelId) : -1;
     if (!run || run.index !== extraStageIndex || run.extraCollected) return;
     run.extraCollected = true;
+    this.renderProgress();
+  }
+
+  private collectArtworkBonus(_playReward: boolean): void {
+    const run = this.activeArtworkStageRun();
+    const bonusStageIndex = run ? artworkBonusStageIndex(run.levelId) : -1;
+    if (!run || run.index !== bonusStageIndex || run.bonusCollected) return;
+    run.bonusCollected = true;
     this.renderProgress();
   }
 
@@ -3467,7 +3782,9 @@ class NumberConnectApp {
         ? '拼图完成！'
         : '漂亮的一笔！';
     this.resultMessage.textContent = artworkRun
-      ? `${artworkStageCount}个阶段全部完成，共连接 ${artworkTotal(artworkRun.levelId)} 个数字。`
+      ? `${artworkStageCount}个阶段全部完成，共连接 ${artworkTotal(artworkRun.levelId)} 个数字。${
+          isStorybookArtworkLevelId(artworkRun.levelId) ? '画作已收入故事书。' : ''
+        }`
       : puzzleRun
         ? `四个阶段全部完成，共连接 ${puzzleTotalForLevel(puzzleRun.levelId)} 个数字。`
         : '你已连接棋盘上的所有数字。';
@@ -3489,13 +3806,125 @@ class NumberConnectApp {
 
   private completeArtworkStage(run: ArtworkStageRun): void {
     if (this.activeArtworkStageRun() !== run) return;
-    run.completedArtworkStages = Math.max(run.completedArtworkStages, run.index + 1);
     this.renderProgress();
+  }
+
+  private async playArtworkPaletteAbsorption(
+    run: ArtworkStageRun,
+    arrivalDelays: readonly number[],
+    particleCount: number,
+  ): Promise<void> {
+    if (
+      this.activeArtworkStageRun() !== run
+      || arrivalDelays.length === 0
+      || particleCount === 0
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) return;
     const palette = this.levelThreeArtworkPaletteProgress;
+    const icon = palette.querySelector<HTMLElement>(
+      '.level-three-artwork-palette-progress-icon',
+    ) ?? palette;
+    const motionToken = ++this.artworkPaletteMotionToken;
+    const orderedArrivals = [...arrivalDelays]
+      .map((delay) => Math.max(0, delay))
+      .sort((left, right) => left - right);
+    const firstArrival = orderedArrivals[0];
+    const pulseCount = Math.max(1, Math.min(4, Math.ceil(particleCount / 12)));
+    const stageProgress = Math.min(1, Math.max(0, (run.index + 1) / run.stages.length));
+
+    await waitFor(firstArrival + 8);
+    if (
+      motionToken !== this.artworkPaletteMotionToken
+      || this.activeArtworkStageRun() !== run
+    ) return;
+
+    const timedKeyframes: Array<Keyframe & { timelineTime: number }> = [{
+      timelineTime: 0,
+      transform: 'scale(1)',
+      easing: 'ease-out',
+    }];
+    const pulseGap = Math.round(34 + stageProgress * 10);
+    let previousEnd = 0;
+    for (let pulseIndex = 0; pulseIndex < pulseCount; pulseIndex += 1) {
+      const groupStart = Math.floor(pulseIndex * orderedArrivals.length / pulseCount);
+      const groupEnd = Math.max(
+        groupStart + 1,
+        Math.floor((pulseIndex + 1) * orderedArrivals.length / pulseCount),
+      );
+      const groupSize = Math.min(orderedArrivals.length, groupEnd) - groupStart;
+      const groupLoad = Math.min(1, groupSize / 12);
+      const requestedStart = Math.max(0, orderedArrivals[groupStart] - firstArrival);
+      const pulseStart = Math.max(
+        requestedStart,
+        previousEnd + (pulseIndex === 0 ? 0 : pulseGap),
+      );
+      const pulseDuration = Math.round(190 + stageProgress * 20 + groupLoad * 18);
+      const squeezeX = 1.008 + groupLoad * .004;
+      const peakX = 1.032 + stageProgress * .03 + groupLoad * .012;
+      const peakY = 1.045 + stageProgress * .04 + groupLoad * .015;
+
+      timedKeyframes.push(
+        {
+          timelineTime: pulseStart,
+          transform: 'scale(1)',
+          easing: 'cubic-bezier(.33,0,.67,1)',
+        },
+        {
+          timelineTime: pulseStart + pulseDuration * .16,
+          transform: `scaleX(${squeezeX.toFixed(3)}) scaleY(.991)`,
+          easing: 'cubic-bezier(.25,.45,.35,1)',
+        },
+        {
+          timelineTime: pulseStart + pulseDuration * .52,
+          transform: `scaleX(${peakX.toFixed(3)}) scaleY(${peakY.toFixed(3)})`,
+          easing: 'cubic-bezier(.3,0,.4,1)',
+        },
+        {
+          timelineTime: pulseStart + pulseDuration,
+          transform: 'scale(1)',
+          easing: 'ease-out',
+        },
+      );
+      previousEnd = pulseStart + pulseDuration;
+    }
+
+    const timelineDuration = Math.max(1, previousEnd);
+    const keyframes: Keyframe[] = timedKeyframes.map(({ timelineTime, ...keyframe }) => ({
+      ...keyframe,
+      offset: Math.min(1, timelineTime / timelineDuration),
+    }));
+
+    this.artworkPaletteAbsorptionAnimation?.cancel();
     palette.classList.remove('is-absorbing');
     void palette.offsetWidth;
     palette.classList.add('is-absorbing');
-    window.setTimeout(() => palette.classList.remove('is-absorbing'), 620);
+    const absorption = icon.animate(keyframes, {
+      duration: timelineDuration,
+      easing: 'linear',
+      fill: 'both',
+    });
+    this.artworkPaletteAbsorptionAnimation = absorption;
+    await absorption.finished.catch(() => undefined);
+    if (this.artworkPaletteAbsorptionAnimation === absorption) {
+      this.artworkPaletteAbsorptionAnimation = undefined;
+      absorption.cancel();
+    }
+    if (
+      motionToken === this.artworkPaletteMotionToken
+      && this.activeArtworkStageRun() === run
+    ) {
+      palette.classList.remove('is-absorbing');
+    }
+  }
+
+  private resetArtworkPaletteMotion(): void {
+    this.artworkPaletteMotionToken += 1;
+    this.artworkPaletteAbsorptionAnimation?.cancel();
+    this.artworkPaletteAbsorptionAnimation = undefined;
+    this.levelThreeArtworkPaletteProgress.classList.remove(
+      'is-absorbing',
+      'is-polishing',
+    );
   }
 
   private revealArtworkPaletteProgress(run: ArtworkStageRun): void {
@@ -3504,6 +3933,16 @@ class NumberConnectApp {
       || run.paletteProgressRevealed
     ) return;
     run.paletteProgressRevealed = true;
+    this.renderProgress();
+  }
+
+  private polishArtworkPaletteProgress(run: ArtworkStageRun): void {
+    if (
+      this.activeArtworkStageRun() !== run
+      || !run.paletteProgressRevealed
+      || run.palettePolished
+    ) return;
+    run.palettePolished = true;
     this.renderProgress();
   }
 
@@ -3519,6 +3958,7 @@ class NumberConnectApp {
 
     if (reduceMotion) {
       this.revealArtworkPaletteProgress(run);
+      this.polishArtworkPaletteProgress(run);
       return;
     }
 
@@ -3536,6 +3976,7 @@ class NumberConnectApp {
 
     if (!source || target.width <= 0 || target.height <= 0) {
       this.revealArtworkPaletteProgress(run);
+      this.polishArtworkPaletteProgress(run);
       return;
     }
 
@@ -3550,10 +3991,11 @@ class NumberConnectApp {
     flight.style.top = `${source.y - 20.5}px`;
     document.body.append(flight);
 
-    const deltaX = target.left - (source.x - 24);
-    const deltaY = target.top - (source.y - 20.5);
-    const landingTransform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(1) rotate(0deg)`;
-    const landingFilter = 'grayscale(1) saturate(0) contrast(.78) drop-shadow(0 2px 3px rgba(27, 52, 66, .12))';
+    const deltaX = target.left + target.width * 0.5 - source.x;
+    const deltaY = target.top + target.height * 0.5 - source.y;
+    const landingScale = Math.max(.6, Math.min(target.width / 48, target.height / 41));
+    const landingTransform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${landingScale}) rotate(0deg)`;
+    const landingFilter = 'saturate(1.08) brightness(1.04) drop-shadow(0 3px 5px rgba(27, 52, 66, .18))';
     try {
       const animation = flight.animate([
         {
@@ -3594,10 +4036,114 @@ class NumberConnectApp {
         fill: 'forwards',
       });
       await handoff.finished.catch(() => undefined);
+      this.polishArtworkPaletteProgress(run);
     } finally {
       this.revealArtworkPaletteProgress(run);
       flight.remove();
     }
+  }
+
+  private async playArtworkMosaicParticleFlight(
+    overlay: HTMLElement,
+    particles: readonly ArtworkMosaicParticle[],
+    target: DOMRect,
+    run: ArtworkStageRun,
+    stageIndex: number,
+  ): Promise<void> {
+    const targetX = target.left + target.width * .5;
+    const targetY = target.top + target.height * .5;
+    overlay.classList.add('is-particle-absorbing');
+    void overlay.offsetWidth;
+
+    const collapseAnimations = particles.map(({ element, pathIndex }) => element.animate([
+      {
+        opacity: 1,
+        transform: 'translate(-50%, -50%) scale(1.025) rotateY(180deg) rotate(0deg)',
+        borderRadius: '1px',
+        filter: 'saturate(1)',
+      },
+      {
+        opacity: 1,
+        transform: `translate(-50%, -50%) scale(.19) rotateY(180deg) rotate(${(pathIndex % 2 === 0 ? 1 : -1) * 8}deg)`,
+        borderRadius: '1.5px',
+        borderColor: 'rgba(255,255,255,.5)',
+        boxShadow: '0 1px 2px rgba(26,48,57,.2)',
+        filter: 'saturate(1.08) brightness(1.02)',
+      },
+    ], {
+      duration: 180,
+      easing: 'cubic-bezier(.3,.05,.2,1)',
+      fill: 'forwards',
+    }));
+    await Promise.allSettled(collapseAnimations.map((animation) => animation.finished));
+
+    const scheduledAnimations = particles.map(({ element, pathIndex, position }) => {
+      const deltaX = targetX - position.x;
+      const deltaY = targetY - position.y;
+      const direction = (pathIndex + stageIndex) % 2 === 0 ? 1 : -1;
+      const arcX = direction * (12 + pathIndex % 4 * 4);
+      const arcY = 18 + pathIndex * 7 % 22;
+      const rotation = direction * (34 + pathIndex * 13 % 42);
+      const delay = pathIndex % 6 * 22 + Math.floor(pathIndex / 6) * 9;
+      const duration = 560 + pathIndex * 17 % 90;
+      const startedAt = performance.now();
+      const animation = element.animate([
+        {
+          opacity: 1,
+          transform: `translate(-50%, -50%) scale(.19) rotateY(180deg) rotate(${direction * 8}deg)`,
+          borderRadius: '1.5px',
+          borderColor: 'rgba(255,255,255,.5)',
+          boxShadow: '0 1px 2px rgba(26,48,57,.2)',
+          filter: 'saturate(1.08) brightness(1.02)',
+        },
+        {
+          offset: .2,
+          opacity: 1,
+          transform: `translate(calc(-50% + ${arcX * .42}px), calc(-50% - ${10 + pathIndex % 9}px)) scale(.14) rotateY(180deg) rotate(${rotation * .28}deg)`,
+          borderRadius: '1.5px',
+          borderColor: 'rgba(255,255,255,.46)',
+          filter: 'saturate(1.1) brightness(1.03)',
+        },
+        {
+          offset: .7,
+          opacity: .94,
+          transform: `translate(calc(-50% + ${deltaX * .72 + arcX}px), calc(-50% + ${deltaY * .72 - arcY}px)) scale(.065) rotateY(180deg) rotate(${rotation}deg)`,
+          borderRadius: '1.5px',
+          boxShadow: '0 1px 2px rgba(26,48,57,.16)',
+          filter: 'saturate(1.16) brightness(1.08)',
+        },
+        {
+          opacity: 0,
+          transform: `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px)) scale(.016) rotateY(180deg) rotate(${rotation * 1.35}deg)`,
+          borderRadius: '1.5px',
+          borderColor: 'rgba(255,255,255,.62)',
+          boxShadow: '0 1px 2px rgba(26,48,57,.1)',
+          filter: 'saturate(1.22) brightness(1.18)',
+        },
+      ], {
+        delay,
+        duration,
+        easing: 'cubic-bezier(.3,.05,.2,1)',
+        fill: 'forwards',
+      });
+      return {
+        animation,
+        arrivalAt: startedAt + delay + duration,
+      };
+    });
+
+    const feedbackReferenceTime = performance.now();
+    const paletteFeedback = this.playArtworkPaletteAbsorption(
+      run,
+      scheduledAnimations.map(({ arrivalAt }) => arrivalAt - feedbackReferenceTime),
+      particles.length,
+    );
+    await Promise.all([
+      Promise.allSettled(
+        scheduledAnimations.map(({ animation }) => animation.finished),
+      ),
+      paletteFeedback,
+    ]);
   }
 
   private async collectStageMosaic(run: ArtworkStageRun | PuzzleStageRun): Promise<void> {
@@ -3672,6 +4218,7 @@ class NumberConnectApp {
     overlay.style.width = `${right - left}px`;
     overlay.style.height = `${bottom - top}px`;
     let maximumDelay = 0;
+    const artworkParticles: ArtworkMosaicParticle[] = [];
 
     cells.forEach(({ cell, pathIndex, position }) => {
       const tile = document.createElement('span');
@@ -3706,6 +4253,9 @@ class NumberConnectApp {
       number.textContent = String(numberOffset + pathIndex + 1);
       tile.append(number);
       overlay.append(tile);
+      if (artworkRun) {
+        artworkParticles.push({ element: tile, pathIndex, position });
+      }
     });
 
     document.body.append(overlay);
@@ -3727,34 +4277,44 @@ class NumberConnectApp {
             '.level-three-artwork-palette-progress-icon',
           ) ?? this.levelThreeArtworkPaletteProgress;
       const target = targetElement.getBoundingClientRect();
-      const source = overlay.getBoundingClientRect();
-      const deltaX = target.left + target.width * 0.5 - (source.left + source.width * 0.5);
-      const deltaY = target.top + target.height * 0.5 - (source.top + source.height * 0.5);
-      const targetScale = Math.max(.05, Math.min(
-        target.width / Math.max(1, source.width),
-        target.height / Math.max(1, source.height),
-      ) * 0.72);
-      const flight = overlay.animate([
-        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'saturate(1)' },
-        {
-          offset: .22,
-          opacity: 1,
-          transform: `translate3d(${deltaX * .12}px, ${deltaY * .12 - 16}px, 0) scale(1.025)`,
-          filter: 'saturate(1.12)',
-        },
-        {
-          opacity: .12,
-          transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale}) rotate(-8deg)`,
-          filter: 'saturate(1.2) brightness(1.08)',
-        },
-      ], {
-        duration: 680,
-        easing: 'cubic-bezier(.22,.76,.2,1)',
-        fill: 'forwards',
-      });
-      await flight.finished.catch(() => undefined);
+      if (artworkRun) {
+        await this.playArtworkMosaicParticleFlight(
+          overlay,
+          artworkParticles,
+          target,
+          artworkRun,
+          run.index,
+        );
+      } else {
+        const source = overlay.getBoundingClientRect();
+        const deltaX = target.left + target.width * 0.5 - (source.left + source.width * 0.5);
+        const deltaY = target.top + target.height * 0.5 - (source.top + source.height * 0.5);
+        const targetScale = Math.max(.05, Math.min(
+          target.width / Math.max(1, source.width),
+          target.height / Math.max(1, source.height),
+        ) * 0.72);
+        const flight = overlay.animate([
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'saturate(1)' },
+          {
+            offset: .22,
+            opacity: 1,
+            transform: `translate3d(${deltaX * .12}px, ${deltaY * .12 - 16}px, 0) scale(1.025)`,
+            filter: 'saturate(1.12)',
+          },
+          {
+            opacity: .12,
+            transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale}) rotate(-8deg)`,
+            filter: 'saturate(1.2) brightness(1.08)',
+          },
+        ], {
+          duration: 680,
+          easing: 'cubic-bezier(.22,.76,.2,1)',
+          fill: 'forwards',
+        });
+        await flight.finished.catch(() => undefined);
+      }
       completeStage();
-      await waitFor(puzzleRun ? 30 : 190);
+      await waitFor(puzzleRun ? 30 : 320);
     } finally {
       overlay.remove();
       this.gameHost.classList.remove('is-stage-mosaic-collecting');
@@ -3797,7 +4357,9 @@ class NumberConnectApp {
   private async showArtworkPaintingReveal(run: ArtworkStageRun): Promise<void> {
     const imagePath = artworkImagePath(run.levelId);
     const mosaicDefinition = artworkMosaicDefinition(run.levelId);
-    if (!imagePath || !mosaicDefinition) return;
+    const directCloudReveal = run.levelId === 8;
+    if (!imagePath || (!directCloudReveal && !mosaicDefinition)) return;
+    const revealImagePath = directCloudReveal ? LEVEL_EIGHT_REVEAL_BASE_IMAGE_PATH : imagePath;
     const reveal = this.levelOnePaintingReveal;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const classes = [
@@ -3814,33 +4376,53 @@ class NumberConnectApp {
       'is-leaving',
       'is-puzzle-artwork-reveal',
       'is-puzzle-assembling',
+      'is-square-artwork',
+      'is-level-seven-clouded',
+      'is-cloud-reveal',
+      'is-cloud-dispersing',
     ];
     this.artworkPaintingRevealKicker.textContent = `关卡 ${run.levelId} · 最终画作`;
     this.artworkPaintingRevealTitle.textContent = '完成画作！';
     this.puzzleCompletionArtwork.setAttribute('hidden', '');
-    this.artworkPaintingRevealBase.src = imagePath;
-    this.artworkPaintingRevealColorImage.src = imagePath;
-    this.renderArtworkMosaic(mosaicDefinition);
+    this.artworkPaintingRevealBase.src = revealImagePath;
+    this.artworkPaintingRevealColorImage.src = revealImagePath;
+    if (mosaicDefinition && !directCloudReveal) {
+      this.renderArtworkMosaic(mosaicDefinition);
+    } else {
+      this.artworkMosaicGrid.replaceChildren();
+      this.artworkStageClusters.replaceChildren();
+    }
     reveal.classList.remove(...classes);
+    if (run.levelId === 7) reveal.classList.add('is-square-artwork', 'is-level-seven-clouded');
+    if (directCloudReveal) reveal.classList.add('is-square-artwork', 'is-cloud-reveal');
     reveal.hidden = false;
     void reveal.offsetWidth;
-    reveal.classList.add('is-active', 'is-artwork-mosaic-reveal');
-
-    if (reduceMotion) {
-      reveal.classList.add(
-        'is-mosaic-forming',
-        'is-painting',
-        'is-finished',
-      );
-      await waitFor(900);
+    if (directCloudReveal) {
+      reveal.classList.add('is-active', 'is-painting');
+      if (reduceMotion) {
+        reveal.classList.add('is-cloud-dispersing', 'is-finished');
+        await waitFor(900);
+      } else {
+        await waitFor(120);
+        reveal.classList.add('is-cloud-dispersing');
+        await waitFor(2180);
+        reveal.classList.add('is-finished');
+        await waitFor(800);
+      }
     } else {
-      await waitFor(180);
-      reveal.classList.add('is-mosaic-forming');
-      await waitFor(1050);
-      reveal.classList.add('is-painting');
-      await waitFor(1900);
-      reveal.classList.add('is-finished');
-      await waitFor(800);
+      reveal.classList.add('is-active', 'is-artwork-mosaic-reveal');
+      if (reduceMotion) {
+        reveal.classList.add('is-mosaic-forming', 'is-painting', 'is-finished');
+        await waitFor(900);
+      } else {
+        await waitFor(180);
+        reveal.classList.add('is-mosaic-forming');
+        await waitFor(1050);
+        reveal.classList.add('is-painting');
+        await waitFor(1900);
+        reveal.classList.add('is-finished');
+        await waitFor(800);
+      }
     }
 
     reveal.classList.add('is-leaving');
@@ -4124,7 +4706,10 @@ class NumberConnectApp {
         && isPuzzleArtworkLevelId(completedPuzzleRun.levelId);
       if (!artworkStageAnimated && !hasPuzzleArtwork) await this.boardScene.showCompletion();
       const completedArtworkRun = this.activeArtworkStageRun();
-      if (completedArtworkRun) await this.showArtworkPaintingReveal(completedArtworkRun);
+      if (completedArtworkRun) {
+        await this.showArtworkPaintingReveal(completedArtworkRun);
+        this.unlockStorybookArtwork(completedArtworkRun.levelId);
+      }
       if (completedPuzzleRun && hasPuzzleArtwork) {
         await waitFor(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 740);
         await this.showPuzzlePaintingReveal(completedPuzzleRun);

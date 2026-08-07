@@ -13,7 +13,7 @@ const stageSignature = (stages: ReturnType<typeof createLevelOneStages>) => stag
   solutionPath: stage.solutionPath,
 }));
 
-describe('drawing levels four through six', () => {
+describe('drawing levels four through eight', () => {
   it('copies only level 1 number boards and stages into level 4', () => {
     const original = createLevelOneStages(levels[0]);
     const copied = createLevelOneStages(levels[3]);
@@ -37,5 +37,19 @@ describe('drawing levels four through six', () => {
     expect(copied.every((stage) => stage.levelId === 6)).toBe(true);
     expect(LEVEL_THREE_STAGE_DEFINITIONS.map(({ numberOffset }) => numberOffset))
       .toEqual([0, 25, 60, 100]);
+  });
+
+  it('reuses the two-stage level 1 board structure for level 7', () => {
+    const original = createLevelOneStages(levels[0]);
+    const copied = createLevelOneStages(levels[6]);
+    expect(stageSignature(copied)).toEqual(stageSignature(original));
+    expect(copied.every((stage) => stage.levelId === 7)).toBe(true);
+  });
+
+  it('reuses the three-stage level 2 board structure for level 8', () => {
+    const original = createLevelTwoStages(levels[1]);
+    const copied = createLevelTwoStages(levels[7]);
+    expect(stageSignature(copied)).toEqual(stageSignature(original));
+    expect(copied.every((stage) => stage.levelId === 8)).toBe(true);
   });
 });

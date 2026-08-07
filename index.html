@@ -223,6 +223,16 @@
                 <span id="level-progress-extra-marker" class="level-progress-collectible level-progress-collectible--extra is-special" role="img" hidden>
                   <img id="level-progress-extra-special-icon" class="level-progress-special-icon" src="./ui/collectibles/twilight-water-lily-cutout.png" alt="" draggable="false" />
                 </span>
+                <span id="level-progress-bonus-marker" class="level-progress-collectible level-progress-collectible--bonus is-special" role="img" hidden>
+                  <img id="level-progress-bonus-special-icon" class="level-progress-special-icon" src="./ui/collectibles/tropical-shy-rabbit-cutout.png" alt="" draggable="false" />
+                </span>
+                <span id="level-three-artwork-palette-progress" class="level-three-artwork-palette-progress" role="img" aria-label="画作调色盘，完成第一阶段后点亮" hidden>
+                  <span class="level-three-artwork-palette-progress-glow" aria-hidden="true"></span>
+                  <span class="level-three-artwork-palette-progress-icon" aria-hidden="true">
+                    <span class="level-three-artwork-palette-layer level-three-artwork-palette-layer--muted artwork-palette-icon"><i></i></span>
+                    <span class="level-three-artwork-palette-layer level-three-artwork-palette-layer--color artwork-palette-icon"><i></i></span>
+                  </span>
+                </span>
               </span>
               <b id="play-progress" aria-live="polite">0 / 0</b>
             </p>
@@ -250,14 +260,6 @@
           </div>
           <button id="play-settings-button" class="header-settings-image-button play-settings-image-button" aria-label="打开设置"><img src="./theme-default/settings.png" alt="" draggable="false" /></button>
         </header>
-        <div id="level-three-artwork-palette-progress" class="level-three-artwork-palette-progress" role="img" aria-label="画作调色盘，已点亮 0%" hidden>
-          <span class="level-three-artwork-palette-progress-glow" aria-hidden="true"></span>
-          <span class="level-three-artwork-palette-progress-icon" aria-hidden="true">
-            <span class="level-three-artwork-palette-layer level-three-artwork-palette-layer--muted artwork-palette-icon"><i></i></span>
-            <span class="level-three-artwork-palette-layer level-three-artwork-palette-layer--color artwork-palette-icon"><i></i></span>
-          </span>
-          <small id="level-three-artwork-palette-progress-label">0%</small>
-        </div>
         <div id="level-one-painting-reveal" class="level-one-painting-reveal" role="status" aria-live="assertive" hidden>
           <section class="level-one-painting-reveal-card">
             <span id="artwork-painting-reveal-kicker" class="level-one-painting-reveal-kicker">关卡 1 · 最终画作</span>
@@ -298,8 +300,23 @@
                 <span id="artwork-mosaic-grid" class="artwork-mosaic-grid" aria-hidden="true"></span>
                 <img class="level-one-painting-reveal-base" src="./level-one-pink-landscape.png" alt="" draggable="false" />
                 <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-pink-landscape.png" alt="" draggable="false" /></span>
+                <span class="level-eight-new-collectibles" aria-hidden="true">
+                  <i class="level-eight-new-collectible level-eight-new-collectible--chameleon"><img src="./ui/collectibles/tropical-chameleon-cutout.png" alt="" draggable="false" /></i>
+                  <i class="level-eight-new-collectible level-eight-new-collectible--frog"><img src="./ui/collectibles/tropical-frog-cutout.png" alt="" draggable="false" /></i>
+                  <i class="level-eight-new-collectible level-eight-new-collectible--bird"><img src="./ui/collectibles/tropical-white-bird-cutout.png" alt="" draggable="false" /></i>
+                  <i class="level-eight-new-collectible level-eight-new-collectible--rabbit"><img src="./ui/collectibles/tropical-shy-rabbit-cutout.png" alt="" draggable="false" /></i>
+                </span>
                 <span class="level-one-painting-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
               </div>
+              <span class="level-eight-cloud-dispersal" aria-hidden="true">
+                <i class="level-eight-cloud-layer level-eight-cloud-layer--veil"></i>
+                <i class="level-eight-cloud-layer level-eight-cloud-layer--left"></i>
+                <i class="level-eight-cloud-layer level-eight-cloud-layer--center"></i>
+                <i class="level-eight-cloud-layer level-eight-cloud-layer--right"></i>
+                <i class="level-eight-cloud-layer level-eight-cloud-layer--wisp-left"></i>
+                <i class="level-eight-cloud-layer level-eight-cloud-layer--wisp-right"></i>
+              </span>
+              <img class="level-seven-fog-artwork-overlay" src="./level-seven-tropical-friends-fog-overlay.png" alt="" aria-hidden="true" draggable="false" />
             </div>
             <h2 id="artwork-painting-reveal-title">完成画作！</h2>
           </section>
@@ -499,126 +516,82 @@
       <section class="storybook-card">
         <button id="storybook-close" class="storybook-close" type="button" aria-label="关闭故事书">×</button>
         <div id="storybook-book" class="storybook-book">
-          <span class="storybook-cover storybook-cover--left" aria-hidden="true"></span>
+          <span class="storybook-left-page-hint" aria-hidden="true"></span>
           <span class="storybook-cover storybook-cover--right" aria-hidden="true"></span>
           <div id="storybook-spreads" class="storybook-spreads">
-            <div class="storybook-spread is-current" data-spread-index="0" role="group" tabindex="0" aria-label="动物之森故事书，第 1 至 2 页，共八张画作，已解锁三张">
-              <section class="storybook-sheet storybook-sheet--left" aria-label="动物之森左页，画作一至四">
-                <header class="storybook-sheet-heading">
-                  <span class="storybook-kicker">故事书 · 第一册</span>
-                  <h2>动物之森</h2>
+            <div id="storybook-first-page" class="storybook-spread is-current" data-spread-index="0" role="group" tabindex="0" aria-label="动物之森故事书，第 1 页，共三张可收集画作，尚未解锁">
+              <section class="storybook-sheet storybook-sheet--right" aria-label="动物之森画作图鉴">
+                <header class="storybook-sheet-heading storybook-sheet-heading--single">
+                  <span class="storybook-heading-copy">
+                    <span class="storybook-kicker">故事书 · 第一册</span>
+                    <h2>动物之森</h2>
+                  </span>
+                  <span class="storybook-sheet-progress"><span>收藏进度</span><strong id="storybook-first-progress">0 / 3</strong></span>
                 </header>
                 <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-unlocked">
-                    <div class="storybook-gallery-thumb"><img src="./level-four-forest-village.png" alt="画作一：兔子与蘑菇小屋的森林村落" draggable="false" /></div>
-                    <figcaption>森林村落</figcaption>
+                  <figure class="storybook-gallery-item is-locked" data-storybook-level-id="4">
+                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="完成关卡 4 后解锁森林村落" disabled><span aria-hidden="true">?</span></button>
+                    <figcaption>完成关卡 4 解锁</figcaption>
                   </figure>
-                  <figure class="storybook-gallery-item is-unlocked">
-                    <div class="storybook-gallery-thumb"><img src="./level-five-apple-harvest.png" alt="画作二：森林里的苹果丰收" draggable="false" /></div>
-                    <figcaption>苹果丰收</figcaption>
+                  <figure class="storybook-gallery-item is-locked" data-storybook-level-id="5">
+                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="完成关卡 5 后解锁苹果丰收" disabled><span aria-hidden="true">?</span></button>
+                    <figcaption>完成关卡 5 解锁</figcaption>
                   </figure>
-                  <figure class="storybook-gallery-item is-unlocked">
-                    <div class="storybook-gallery-thumb"><img src="./level-six-lantern-pond.png" alt="画作三：灯笼照亮的睡莲池塘" draggable="false" /></div>
-                    <figcaption>灯笼池塘</figcaption>
+                  <figure class="storybook-gallery-item is-locked" data-storybook-level-id="6">
+                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="完成关卡 6 后解锁灯笼池塘" disabled><span aria-hidden="true">?</span></button>
+                    <figcaption>完成关卡 6 解锁</figcaption>
                   </figure>
                   <figure class="storybook-gallery-item is-locked">
-                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作四尚未解锁"><span aria-hidden="true">?</span></div>
-                    <figcaption>尚未解锁</figcaption>
+                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="更多画作尚未开放" disabled><span aria-hidden="true">?</span></button>
+                    <figcaption>更多画作</figcaption>
                   </figure>
                 </div>
                 <small class="storybook-sheet-number" aria-hidden="true">1</small>
               </section>
+            </div>
 
-              <section class="storybook-sheet storybook-sheet--right" aria-label="动物之森右页，画作五至八">
-                <header class="storybook-sheet-heading storybook-sheet-heading--right">
-                  <span>收藏进度</span>
-                  <strong>3 / 8</strong>
+            <div class="storybook-spread" data-spread-index="1" role="group" tabindex="-1" aria-label="星光海湾故事书，第 2 页，共四张画作，全部尚未开放" hidden>
+              <section class="storybook-sheet storybook-sheet--right" aria-label="星光海湾画作图鉴">
+                <header class="storybook-sheet-heading storybook-sheet-heading--single">
+                  <span class="storybook-heading-copy"><span class="storybook-kicker">故事书 · 第二册</span><h2>星光海湾</h2></span>
+                  <span class="storybook-sheet-progress"><span>收藏进度</span><strong>0 / 4</strong></span>
                 </header>
                 <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked">
-                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作五尚未解锁"><span aria-hidden="true">?</span></div>
-                    <figcaption>尚未解锁</figcaption>
-                  </figure>
-                  <figure class="storybook-gallery-item is-locked">
-                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作六尚未解锁"><span aria-hidden="true">?</span></div>
-                    <figcaption>尚未解锁</figcaption>
-                  </figure>
-                  <figure class="storybook-gallery-item is-locked">
-                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作七尚未解锁"><span aria-hidden="true">?</span></div>
-                    <figcaption>尚未解锁</figcaption>
-                  </figure>
-                  <figure class="storybook-gallery-item is-locked">
-                    <div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="画作八尚未解锁"><span aria-hidden="true">?</span></div>
-                    <figcaption>尚未解锁</figcaption>
-                  </figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作一尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作二尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作三尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作四尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
                 </div>
                 <small class="storybook-sheet-number" aria-hidden="true">2</small>
               </section>
             </div>
 
-            <div class="storybook-spread" data-spread-index="1" role="group" tabindex="-1" aria-label="星光海湾故事书，第 3 至 4 页，共八张画作，全部尚未解锁" hidden>
-              <section class="storybook-sheet storybook-sheet--left" aria-label="星光海湾左页，画作一至四">
-                <header class="storybook-sheet-heading">
-                  <span class="storybook-kicker">故事书 · 第二册</span>
-                  <h2>星光海湾</h2>
+            <div class="storybook-spread" data-spread-index="2" role="group" tabindex="-1" aria-label="云端花园故事书，第 3 页，共四张画作，全部尚未开放" hidden>
+              <section class="storybook-sheet storybook-sheet--right" aria-label="云端花园画作图鉴">
+                <header class="storybook-sheet-heading storybook-sheet-heading--single">
+                  <span class="storybook-heading-copy"><span class="storybook-kicker">故事书 · 第三册</span><h2>云端花园</h2></span>
+                  <span class="storybook-sheet-progress"><span>收藏进度</span><strong>0 / 4</strong></span>
                 </header>
                 <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作一尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作二尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作三尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作四尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作一尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作二尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作三尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
+                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作四尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
                 </div>
                 <small class="storybook-sheet-number" aria-hidden="true">3</small>
               </section>
-
-              <section class="storybook-sheet storybook-sheet--right" aria-label="星光海湾右页，画作五至八">
-                <header class="storybook-sheet-heading storybook-sheet-heading--right">
-                  <span>收藏进度</span>
-                  <strong>0 / 8</strong>
-                </header>
-                <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作五尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作六尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作七尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="星光海湾画作八尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                </div>
-                <small class="storybook-sheet-number" aria-hidden="true">4</small>
-              </section>
-            </div>
-
-            <div class="storybook-spread" data-spread-index="2" role="group" tabindex="-1" aria-label="云端花园故事书，第 5 至 6 页，共八张画作，全部尚未解锁" hidden>
-              <section class="storybook-sheet storybook-sheet--left" aria-label="云端花园左页，画作一至四">
-                <header class="storybook-sheet-heading">
-                  <span class="storybook-kicker">故事书 · 第三册</span>
-                  <h2>云端花园</h2>
-                </header>
-                <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作一尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作二尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作三尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作四尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                </div>
-                <small class="storybook-sheet-number" aria-hidden="true">5</small>
-              </section>
-
-              <section class="storybook-sheet storybook-sheet--right" aria-label="云端花园右页，画作五至八">
-                <header class="storybook-sheet-heading storybook-sheet-heading--right">
-                  <span>收藏进度</span>
-                  <strong>0 / 8</strong>
-                </header>
-                <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作五尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作六尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作七尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><div class="storybook-gallery-thumb storybook-locked-page" role="img" aria-label="云端花园画作八尚未解锁"><span aria-hidden="true">?</span></div><figcaption>尚未解锁</figcaption></figure>
-                </div>
-                <small class="storybook-sheet-number" aria-hidden="true">6</small>
-              </section>
             </div>
           </div>
-          <button id="storybook-prev-spread" class="storybook-page-turn storybook-page-turn--previous" type="button" aria-label="翻到上一组书页" disabled>‹</button>
-          <button id="storybook-next-spread" class="storybook-page-turn storybook-page-turn--next" type="button" aria-label="翻到下一组书页">›</button>
+          <button id="storybook-prev-spread" class="storybook-page-turn storybook-page-turn--previous" type="button" aria-label="翻到上一页" disabled>‹</button>
+          <button id="storybook-next-spread" class="storybook-page-turn storybook-page-turn--next" type="button" aria-label="翻到下一页">›</button>
           <span class="storybook-spine" aria-hidden="true"></span>
+        </div>
+        <div id="storybook-preview" class="storybook-preview" aria-hidden="true" hidden>
+          <button id="storybook-preview-back" class="storybook-preview-back" type="button">← 返回图鉴</button>
+          <figure class="storybook-preview-figure">
+            <div class="storybook-preview-art"><img id="storybook-preview-image" alt="" draggable="false" /></div>
+            <figcaption><span>故事书珍藏</span><h2 id="storybook-preview-title"></h2></figcaption>
+          </figure>
         </div>
       </section>
     </dialog>

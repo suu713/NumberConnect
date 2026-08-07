@@ -158,9 +158,11 @@ export interface BoardSessionInput {
   boardCollectibleIndex?: number;
   brushCollectibleIndex?: number;
   extraCollectibleIndex?: number;
+  bonusCollectibleIndex?: number;
   boardCollectibleTextureKey?: string;
   brushCollectibleTextureKey?: string;
   extraCollectibleTextureKey?: string;
+  bonusCollectibleTextureKey?: string;
   artworkCellColors?: readonly number[];
   completionGemColors?: readonly string[];
   showNextNumber: boolean;
@@ -176,6 +178,7 @@ export interface BoardSessionInput {
   onBoardCollectible?: (playReward: boolean) => void;
   onBrushCollectible?: (playReward: boolean) => void;
   onExtraCollectible?: (playReward: boolean) => void;
+  onBonusCollectible?: (playReward: boolean) => void;
   onWrong: (message: string) => void;
   onComplete: () => void;
   onNeighborhoodPreview?: (preview: BoardNeighborhoodPreview | null) => void;

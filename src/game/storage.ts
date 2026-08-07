@@ -12,6 +12,8 @@ import { decodeCompactLevelCollection } from './levelDataFormat';
 
 const SETTINGS_KEY = 'number-connect.settings.v1';
 const LEVEL_COLLECTION_KEY = 'number-connect.level-collection.v3';
+const STORYBOOK_ARTWORK_KEY = 'number-connect.storybook-artworks.v1';
+const STORYBOOK_ARTWORK_LEVEL_IDS = new Set([4, 5, 6]);
 
 const hasStorage = (): boolean => typeof window !== 'undefined' && 'localStorage' in window;
 
@@ -117,6 +119,36 @@ export const saveLevelCollection = (levels: LevelData[]): void => {
     .sort((left, right) => left.levelId - right.levelId)
     .map((level) => ({ ...level }));
   if (hasStorage()) window.localStorage.setItem(LEVEL_COLLECTION_KEY, JSON.stringify(normalized));
+};
+
+const normalizeCompletedArtworkLevelIds = (value: unknown): number[] => (
+  Array.isArray(value)
+    ? Array.from(new Set(value.filter((levelId): levelId is number => (
+        Number.isInteger(levelId) && STORYBOOK_ARTWORK_LEVEL_IDS.has(levelId)
+      )))).sort((left, right) => left - right)
+    : []
+);
+
+export const loadCompletedArtworkLevelIds = (): Set<number> => {
+  if (!hasStorage()) return new Set();
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(STORYBOOK_ARTWORK_KEY) ?? '[]') as unknown;
+    return new Set(normalizeCompletedArtworkLevelIds(stored));
+  } catch {
+    return new Set();
+  }
+};
+
+export const saveCompletedArtworkLevelIds = (levelIds: ReadonlySet<number>): void => {
+  if (!hasStorage()) return;
+  try {
+    window.localStorage.setItem(
+      STORYBOOK_ARTWORK_KEY,
+      JSON.stringify(normalizeCompletedArtworkLevelIds([...levelIds])),
+    );
+  } catch {
+    // Storybook progress remains available for the current session when storage is unavailable.
+  }
 };
 
 export const loadBuiltInLevels = async (): Promise<LevelData[]> => {

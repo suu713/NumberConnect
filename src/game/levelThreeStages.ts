@@ -79,6 +79,19 @@ const chooseLevelThreeCollectibleCellIndex = (
   return firstCandidate + Math.floor(sample * candidateCount);
 };
 
+const chooseLevelThreeFinalCollectibleCellIndex = (
+  cellCount: number,
+  random: () => number = Math.random,
+): number => {
+  const normalizedCount = Math.max(1, Math.floor(cellCount));
+  if (normalizedCount <= 2) return chooseLevelThreeCollectibleCellIndex(normalizedCount, random);
+  const lastInteriorIndex = normalizedCount - 2;
+  const firstCandidate = Math.max(1, Math.min(lastInteriorIndex, Math.round((normalizedCount - 1) * .2)));
+  const lastCandidate = Math.max(firstCandidate, Math.min(lastInteriorIndex, Math.round((normalizedCount - 1) * .42)));
+  const sample = Math.max(0, Math.min(.999999, random()));
+  return firstCandidate + Math.floor(sample * (lastCandidate - firstCandidate + 1));
+};
+
 export const chooseLevelThreePaletteCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
@@ -87,7 +100,7 @@ export const chooseLevelThreePaletteCellIndex = (
 export const chooseLevelThreeBoardCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
-): number => chooseLevelThreeCollectibleCellIndex(cellCount, random);
+): number => chooseLevelThreeFinalCollectibleCellIndex(cellCount, random);
 
 export const chooseLevelThreeBrushCellIndex = (
   cellCount: number,

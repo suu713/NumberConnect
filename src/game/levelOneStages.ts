@@ -106,9 +106,9 @@ export const chooseLevelOnePaletteCellIndex = (
 export const chooseLevelOneBoardCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
-): number => chooseLevelOneCollectibleCellIndex(cellCount, 0.58, 0.8, random);
+): number => chooseLevelOneCollectibleCellIndex(cellCount, 0.45, 0.52, random);
 
 export const chooseLevelOneBrushCellIndex = (
   cellCount: number,
   random: () => number = Math.random,
-): number => chooseLevelOneCollectibleCellIndex(cellCount, 0.2, 0.42, random);
+): number => chooseLevelOneCollectibleCellIndex(cellCount, 0.12, 0.22, random);

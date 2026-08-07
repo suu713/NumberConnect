@@ -49,6 +49,7 @@ interface CellView {
   boardMarker?: Phaser.GameObjects.Container;
   brushMarker?: Phaser.GameObjects.Container;
   extraMarker?: Phaser.GameObjects.Container;
+  bonusMarker?: Phaser.GameObjects.Container;
   collectibleDot?: Phaser.GameObjects.Arc;
   collectibleMarker?: Phaser.GameObjects.Container;
   collectibleRevealed: boolean;
@@ -297,6 +298,7 @@ export class BoardScene extends Phaser.Scene {
   private brushCollectibleTriggered = false;
   private paletteCollectibleTriggered = false;
   private extraCollectibleTriggered = false;
+  private bonusCollectibleTriggered = false;
 
   public constructor() {
     super('board');
@@ -321,6 +323,13 @@ export class BoardScene extends Phaser.Scene {
     this.load.image('level-six-raccoon-collectible', './ui/collectibles/raccoon-leaf-canoe-cutout.png');
     this.load.image('level-six-lantern-collectible', './ui/collectibles/forest-acorn-lantern-cutout.png');
     this.load.image('level-six-water-lily-collectible', './ui/collectibles/twilight-water-lily-cutout.png');
+    this.load.image('level-seven-fox-collectible', './ui/collectibles/tropical-fox-cutout.png');
+    this.load.image('level-seven-rabbit-collectible', './ui/collectibles/tropical-basket-rabbit-cutout.png');
+    this.load.image('level-seven-squirrel-collectible', './ui/collectibles/tropical-squirrel-cutout.png');
+    this.load.image('level-eight-chameleon-collectible', './ui/collectibles/tropical-chameleon-cutout.png');
+    this.load.image('level-eight-frog-collectible', './ui/collectibles/tropical-frog-cutout.png');
+    this.load.image('level-eight-bird-collectible', './ui/collectibles/tropical-white-bird-cutout.png');
+    this.load.image('level-eight-rabbit-collectible', './ui/collectibles/tropical-shy-rabbit-cutout.png');
     this.load.svg('bead-jar', './ui/beads/open-glass-jar.svg', { width: 512, height: 512 });
     for (const name of COLLECTION_ARTWORK_NAMES) {
       this.load.image(`background-${name}`, `./level-backgrounds/${name}.png`);
@@ -364,6 +373,7 @@ export class BoardScene extends Phaser.Scene {
     this.brushCollectibleTriggered = false;
     this.paletteCollectibleTriggered = false;
     this.extraCollectibleTriggered = false;
+    this.bonusCollectibleTriggered = false;
     this.isDrawing = false;
     this.drawingPointerId = undefined;
     this.drawingNativePointerId = undefined;
@@ -745,6 +755,7 @@ export class BoardScene extends Phaser.Scene {
     this.brushCollectibleTriggered = false;
     this.paletteCollectibleTriggered = false;
     this.extraCollectibleTriggered = false;
+    this.bonusCollectibleTriggered = false;
     this.boardViewportScroll = { x: 0.5, y: 0.5 };
     this.isDrawing = false;
     this.drawingPointerId = undefined;
@@ -1485,7 +1496,19 @@ export class BoardScene extends Phaser.Scene {
             )
           : undefined
         : undefined;
-      const collectibleMarker = paletteMarker ?? boardMarker ?? brushMarker ?? extraMarker;
+      const bonusMarker = session.bonusCollectibleIndex === index
+        ? levelThreeCollectible && session.bonusCollectibleTextureKey
+          ? this.createLevelThreeImageMarker(
+              position.x,
+              position.y,
+              radius,
+              session.bonusCollectibleTextureKey,
+            )
+          : undefined
+        : undefined;
+      const collectibleMarker = (
+        paletteMarker ?? boardMarker ?? brushMarker ?? extraMarker ?? bonusMarker
+      );
       const collectibleDot = levelThreeCollectible && collectibleMarker
         ? this.createLevelThreeCollectibleDot(position.x, position.y, radius)
         : undefined;
@@ -1523,6 +1546,7 @@ export class BoardScene extends Phaser.Scene {
         ...(boardMarker ? [boardMarker] : []),
         ...(brushMarker ? [brushMarker] : []),
         ...(extraMarker ? [extraMarker] : []),
+        ...(bonusMarker ? [bonusMarker] : []),
         ...(collectibleDot ? [collectibleDot] : []),
         label,
         questionMark,
@@ -1541,6 +1565,7 @@ export class BoardScene extends Phaser.Scene {
         boardMarker,
         brushMarker,
         extraMarker,
+        bonusMarker,
         collectibleDot,
         collectibleMarker,
         collectibleRevealed: false,
@@ -1741,6 +1766,7 @@ export class BoardScene extends Phaser.Scene {
         dot.setVisible(false);
         marker.setVisible(true);
         marker.scaleX = COLLECTIBLE_FLIP_SCALE_X;
+        this.playLevelThreeCollectibleSparkles(cell);
         this.tweens.add({
           targets: backTargets,
           scaleX: 1,
@@ -1749,11 +1775,78 @@ export class BoardScene extends Phaser.Scene {
           easeParams: [1.7],
           onUpdate: () => this.redrawLiquidConnections(),
           onComplete: () => {
-            cell.collectibleFlipAnimating = false;
-            this.redrawLiquidConnections();
+            this.tweens.add({
+              targets: marker,
+              scaleX: 1.14,
+              scaleY: 1.14,
+              duration: 180,
+              ease: 'Sine.easeInOut',
+              yoyo: true,
+              onComplete: () => {
+                marker.setScale(1);
+                cell.collectibleFlipAnimating = false;
+                this.redrawLiquidConnections();
+              },
+            });
           },
         });
       },
+    });
+  }
+
+  private playLevelThreeCollectibleSparkles(cell: CellView): void {
+    if (
+      !this.view
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) return;
+    const radius = this.view.radius;
+    const fragments = [
+      { x: -.82, y: -.68, travelX: -.24, travelY: -.4, size: .29, delay: 0, color: 0xffd05c, angle: -14 },
+      { x: .84, y: -.72, travelX: .27, travelY: -.36, size: .25, delay: 75, color: 0xfff0a5, angle: 18 },
+      { x: .92, y: .52, travelX: .3, travelY: .26, size: .21, delay: 142, color: 0xf2a84e, angle: 42 },
+    ];
+
+    fragments.forEach((fragment) => {
+      const outerRadius = Math.max(6, radius * fragment.size);
+      const sparkle = this.add.star(
+        cell.x + radius * fragment.x,
+        cell.y + radius * fragment.y,
+        4,
+        outerRadius * .28,
+        outerRadius,
+        fragment.color,
+        1,
+      );
+      sparkle
+        .setStrokeStyle(Math.max(1, radius * .035), 0x8f5524, .58)
+        .setAlpha(.88)
+        .setScale(.76)
+        .setAngle(fragment.angle);
+      this.view!.root.add(sparkle);
+      this.tweens.add({
+        targets: sparkle,
+        alpha: 1,
+        scaleX: 1.12,
+        scaleY: 1.12,
+        delay: fragment.delay,
+        duration: 170,
+        ease: 'Back.easeOut',
+        easeParams: [1.25],
+        onComplete: () => {
+          this.tweens.add({
+            targets: sparkle,
+            x: sparkle.x + radius * fragment.travelX,
+            y: sparkle.y + radius * fragment.travelY,
+            alpha: 0,
+            scaleX: .4,
+            scaleY: .4,
+            angle: sparkle.angle + 28,
+            duration: 460,
+            ease: 'Sine.easeOut',
+            onComplete: () => sparkle.destroy(),
+          });
+        },
+      });
     });
   }
 
@@ -2224,12 +2317,14 @@ export class BoardScene extends Phaser.Scene {
     const boardCollectibleIndex = this.session.boardCollectibleIndex;
     const brushCollectibleIndex = this.session.brushCollectibleIndex;
     const extraCollectibleIndex = this.session.extraCollectibleIndex;
+    const bonusCollectibleIndex = this.session.bonusCollectibleIndex;
     const connectedCollectibleIndex = action.type === 'advanced' && action.added
       ? [
           paletteCollectibleIndex,
           boardCollectibleIndex,
           brushCollectibleIndex,
           extraCollectibleIndex,
+          bonusCollectibleIndex,
         ]
           .find((index) => index === action.index)
       : undefined;
@@ -2307,6 +2402,15 @@ export class BoardScene extends Phaser.Scene {
     ) {
       this.extraCollectibleTriggered = true;
       this.session.onExtraCollectible?.(playReward);
+    }
+    const bonusIndex = this.session.bonusCollectibleIndex;
+    if (
+      !this.bonusCollectibleTriggered
+      && bonusIndex !== undefined
+      && this.connection.isNodeConnected(bonusIndex)
+    ) {
+      this.bonusCollectibleTriggered = true;
+      this.session.onBonusCollectible?.(playReward);
     }
   }
 
