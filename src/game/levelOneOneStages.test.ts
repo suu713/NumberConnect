@@ -6,9 +6,6 @@ import {
   LEVEL_ONE_ONE_FOLLOWUP_HINT_END_INDEX,
   LEVEL_ONE_ONE_FOLLOWUP_HINT_START_INDEX,
   LEVEL_ONE_ONE_LEVEL,
-  LEVEL_ONE_ONE_PALETTE_CELL_INDEX,
-  LEVEL_ONE_ONE_PALETTE_STAGE_INDEX,
-  LEVEL_ONE_ONE_RABBIT_CELL_INDEX,
   LEVEL_ONE_ONE_STAGE_DEFINITIONS,
   LEVEL_ONE_ONE_TOTAL,
   LEVEL_ONE_ONE_TUTORIAL_CYCLE_MS,
@@ -36,7 +33,7 @@ describe('level 1-1 stages', () => {
     expect(LEVEL_ONE_ONE_FOLLOWUP_HINT_DELAY_MS).toBe(2000);
   });
 
-  it('uses a top-row 1-3 snake with 2, 4, and 6 hidden, a palette on 5, and a visible rabbit cell on 7', () => {
+  it('uses a top-row 1-3 snake with only 2 and 7 hidden', () => {
     const [, second] = createLevelOneOneStages(LEVEL_ONE_ONE_LEVEL);
     const hidden = new Set(second.hiddenCells?.map(cellKey));
 
@@ -56,21 +53,18 @@ describe('level 1-1 stages', () => {
       const previous = path[index - 1];
       return Math.abs(previous.x - cell.x) + Math.abs(previous.y - cell.y) === 1;
     })).toBe(true);
-    expect([2, 4, 6].map((number) => hidden.has(cellKey(second.solutionPath[number - 1])))).toEqual([
-      true,
+    expect([2, 7].map((number) => hidden.has(cellKey(second.solutionPath[number - 1])))).toEqual([
       true,
       true,
     ]);
     expect(hidden.has(cellKey(second.solutionPath[0]))).toBe(false);
     expect(hidden.has(cellKey(second.solutionPath[2]))).toBe(false);
+    expect(hidden.has(cellKey(second.solutionPath[3]))).toBe(false);
     expect(hidden.has(cellKey(second.solutionPath[4]))).toBe(false);
-    expect(hidden.has(cellKey(second.solutionPath[6]))).toBe(false);
+    expect(hidden.has(cellKey(second.solutionPath[5]))).toBe(false);
+    expect(hidden.has(cellKey(second.solutionPath[7]))).toBe(false);
     expect(hidden.has(cellKey(second.solutionPath[8]))).toBe(false);
-    expect(hidden.has(cellKey(second.solutionPath[LEVEL_ONE_ONE_PALETTE_CELL_INDEX]))).toBe(false);
-    expect(hidden.has(cellKey(second.solutionPath[LEVEL_ONE_ONE_RABBIT_CELL_INDEX]))).toBe(false);
-    expect(LEVEL_ONE_ONE_RABBIT_CELL_INDEX).toBe(6);
-    expect(LEVEL_ONE_ONE_PALETTE_STAGE_INDEX).toBe(1);
-    expect(LEVEL_ONE_ONE_PALETTE_CELL_INDEX).toBe(4);
+    expect(second.hiddenCells).toHaveLength(2);
     expect(LEVEL_ONE_ONE_STAGE_DEFINITIONS[1].numberOffset).toBe(0);
     expect(LEVEL_ONE_ONE_STAGE_DEFINITIONS[1].progressOffset).toBe(4);
     expect(LEVEL_ONE_ONE_TOTAL).toBe(13);

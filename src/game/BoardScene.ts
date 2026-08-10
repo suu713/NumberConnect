@@ -343,7 +343,15 @@ export class BoardScene extends Phaser.Scene {
   private tutorialCompletionIdleHintDelayTimer?: Phaser.Time.TimerEvent;
   private tutorialCompletionIdleHintLoopTimer?: Phaser.Time.TimerEvent;
   private tutorialCompletionIdleHintTweens: Phaser.Tweens.Tween[] = [];
+  private passiveTutorialIdleHintDelayTimer?: Phaser.Time.TimerEvent;
+  private passiveTutorialIdleHintHideTimer?: Phaser.Time.TimerEvent;
+  private passiveTutorialIdleHintTweens: Phaser.Tweens.Tween[] = [];
+  private passiveTutorialIdleHintActive = false;
+  private stagePraise?: HTMLElement;
+  private stagePraiseHideTimer?: number;
   private tutorialTraceCompleted = false;
+  private passiveTutorialSegmentCelebrated = false;
+  private readonly passiveTutorialMilestonesCelebrated = new Set<number>();
   private tutorialCompletionAnimating = false;
   private tutorialCompletionInstructionShown = false;
   private tutorialCompletionPresentationToken = 0;
@@ -405,6 +413,7 @@ export class BoardScene extends Phaser.Scene {
 
   private readonly captureBoardPointer = (event: PointerEvent): void => {
     this.stopTutorialCompletionIdleHint();
+    this.stopPassiveTutorialIdleHint();
     const canvas = this.sys.game.canvas;
     this.drawingNativePointerId = event.pointerId;
     if (!canvas.hasPointerCapture(event.pointerId)) {
@@ -425,15 +434,21 @@ export class BoardScene extends Phaser.Scene {
     this.cancelBoardEntrance();
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
+    this.stopPassiveTutorialIdleHint();
     this.clearNeighborhoodPreview();
     this.stopHintPulse();
     this.stopTutorialFocusPulse(this.view);
     this.view?.root.destroy(true);
     this.session = session;
     this.tutorialTraceCompleted = false;
+    this.passiveTutorialIdleHintActive = false;
+    this.passiveTutorialSegmentCelebrated = false;
+    this.passiveTutorialMilestonesCelebrated.clear();
     this.tutorialCompletionAnimating = false;
     this.tutorialCompletionInstructionShown = false;
-    session.onTutorialFocusChange?.(Boolean(session.tutorialTrace));
+    session.onTutorialFocusChange?.(Boolean(
+      session.tutorialTrace && !session.tutorialTrace.instructionOnly,
+    ));
     this.connection = this.createConnectionProgress(session);
     this.triggeredCollectibles.clear();
     this.collectedCollectibles.clear();
@@ -461,6 +476,7 @@ export class BoardScene extends Phaser.Scene {
     if (paused) {
       this.stopTutorialTraceGuide();
       this.stopTutorialCompletionIdleHint();
+      this.stopPassiveTutorialIdleHint();
       this.cancelAutoClickSequence();
       this.clearNeighborhoodPreview();
       this.isDrawing = false;
@@ -485,6 +501,7 @@ export class BoardScene extends Phaser.Scene {
       this.refreshView();
       this.startTutorialTraceGuide();
       this.scheduleTutorialCompletionIdleHint();
+      this.schedulePassiveTutorialIdleHint();
     }
   }
 
@@ -520,6 +537,7 @@ export class BoardScene extends Phaser.Scene {
     this.refreshView();
     this.session.onProgress(progress, this.session.level.solutionPath.length);
     this.scheduleTutorialCompletionIdleHint();
+    this.schedulePassiveTutorialIdleHint();
     return true;
   }
 
@@ -538,6 +556,7 @@ export class BoardScene extends Phaser.Scene {
     this.cancelAutoClickSequence();
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
+    this.stopPassiveTutorialIdleHint();
     const entranceWasAnimating = this.entranceAnimating;
     this.cancelBoardEntrance();
     if (entranceWasAnimating) this.finishBoardEntrance(this.view, this.entranceAnimationToken);
@@ -595,9 +614,13 @@ export class BoardScene extends Phaser.Scene {
     if (handler && !this.canUsePowerUp()) return false;
     this.finishPointerInteraction();
     this.stopTutorialCompletionIdleHint();
+    this.stopPassiveTutorialIdleHint();
     this.cellSelectionHandler = handler;
     this.refreshView();
-    if (!handler) this.scheduleTutorialCompletionIdleHint();
+    if (!handler) {
+      this.scheduleTutorialCompletionIdleHint();
+      this.schedulePassiveTutorialIdleHint();
+    }
     return true;
   }
 
@@ -810,6 +833,7 @@ export class BoardScene extends Phaser.Scene {
     else {
       this.startTutorialTraceGuide(view);
       this.scheduleTutorialCompletionIdleHint(view);
+      this.schedulePassiveTutorialIdleHint(view);
     }
   }
 
@@ -834,6 +858,7 @@ export class BoardScene extends Phaser.Scene {
     this.cancelBoardEntrance();
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
+    this.stopPassiveTutorialIdleHint();
     this.locked = true;
     this.transitioning = true;
     this.clearNeighborhoodPreview();
@@ -843,9 +868,14 @@ export class BoardScene extends Phaser.Scene {
 
     this.session = session;
     this.tutorialTraceCompleted = false;
+    this.passiveTutorialIdleHintActive = false;
+    this.passiveTutorialSegmentCelebrated = false;
+    this.passiveTutorialMilestonesCelebrated.clear();
     this.tutorialCompletionAnimating = false;
     this.tutorialCompletionInstructionShown = false;
-    session.onTutorialFocusChange?.(Boolean(session.tutorialTrace));
+    session.onTutorialFocusChange?.(Boolean(
+      session.tutorialTrace && !session.tutorialTrace.instructionOnly,
+    ));
     this.connection = this.createConnectionProgress(session);
     this.triggeredCollectibles.clear();
     this.collectedCollectibles.clear();
@@ -888,75 +918,76 @@ export class BoardScene extends Phaser.Scene {
     if (!this.locked) {
       this.startTutorialTraceGuide(newView);
       this.scheduleTutorialCompletionIdleHint(newView);
+      this.schedulePassiveTutorialIdleHint(newView);
     }
   }
 
-  public async showStagePraise(message: string): Promise<void> {
-    if (!this.view) return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const glowWidth = Math.min(360, Math.max(220, this.scale.width * 0.62));
-    const glow = this.add.ellipse(0, 4, glowWidth, 94, 0xffc94f, 0.14);
-    const title = this.add.text(0, 0, message, {
-      fontFamily: 'Nunito Sans, sans-serif',
-      fontStyle: '900',
-      fontSize: `${Math.max(36, Math.min(52, this.scale.width * 0.088))}px`,
-      color: '#ffd56a',
-      stroke: '#99531f',
-      strokeThickness: 5,
-      align: 'center',
-    }).setOrigin(0.5);
-    title.setShadow(0, 3, 'rgba(255,209,93,.72)', 14, true, true);
-    const sparkleStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: 'Nunito Sans, sans-serif',
-      fontStyle: '900',
-      fontSize: '22px',
-      color: '#fff0a1',
-      stroke: '#b87629',
-      strokeThickness: 2,
-    };
-    const leftSparkle = this.add.text(-glowWidth * 0.42, 5, '✦', sparkleStyle).setOrigin(0.5);
-    const rightSparkle = this.add.text(glowWidth * 0.42, 5, '✦', sparkleStyle).setOrigin(0.5);
-    const praise = this.add.container(
-      this.scale.width * 0.5,
-      this.scale.height * 0.5,
-      [glow, leftSparkle, rightSparkle, title],
-    ).setDepth(1000);
-
-    try {
-      if (reducedMotion) {
-        praise.setAlpha(1).setScale(1);
-        await new Promise<void>((resolve) => { this.time.delayedCall(460, resolve); });
-        return;
-      }
-
-      praise.setAlpha(0).setScale(0.7);
-      await new Promise<void>((resolve) => {
-        this.tweens.add({
-          targets: praise,
-          alpha: 1,
-          scaleX: 1,
-          scaleY: 1,
-          duration: 280,
-          ease: 'Back.easeOut',
-          easeParams: [2.1],
-          onComplete: () => resolve(),
-        });
-      });
-      await new Promise<void>((resolve) => { this.time.delayedCall(430, resolve); });
-      await new Promise<void>((resolve) => {
-        this.tweens.add({
-          targets: praise,
-          alpha: 0,
-          scaleX: 1.08,
-          scaleY: 1.08,
-          duration: 220,
-          ease: 'Sine.easeIn',
-          onComplete: () => resolve(),
-        });
-      });
-    } finally {
-      praise.destroy(true);
+  private stopStagePraise(): void {
+    if (this.stagePraiseHideTimer !== undefined) {
+      window.clearTimeout(this.stagePraiseHideTimer);
     }
+    this.stagePraiseHideTimer = undefined;
+    this.stagePraise?.remove();
+    this.stagePraise = undefined;
+  }
+
+  private finishStagePraise(praise: HTMLElement): void {
+    if (this.stagePraise !== praise) {
+      praise.remove();
+      return;
+    }
+    this.stagePraiseHideTimer = undefined;
+    praise.remove();
+    this.stagePraise = undefined;
+  }
+
+  public showStagePraise(message: string): void {
+    if (!this.view) return;
+    this.stopStagePraise();
+    const canvasBounds = this.sys.game.canvas.getBoundingClientRect();
+    const cellPositions = Array.from(this.view.cells.values(), ({ cell }) => (
+      this.cellClientPosition(cell)
+    )).filter((position): position is { x: number; y: number } => position !== undefined);
+    if (cellPositions.length === 0) return;
+    const clientRadius = this.view.radius
+      * this.view.root.scaleY
+      * canvasBounds.height
+      / Math.max(1, this.scale.height);
+    const boardTop = Math.min(...cellPositions.map(({ y }) => y)) - clientRadius;
+    const praiseY = Phaser.Math.Clamp(
+      boardTop - Math.max(40, clientRadius * 0.9),
+      canvasBounds.top + Math.max(92, canvasBounds.height * 0.14),
+      canvasBounds.top + canvasBounds.height * 0.39,
+    );
+    const praise = document.createElement('div');
+    praise.className = 'board-stage-praise';
+    praise.setAttribute('aria-hidden', 'true');
+    praise.style.left = `${canvasBounds.left + canvasBounds.width * 0.5}px`;
+    praise.style.top = `${praiseY}px`;
+    praise.style.setProperty(
+      '--stage-praise-width',
+      `${Math.min(310, Math.max(200, canvasBounds.width * 0.54))}px`,
+    );
+    praise.style.setProperty(
+      '--stage-praise-font-size',
+      `${Math.max(30, Math.min(42, canvasBounds.width * 0.072))}px`,
+    );
+    const leftSparkle = document.createElement('span');
+    leftSparkle.className = 'board-stage-praise__sparkle';
+    leftSparkle.textContent = '✦';
+    const title = document.createElement('strong');
+    title.className = 'board-stage-praise__title';
+    title.textContent = message;
+    const rightSparkle = document.createElement('span');
+    rightSparkle.className = 'board-stage-praise__sparkle';
+    rightSparkle.textContent = '✦';
+    praise.append(leftSparkle, title, rightSparkle);
+    document.body.append(praise);
+    this.stagePraise = praise;
+    this.stagePraiseHideTimer = window.setTimeout(
+      () => this.finishStagePraise(praise),
+      1180,
+    );
   }
 
 
@@ -1852,18 +1883,39 @@ export class BoardScene extends Phaser.Scene {
       tutorialInstruction = instructionCard;
     }
 
-    const tutorialFocus = tutorialConfig
+    const tutorialFocusIndices = tutorialConfig
+      ? tutorialConfig.instructionOnly
+        ? tutorialConfig.passiveFocusIndices ?? []
+        : Array.from(
+            {
+              length: Math.abs(tutorialConfig.endIndex - tutorialConfig.startIndex) + 1,
+            },
+            (_, offset) => Math.min(tutorialConfig.startIndex, tutorialConfig.endIndex) + offset,
+          )
+      : [];
+    const delayedPassiveTutorialFocus = Boolean(
+      tutorialConfig?.instructionOnly
+      && tutorialConfig.passiveHintDelayMs !== undefined,
+    );
+    const tutorialFocusIndexSet = new Set(tutorialFocusIndices);
+    const tutorialFocus = tutorialConfig && tutorialFocusIndexSet.size > 0
       ? (() => {
-          const firstFocusIndex = Math.min(tutorialConfig.startIndex, tutorialConfig.endIndex);
-          const lastFocusIndex = Math.max(tutorialConfig.startIndex, tutorialConfig.endIndex);
           const rings = [...cells.values()]
-            .filter((cell) => cell.index >= firstFocusIndex && cell.index <= lastFocusIndex)
+            .filter((cell) => tutorialFocusIndexSet.has(cell.index))
             .map((cell) => (
               this.createTutorialFocusCircleRing(radius + 4).setPosition(cell.x, cell.y)
             ));
           root.add(rings);
-          rings.forEach((ring) => ring.setAlpha(0.7).setScale(0.985));
-          const pulseTween = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          rings.forEach((ring) => {
+            ring
+              .setAlpha(delayedPassiveTutorialFocus ? 0 : 0.7)
+              .setScale(0.985)
+              .setVisible(!delayedPassiveTutorialFocus);
+          });
+          const pulseTween = (
+            delayedPassiveTutorialFocus
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
             ? undefined
             : this.tweens.add({
                 targets: rings,
@@ -1875,7 +1927,9 @@ export class BoardScene extends Phaser.Scene {
                 yoyo: true,
                 repeat: -1,
               });
-          if (!pulseTween) rings.forEach((ring) => ring.setAlpha(0.92).setScale(1));
+          if (!pulseTween && !delayedPassiveTutorialFocus) {
+            rings.forEach((ring) => ring.setAlpha(0.92).setScale(1));
+          }
           return {
             rings,
             pulseTween,
@@ -1894,7 +1948,12 @@ export class BoardScene extends Phaser.Scene {
     const tutorialEndView = tutorialEndCell
       ? cells.get(cellKey(tutorialEndCell))
       : undefined;
-    const tutorialTrace = tutorialConfig && tutorialStartView && tutorialEndView
+    const tutorialTrace = (
+      tutorialConfig
+      && !tutorialConfig.instructionOnly
+      && tutorialStartView
+      && tutorialEndView
+    )
       ? (() => {
           const container = this.createTutorialTraceIcon(
             Math.max(36, Math.min(58, radius * 0.92)),
@@ -2017,7 +2076,15 @@ export class BoardScene extends Phaser.Scene {
       const concealed = this.session!.hiddenCells.has(key) && !numberVisible;
       const tutorialEmphasized = concealed
         && this.activeTutorialTrace()?.emphasisIndex === cellView.index;
-      const showQuestion = shouldShowDragQuestion(
+      const tutorialConfig = this.session!.tutorialTrace;
+      const passiveTutorialQuestion = concealed
+        && tutorialConfig?.instructionOnly === true
+        && tutorialConfig.passiveQuestionIndex === cellView.index
+        && (
+          tutorialConfig.passiveHintDelayMs === undefined
+          || this.passiveTutorialIdleHintActive
+        );
+      const showQuestion = passiveTutorialQuestion || shouldShowDragQuestion(
         dragQuestionCenter,
         cellView.cell,
         concealed,
@@ -2052,8 +2119,21 @@ export class BoardScene extends Phaser.Scene {
       );
       cellView.label.setFontStyle(revealedHidden ? 'italic 900' : '900');
       this.updateLevelThreeCollectibleFace(cellView, numberVisible);
-      cellView.questionMark.setColor(colorHex(this.view!.ballColor));
-      this.setQuestionMarkVisible(cellView, showQuestion);
+      if (passiveTutorialQuestion) {
+        this.tweens.killTweensOf(cellView.questionMark);
+        cellView.questionShown = true;
+        cellView.questionMark
+          .setVisible(true)
+          .setColor('#d99118')
+          .setStroke('#fff8d8', 2)
+          .setAlpha(0.9)
+          .setScale(1.04);
+      } else {
+        cellView.questionMark
+          .setColor(colorHex(this.view!.ballColor))
+          .setStroke('#000000', 0);
+        this.setQuestionMarkVisible(cellView, showQuestion);
+      }
       const hint = cellView.index === nextHint?.index;
       const clickCurrent = cellView.index === currentClickIndex;
       const hintColor = nextHint?.consecutive ? COLORS.consecutiveHint : COLORS.hint;
@@ -2394,7 +2474,8 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private activeTutorialTrace(): BoardSessionInput['tutorialTrace'] {
-    return this.tutorialTraceCompleted ? undefined : this.session?.tutorialTrace;
+    const config = this.tutorialTraceCompleted ? undefined : this.session?.tutorialTrace;
+    return config?.instructionOnly ? undefined : config;
   }
 
   private stopTutorialTraceGuide(): void {
@@ -2418,11 +2499,161 @@ export class BoardScene extends Phaser.Scene {
     this.view?.tutorialCompletionIdleHint?.container.setAlpha(0).setVisible(false);
   }
 
+  private stopPassiveTutorialIdleHintTweens(): void {
+    this.passiveTutorialIdleHintTweens.forEach((tween) => tween.stop());
+    this.passiveTutorialIdleHintTweens = [];
+  }
+
+  private passiveTutorialQuestionCell(): CellView | undefined {
+    const questionIndex = this.session?.tutorialTrace?.passiveQuestionIndex;
+    const questionCell = questionIndex === undefined
+      ? undefined
+      : this.session?.level.solutionPath[questionIndex];
+    return questionCell ? this.view?.cells.get(cellKey(questionCell)) : undefined;
+  }
+
+  private stopPassiveTutorialIdleHint(): void {
+    this.passiveTutorialIdleHintDelayTimer?.remove(false);
+    this.passiveTutorialIdleHintDelayTimer = undefined;
+    this.passiveTutorialIdleHintHideTimer?.remove(false);
+    this.passiveTutorialIdleHintHideTimer = undefined;
+    this.stopPassiveTutorialIdleHintTweens();
+    this.passiveTutorialIdleHintActive = false;
+
+    const config = this.session?.tutorialTrace;
+    if (config?.passiveHintDelayMs === undefined) return;
+    const focus = this.view?.tutorialFocus;
+    focus?.pulseTween?.stop();
+    if (focus) {
+      focus.pulseTween = undefined;
+      focus.rings.forEach((ring) => (
+        ring.setVisible(false).setAlpha(0).setScale(0.985)
+      ));
+    }
+    const question = this.passiveTutorialQuestionCell();
+    if (!question || !this.view) return;
+    this.tweens.killTweensOf(question.questionMark);
+    question.questionShown = false;
+    question.questionMark
+      .setVisible(false)
+      .setColor(colorHex(this.view.ballColor))
+      .setStroke('#000000', 0)
+      .setAlpha(0)
+      .setScale(HIDDEN_QUESTION_MIN_SCALE);
+  }
+
+  private activePassiveTutorialIdleHint(): BoardSessionInput['tutorialTrace'] {
+    const config = this.session?.tutorialTrace;
+    if (
+      config?.instructionOnly !== true
+      || config.passiveHintDelayMs === undefined
+    ) return undefined;
+    return config;
+  }
+
+  private canShowPassiveTutorialIdleHint(
+    config: NonNullable<BoardSessionInput['tutorialTrace']>,
+    view: BoardView,
+  ): boolean {
+    return Boolean(
+      this.activePassiveTutorialIdleHint() === config
+      && this.view === view
+      && view.tutorialFocus
+      && this.passiveTutorialQuestionCell()
+      && this.connection?.progress === 0
+      && !this.connection.complete
+      && !this.solutionRevealed
+      && !this.isDrawing
+      && !this.paused
+      && !this.locked
+      && !this.transitioning
+      && !this.entranceAnimating
+      && !this.cellSelectionHandler,
+    );
+  }
+
+  private schedulePassiveTutorialIdleHint(view = this.view): void {
+    this.stopPassiveTutorialIdleHint();
+    const config = this.activePassiveTutorialIdleHint();
+    if (!config || !view || !this.canShowPassiveTutorialIdleHint(config, view)) return;
+    this.passiveTutorialIdleHintDelayTimer = this.time.delayedCall(
+      Math.max(0, config.passiveHintDelayMs ?? 3000),
+      () => {
+        this.passiveTutorialIdleHintDelayTimer = undefined;
+        this.startPassiveTutorialIdleHint(config, view);
+      },
+    );
+  }
+
+  private startPassiveTutorialIdleHint(
+    config: NonNullable<BoardSessionInput['tutorialTrace']>,
+    view: BoardView,
+  ): void {
+    const focus = view.tutorialFocus;
+    const question = this.passiveTutorialQuestionCell();
+    if (!focus || !question || !this.canShowPassiveTutorialIdleHint(config, view)) {
+      this.stopPassiveTutorialIdleHint();
+      return;
+    }
+
+    this.passiveTutorialIdleHintActive = true;
+    focus.rings.forEach((ring) => (
+      ring.setVisible(true).setAlpha(0.3).setScale(0.985)
+    ));
+    this.refreshView();
+    question.questionMark.setAlpha(0.2).setScale(0.92);
+
+    const flashCount = Math.max(1, Math.min(6, Math.floor(config.passiveHintFlashCount ?? 3)));
+    const finishCycle = (): void => {
+      this.passiveTutorialIdleHintHideTimer = undefined;
+      this.stopPassiveTutorialIdleHint();
+      if (this.canShowPassiveTutorialIdleHint(config, view)) {
+        this.schedulePassiveTutorialIdleHint(view);
+      }
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      focus.rings.forEach((ring) => ring.setAlpha(0.94).setScale(1));
+      question.questionMark.setAlpha(0.95).setScale(1.04);
+      this.passiveTutorialIdleHintHideTimer = this.time.delayedCall(1100, finishCycle);
+      return;
+    }
+
+    const pulseHalfDuration = 540;
+    const ringTween = this.tweens.add({
+      targets: focus.rings,
+      alpha: 1,
+      scaleX: 1.018,
+      scaleY: 1.018,
+      duration: pulseHalfDuration,
+      ease: 'Sine.easeInOut',
+      yoyo: true,
+      repeat: flashCount - 1,
+    });
+    focus.pulseTween = ringTween;
+    const questionTween = this.tweens.add({
+      targets: question.questionMark,
+      alpha: 0.98,
+      scaleX: 1.07,
+      scaleY: 1.07,
+      duration: pulseHalfDuration,
+      ease: 'Sine.easeInOut',
+      yoyo: true,
+      repeat: flashCount - 1,
+    });
+    this.passiveTutorialIdleHintTweens = [ringTween, questionTween];
+    this.passiveTutorialIdleHintHideTimer = this.time.delayedCall(
+      flashCount * pulseHalfDuration * 2 + 80,
+      finishCycle,
+    );
+  }
+
   private activeTutorialCompletionIdleHint(): BoardSessionInput['tutorialTrace'] {
     const config = this.session?.tutorialTrace;
     if (
-      !this.tutorialTraceCompleted
-      || !this.tutorialCompletionInstructionShown
+      (
+        config?.instructionOnly !== true
+        && (!this.tutorialTraceCompleted || !this.tutorialCompletionInstructionShown)
+      )
       || config?.completionIdleHintStartIndex === undefined
       || config.completionIdleHintEndIndex === undefined
     ) return undefined;
@@ -2531,6 +2762,119 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
+  private passiveTutorialSegmentIsConnected(
+    config: NonNullable<BoardSessionInput['tutorialTrace']>,
+  ): boolean {
+    if (!this.connection) return false;
+    const firstIndex = Math.min(config.startIndex, config.endIndex);
+    const lastIndex = Math.max(config.startIndex, config.endIndex);
+    if (firstIndex === lastIndex) return false;
+    const connectedEdges = new Set(
+      this.connection.connectedNodePairs().map(([fromIndex, toIndex]) => (
+        `${Math.min(fromIndex, toIndex)}:${Math.max(fromIndex, toIndex)}`
+      )),
+    );
+    for (let index = firstIndex; index < lastIndex; index += 1) {
+      if (!connectedEdges.has(`${index}:${index + 1}`)) return false;
+    }
+    return true;
+  }
+
+  private playPassiveTutorialCompletionEmoji(
+    index: number,
+    emoji: string,
+    placement: 'top-right' | 'left' = 'top-right',
+  ): void {
+    if (!this.view || !this.session) return;
+    const cell = this.session.level.solutionPath[index];
+    const cellView = cell ? this.view.cells.get(cellKey(cell)) : undefined;
+    if (!cellView) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const radius = this.view.radius;
+    const xOffset = placement === 'left' ? -radius * 1.08 : radius * 0.82;
+    const yOffset = placement === 'left' ? -radius * 0.04 : -radius * 0.86;
+    const applause = this.add.text(
+      cellView.x + xOffset,
+      cellView.y + yOffset,
+      emoji,
+      {
+        fontFamily: 'Apple Color Emoji, Segoe UI Emoji, sans-serif',
+        fontSize: `${Math.max(32, Math.min(48, radius * 0.98))}px`,
+      },
+    ).setOrigin(0.5).setAlpha(0).setScale(0.42).setAngle(-12);
+    this.view.root.add(applause);
+
+    if (reducedMotion) {
+      applause.setAlpha(1).setScale(1).setAngle(0);
+      this.time.delayedCall(360, () => applause.destroy());
+      return;
+    }
+
+    this.tweens.add({
+      targets: applause,
+      y: applause.y - radius * 0.12,
+      alpha: 1,
+      scaleX: 1,
+      scaleY: 1,
+      angle: 5,
+      duration: 130,
+      ease: 'Back.easeOut',
+      easeParams: [1.7],
+      onComplete: () => {
+        this.tweens.add({
+          targets: applause,
+          scaleX: 1.13,
+          scaleY: 1.13,
+          angle: -7,
+          duration: 90,
+          ease: 'Sine.easeInOut',
+          yoyo: true,
+          repeat: 1,
+          onComplete: () => {
+            this.tweens.add({
+              targets: applause,
+              y: applause.y - radius * 0.22,
+              alpha: 0,
+              scaleX: 0.72,
+              scaleY: 0.72,
+              angle: 9,
+              duration: 170,
+              ease: 'Cubic.easeIn',
+              onComplete: () => applause.destroy(),
+            });
+          },
+        });
+      },
+    });
+  }
+
+  private maybeCelebratePassiveTutorialSegment(): void {
+    const config = this.session?.tutorialTrace;
+    if (
+      this.passiveTutorialSegmentCelebrated
+      || config?.instructionOnly !== true
+      || !config.completionEmoji
+      || !this.passiveTutorialSegmentIsConnected(config)
+    ) return;
+    this.passiveTutorialSegmentCelebrated = true;
+    this.stopTutorialFocusPulse(this.view);
+    this.view?.tutorialFocus?.rings.forEach((ring) => ring.setVisible(false));
+    this.playPassiveTutorialCompletionEmoji(config.endIndex, config.completionEmoji);
+  }
+
+  private maybeCelebratePassiveTutorialMilestones(): void {
+    const config = this.session?.tutorialTrace;
+    if (config?.instructionOnly !== true || !this.connection) return;
+    config.milestoneEmojis?.forEach(({ index, emoji, placement }) => {
+      if (
+        this.passiveTutorialMilestonesCelebrated.has(index)
+        || !this.connection?.isNodeConnected(index)
+      ) return;
+      this.passiveTutorialMilestonesCelebrated.add(index);
+      this.playPassiveTutorialCompletionEmoji(index, emoji, placement);
+    });
+  }
+
   private stopTutorialFocusPulse(view?: BoardView): void {
     view?.tutorialFocus?.pulseTween?.stop();
   }
@@ -2578,15 +2922,15 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
-  private async presentTutorialCompletion(
+  private presentTutorialCompletion(
     session: BoardSessionInput,
     token: number,
     praiseMessage: string,
     instructionTitle: string,
     instructionBody: string,
-  ): Promise<void> {
+  ): void {
     try {
-      await this.showStagePraise(praiseMessage);
+      this.showStagePraise(praiseMessage);
     } finally {
       if (
         token !== this.tutorialCompletionPresentationToken
@@ -2694,6 +3038,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.locked || this.transitioning || this.autoClickTimer || !this.connection) return;
     if (this.drawingPointerId !== undefined && this.drawingPointerId !== pointer.id) return;
     this.stopTutorialCompletionIdleHint();
+    this.stopPassiveTutorialIdleHint();
     if (this.cellSelectionHandler && this.session) {
       const cell = this.session.level.solutionPath[index];
       if (cell) this.cellSelectionHandler({ ...cell });
@@ -2839,6 +3184,7 @@ export class BoardScene extends Phaser.Scene {
       this.startTutorialTraceGuide();
     }
     this.scheduleTutorialCompletionIdleHint();
+    this.schedulePassiveTutorialIdleHint();
   }
 
   private scheduleAutoClickStep(): void {
@@ -3119,6 +3465,8 @@ export class BoardScene extends Phaser.Scene {
       this.playSound(`combo-${Math.min(8, action.progress - 1)}`);
     }
     session.onProgress(action.progress, session.level.solutionPath.length);
+    this.maybeCelebratePassiveTutorialSegment();
+    this.maybeCelebratePassiveTutorialMilestones();
     const tutorialTrace = this.activeTutorialTrace();
     if (tutorialTrace && action.index === tutorialTrace.endIndex) {
       this.completeTutorialTrace();
@@ -3398,6 +3746,7 @@ export class BoardScene extends Phaser.Scene {
     this.cancelBoardEntrance();
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
+    this.stopPassiveTutorialIdleHint();
     this.stopHintPulse();
     this.stopTutorialFocusPulse(this.view);
     this.view?.root.destroy(true);
@@ -3413,6 +3762,7 @@ export class BoardScene extends Phaser.Scene {
     if (!this.locked) {
       this.startTutorialTraceGuide();
       this.scheduleTutorialCompletionIdleHint();
+      this.schedulePassiveTutorialIdleHint();
     }
   }
 }

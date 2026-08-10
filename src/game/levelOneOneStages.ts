@@ -3,10 +3,6 @@ import { BoardShape, type Cell, type LevelData } from './types';
 export const LEVEL_ONE_ONE_LEVEL_ID = 0;
 export const LEVEL_ONE_ONE_LABEL = '1-1';
 export const LEVEL_ONE_ONE_TOTAL = 13;
-export const LEVEL_ONE_ONE_PALETTE_STAGE_INDEX = 1;
-export const LEVEL_ONE_ONE_PALETTE_CELL_INDEX = 4;
-export const LEVEL_ONE_ONE_RABBIT_STAGE_INDEX = 1;
-export const LEVEL_ONE_ONE_RABBIT_CELL_INDEX = 6;
 export const LEVEL_ONE_ONE_TUTORIAL_START_INDEX = 0;
 export const LEVEL_ONE_ONE_TUTORIAL_END_INDEX = 3;
 export const LEVEL_ONE_ONE_TUTORIAL_CYCLE_MS = 2200;
@@ -79,7 +75,7 @@ export const createLevelOneOneStages = (source: LevelData): LevelData[] => {
   const secondPath = simpleSnakePath();
   return [
     createStage(source, LEVEL_ONE_ONE_STAGE_DEFINITIONS[0], firstPath, []),
-    createStage(source, LEVEL_ONE_ONE_STAGE_DEFINITIONS[1], secondPath, [2, 4, 6]),
+    createStage(source, LEVEL_ONE_ONE_STAGE_DEFINITIONS[1], secondPath, [2, 7]),
   ];
 };
 

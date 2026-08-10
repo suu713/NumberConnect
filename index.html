@@ -248,8 +248,34 @@
           <button id="play-settings-button" class="header-settings-image-button play-settings-image-button" aria-label="打开设置"><img src="./theme-default/settings.png" alt="" draggable="false" /></button>
         </header>
         <div id="level-one-painting-reveal" class="level-one-painting-reveal" role="status" aria-live="assertive" hidden>
+          <span class="artwork-completion-confetti" aria-hidden="true">
+            <i style="--confetti-x: 7%; --confetti-delay: 0ms; --confetti-drift: 34px; --confetti-color: #ffdc54;"></i>
+            <i style="--confetti-x: 14%; --confetti-delay: 180ms; --confetti-drift: -26px; --confetti-color: #ff6f91;"></i>
+            <i style="--confetti-x: 22%; --confetti-delay: 60ms; --confetti-drift: 45px; --confetti-color: #65e6a7;"></i>
+            <i style="--confetti-x: 31%; --confetti-delay: 310ms; --confetti-drift: -38px; --confetti-color: #ffffff;"></i>
+            <i style="--confetti-x: 39%; --confetti-delay: 120ms; --confetti-drift: 24px; --confetti-color: #ff9b45;"></i>
+            <i style="--confetti-x: 47%; --confetti-delay: 390ms; --confetti-drift: -42px; --confetti-color: #b991ff;"></i>
+            <i style="--confetti-x: 55%; --confetti-delay: 20ms; --confetti-drift: 36px; --confetti-color: #57d8ff;"></i>
+            <i style="--confetti-x: 63%; --confetti-delay: 250ms; --confetti-drift: -30px; --confetti-color: #ffdc54;"></i>
+            <i style="--confetti-x: 71%; --confetti-delay: 90ms; --confetti-drift: 42px; --confetti-color: #ff6f91;"></i>
+            <i style="--confetti-x: 79%; --confetti-delay: 350ms; --confetti-drift: -44px; --confetti-color: #65e6a7;"></i>
+            <i style="--confetti-x: 87%; --confetti-delay: 150ms; --confetti-drift: 28px; --confetti-color: #ffffff;"></i>
+            <i style="--confetti-x: 94%; --confetti-delay: 430ms; --confetti-drift: -36px; --confetti-color: #ff9b45;"></i>
+            <i style="--confetti-x: 4%; --confetti-delay: 210ms; --confetti-drift: -22px; --confetti-color: #65e6a7;"></i>
+            <i style="--confetti-x: 10%; --confetti-delay: 40ms; --confetti-drift: 38px; --confetti-color: #b991ff;"></i>
+            <i style="--confetti-x: 18%; --confetti-delay: 330ms; --confetti-drift: -32px; --confetti-color: #57d8ff;"></i>
+            <i style="--confetti-x: 27%; --confetti-delay: 130ms; --confetti-drift: 26px; --confetti-color: #ffdc54;"></i>
+            <i style="--confetti-x: 35%; --confetti-delay: 450ms; --confetti-drift: -46px; --confetti-color: #ff6f91;"></i>
+            <i style="--confetti-x: 43%; --confetti-delay: 70ms; --confetti-drift: 30px; --confetti-color: #ffffff;"></i>
+            <i style="--confetti-x: 51%; --confetti-delay: 290ms; --confetti-drift: -34px; --confetti-color: #ff9b45;"></i>
+            <i style="--confetti-x: 59%; --confetti-delay: 160ms; --confetti-drift: 44px; --confetti-color: #65e6a7;"></i>
+            <i style="--confetti-x: 67%; --confetti-delay: 410ms; --confetti-drift: -24px; --confetti-color: #b991ff;"></i>
+            <i style="--confetti-x: 75%; --confetti-delay: 10ms; --confetti-drift: 36px; --confetti-color: #57d8ff;"></i>
+            <i style="--confetti-x: 83%; --confetti-delay: 270ms; --confetti-drift: -40px; --confetti-color: #ffdc54;"></i>
+            <i style="--confetti-x: 91%; --confetti-delay: 200ms; --confetti-drift: 32px; --confetti-color: #ff6f91;"></i>
+          </span>
+          <h2 id="artwork-painting-reveal-title" class="artwork-painting-reveal-title">完美无瑕！</h2>
           <section class="level-one-painting-reveal-card">
-            <span id="artwork-painting-reveal-kicker" class="level-one-painting-reveal-kicker">关卡 6 · 最终画作</span>
             <div class="level-one-painting-tools-intro" aria-hidden="true">
               <span class="level-one-painting-tools-glow"></span>
               <span class="level-one-painting-tool level-one-painting-tool--board">
@@ -305,7 +331,21 @@
               </span>
               <img class="level-seven-fog-artwork-overlay" src="./level-seven-tropical-friends-fog-overlay.png" alt="" aria-hidden="true" draggable="false" />
             </div>
-            <h2 id="artwork-painting-reveal-title">完成画作！</h2>
+            <dl id="artwork-completion-stats" class="artwork-completion-stats" aria-label="本关统计" hidden>
+              <div>
+                <dt>用时</dt>
+                <dd id="artwork-completion-time">00:00</dd>
+              </div>
+              <div>
+                <dt>错误次数</dt>
+                <dd id="artwork-completion-errors">0 次</dd>
+              </div>
+              <div>
+                <dt>今日关卡</dt>
+                <dd id="artwork-completion-level">第 1 关</dd>
+              </div>
+            </dl>
+            <button id="artwork-completion-continue-button" class="artwork-completion-continue-button" type="button">继续游戏</button>
           </section>
         </div>
         <div id="game-host" class="game-host" aria-label="数字连接棋盘"></div>
