@@ -162,6 +162,17 @@ export interface BoardTutorialTrace {
   endIndex: number;
   cycleDurationMs: number;
   loopTransitionMs: number;
+  instructionOnly?: boolean;
+  passiveFocusIndices?: number[];
+  passiveQuestionIndex?: number;
+  passiveHintDelayMs?: number;
+  passiveHintFlashCount?: number;
+  completionEmoji?: string;
+  milestoneEmojis?: Array<{
+    index: number;
+    emoji: string;
+    placement?: 'top-right' | 'left';
+  }>;
   emphasisIndex?: number;
   instructionTitle?: string;
   instructionBody?: string;
