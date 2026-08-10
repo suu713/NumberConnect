@@ -149,6 +149,30 @@ export interface EndlessStageSettings {
 
 export type GameMode = 'normal' | 'endless';
 
+export type BoardCollectibleKind = 'palette' | 'board' | 'brush' | 'extra' | 'bonus';
+
+export interface BoardCollectibleReward {
+  kind: BoardCollectibleKind;
+  cell: Cell;
+  playReward: boolean;
+}
+
+export interface BoardTutorialTrace {
+  startIndex: number;
+  endIndex: number;
+  cycleDurationMs: number;
+  loopTransitionMs: number;
+  emphasisIndex?: number;
+  instructionTitle?: string;
+  instructionBody?: string;
+  completionPraiseMessage?: string;
+  completionInstructionTitle?: string;
+  completionInstructionBody?: string;
+  completionIdleHintStartIndex?: number;
+  completionIdleHintEndIndex?: number;
+  completionIdleHintDelayMs?: number;
+}
+
 export interface BoardSessionInput {
   level: LevelData;
   hiddenCells: Set<string>;
@@ -172,15 +196,13 @@ export interface BoardSessionInput {
   touchPreviewRingDepth: 1 | 2;
   boardZoomEnabled: boolean;
   collectiblePresentation?: 'standard' | 'level-three';
+  tutorialTrace?: BoardTutorialTrace;
   mode: GameMode;
   onProgress: (current: number, total: number) => void;
-  onPaletteCollectible?: (playReward: boolean) => void;
-  onBoardCollectible?: (playReward: boolean) => void;
-  onBrushCollectible?: (playReward: boolean) => void;
-  onExtraCollectible?: (playReward: boolean) => void;
-  onBonusCollectible?: (playReward: boolean) => void;
+  onCollectible?: (reward: BoardCollectibleReward) => void | Promise<void>;
   onWrong: (message: string) => void;
   onComplete: () => void;
+  onTutorialFocusChange?: (active: boolean) => void;
   onNeighborhoodPreview?: (preview: BoardNeighborhoodPreview | null) => void;
   onHoldScore?: (score: BoardHoldScore | null) => void;
 }

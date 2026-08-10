@@ -28,6 +28,8 @@ import {
   backgroundUrl,
   cellKey,
   usesClickInput,
+  type BoardCollectibleKind,
+  type BoardCollectibleReward,
   type BoardSessionInput,
   type Cell,
 } from './types';
@@ -50,9 +52,10 @@ interface CellView {
   brushMarker?: Phaser.GameObjects.Container;
   extraMarker?: Phaser.GameObjects.Container;
   bonusMarker?: Phaser.GameObjects.Container;
-  collectibleDot?: Phaser.GameObjects.Arc;
   collectibleMarker?: Phaser.GameObjects.Container;
+  collectibleFlipEnabled: boolean;
   collectibleRevealed: boolean;
+  collectibleCollected: boolean;
   collectibleFlipAnimating: boolean;
   questionMark: Phaser.GameObjects.Text;
   questionShown: boolean;
@@ -74,6 +77,45 @@ interface BoardView {
   panelWidth: number;
   panelHeight: number;
   ballColor: number;
+  tutorialTrace?: TutorialTraceView;
+  tutorialCompletionIdleHint?: TutorialTraceView;
+  tutorialInstruction?: TutorialInstructionView;
+  tutorialFocus?: TutorialFocusView;
+}
+
+interface TutorialTraceView {
+  container: Phaser.GameObjects.Container;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+}
+
+interface TutorialInstructionView {
+  container: Phaser.GameObjects.Container;
+  title: Phaser.GameObjects.Text;
+  body: Phaser.GameObjects.Text;
+}
+
+interface TutorialFocusView {
+  rings: Phaser.GameObjects.Container[];
+  pulseTween?: Phaser.Tweens.Tween;
+}
+
+interface ConnectedCollectibleReward {
+  kind: BoardCollectibleKind;
+  cell: Cell;
+  view: CellView;
+}
+
+interface CollectibleTweenOptions {
+  scaleX?: number;
+  scaleY?: number;
+  alpha?: number;
+  duration: number;
+  ease: string;
+  easeParams?: number[];
+  yoyo?: boolean;
 }
 
 const COLORS = {
@@ -84,6 +126,7 @@ const COLORS = {
   consecutiveHint: 0x57d88b,
   powerUpTarget: 0xf0a23a,
   powerUpReveal: 0x55c7ef,
+  tutorialEmphasis: 0xffcb52,
   wrong: 0xf5b4bb,
 };
 
@@ -106,6 +149,8 @@ const HIDDEN_QUESTION_MIN_SCALE = 0.55;
 const HIDDEN_QUESTION_SHOW_DURATION_MS = 170;
 const HIDDEN_QUESTION_HIDE_DURATION_MS = 120;
 const COLLECTIBLE_FLIP_SCALE_X = 0.055;
+const TUTORIAL_INSTRUCTION_CARD_HEIGHT = 82;
+const TUTORIAL_INSTRUCTION_CARD_RADIUS = 20;
 const colorHex = (color: number): string =>
   `#${(color & 0xffffff).toString(16).padStart(6, '0')}`;
 
@@ -293,12 +338,21 @@ export class BoardScene extends Phaser.Scene {
   private entranceTweens: Phaser.Tweens.Tween[] = [];
   private cellSelectionHandler?: (cell: Cell) => void;
   private autoClickTimer?: Phaser.Time.TimerEvent;
+  private tutorialTraceTimer?: Phaser.Time.TimerEvent;
+  private tutorialTraceTweens: Phaser.Tweens.Tween[] = [];
+  private tutorialCompletionIdleHintDelayTimer?: Phaser.Time.TimerEvent;
+  private tutorialCompletionIdleHintLoopTimer?: Phaser.Time.TimerEvent;
+  private tutorialCompletionIdleHintTweens: Phaser.Tweens.Tween[] = [];
+  private tutorialTraceCompleted = false;
+  private tutorialCompletionAnimating = false;
+  private tutorialCompletionInstructionShown = false;
+  private tutorialCompletionPresentationToken = 0;
   private boardViewportScroll = { x: 0.5, y: 0.5 };
-  private boardCollectibleTriggered = false;
-  private brushCollectibleTriggered = false;
-  private paletteCollectibleTriggered = false;
-  private extraCollectibleTriggered = false;
-  private bonusCollectibleTriggered = false;
+  private readonly triggeredCollectibles = new Set<BoardCollectibleKind>();
+  private readonly collectedCollectibles = new Set<BoardCollectibleKind>();
+  private readonly pendingCollectibleRewards = new Set<Promise<void>>();
+  private pendingCompletionSession?: BoardSessionInput;
+  private collectibleRewardToken = 0;
 
   public constructor() {
     super('board');
@@ -350,6 +404,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private readonly captureBoardPointer = (event: PointerEvent): void => {
+    this.stopTutorialCompletionIdleHint();
     const canvas = this.sys.game.canvas;
     this.drawingNativePointerId = event.pointerId;
     if (!canvas.hasPointerCapture(event.pointerId)) {
@@ -362,18 +417,26 @@ export class BoardScene extends Phaser.Scene {
   };
 
   public setBoard(session: BoardSessionInput): void {
+    this.tutorialCompletionPresentationToken += 1;
+    this.collectibleRewardToken += 1;
+    this.pendingCollectibleRewards.clear();
+    this.pendingCompletionSession = undefined;
     this.cancelAutoClickSequence();
     this.cancelBoardEntrance();
+    this.stopTutorialTraceGuide();
+    this.stopTutorialCompletionIdleHint();
     this.clearNeighborhoodPreview();
     this.stopHintPulse();
+    this.stopTutorialFocusPulse(this.view);
     this.view?.root.destroy(true);
     this.session = session;
+    this.tutorialTraceCompleted = false;
+    this.tutorialCompletionAnimating = false;
+    this.tutorialCompletionInstructionShown = false;
+    session.onTutorialFocusChange?.(Boolean(session.tutorialTrace));
     this.connection = this.createConnectionProgress(session);
-    this.boardCollectibleTriggered = false;
-    this.brushCollectibleTriggered = false;
-    this.paletteCollectibleTriggered = false;
-    this.extraCollectibleTriggered = false;
-    this.bonusCollectibleTriggered = false;
+    this.triggeredCollectibles.clear();
+    this.collectedCollectibles.clear();
     this.isDrawing = false;
     this.drawingPointerId = undefined;
     this.drawingNativePointerId = undefined;
@@ -393,8 +456,11 @@ export class BoardScene extends Phaser.Scene {
     this.locked = paused
       || this.transitioning
       || this.entranceAnimating
+      || this.tutorialCompletionAnimating
       || this.connection?.complete === true;
     if (paused) {
+      this.stopTutorialTraceGuide();
+      this.stopTutorialCompletionIdleHint();
       this.cancelAutoClickSequence();
       this.clearNeighborhoodPreview();
       this.isDrawing = false;
@@ -402,12 +468,23 @@ export class BoardScene extends Phaser.Scene {
       this.drawingNativePointerId = undefined;
       this.pointerLineTarget = undefined;
       this.connection?.endStroke();
+      if (
+        this.session
+        && this.activeTutorialTrace()
+        && this.connection
+        && !this.connection.complete
+      ) {
+        this.connection = this.createConnectionProgress(this.session);
+        this.session.onProgress(0, this.session.level.solutionPath.length);
+      }
       this.wrongFeedbackActive = false;
       this.view?.pointerLine.clear();
       this.stopHintPulse();
       this.hideDragQuestions();
     } else if (!this.entranceAnimating) {
       this.refreshView();
+      this.startTutorialTraceGuide();
+      this.scheduleTutorialCompletionIdleHint();
     }
   }
 
@@ -420,6 +497,7 @@ export class BoardScene extends Phaser.Scene {
       && !this.transitioning
       && !this.entranceAnimating
       && !this.autoClickTimer
+      && !this.activeTutorialTrace()
       && !this.connection.complete,
     );
   }
@@ -441,6 +519,7 @@ export class BoardScene extends Phaser.Scene {
     this.clearNeighborhoodPreview();
     this.refreshView();
     this.session.onProgress(progress, this.session.level.solutionPath.length);
+    this.scheduleTutorialCompletionIdleHint();
     return true;
   }
 
@@ -453,7 +532,12 @@ export class BoardScene extends Phaser.Scene {
       || this.connection.complete
     ) return false;
 
+    this.collectibleRewardToken += 1;
+    this.pendingCollectibleRewards.clear();
+    this.pendingCompletionSession = undefined;
     this.cancelAutoClickSequence();
+    this.stopTutorialTraceGuide();
+    this.stopTutorialCompletionIdleHint();
     const entranceWasAnimating = this.entranceAnimating;
     this.cancelBoardEntrance();
     if (entranceWasAnimating) this.finishBoardEntrance(this.view, this.entranceAnimationToken);
@@ -510,8 +594,10 @@ export class BoardScene extends Phaser.Scene {
   public setCellSelectionHandler(handler?: (cell: Cell) => void): boolean {
     if (handler && !this.canUsePowerUp()) return false;
     this.finishPointerInteraction();
+    this.stopTutorialCompletionIdleHint();
     this.cellSelectionHandler = handler;
     this.refreshView();
+    if (!handler) this.scheduleTutorialCompletionIdleHint();
     return true;
   }
 
@@ -615,7 +701,6 @@ export class BoardScene extends Phaser.Scene {
       cell.boardMarker?.setAlpha(0).setScale(0.62);
       cell.brushMarker?.setAlpha(0).setScale(0.62);
       cell.extraMarker?.setAlpha(0).setScale(0.62);
-      cell.collectibleDot?.setAlpha(0).setScale(0.16);
     });
 
     if (cells.length === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -655,10 +740,7 @@ export class BoardScene extends Phaser.Scene {
       ease: 'Sine.easeOut',
     });
     const labelTween = this.tweens.add({
-      targets: visibleCells.flatMap((cell) => [
-        cell.label,
-        ...(cell.collectibleDot ? [cell.collectibleDot] : []),
-      ]),
+      targets: visibleCells.map((cell) => cell.label),
       alpha: 1,
       scaleX: 1,
       scaleY: 1,
@@ -680,7 +762,7 @@ export class BoardScene extends Phaser.Scene {
     });
     const collectibleMarkers: Phaser.GameObjects.Container[] = [];
     visibleCells.forEach((cell) => {
-      if (cell.collectibleMarker && !cell.collectibleDot) {
+      if (cell.collectibleMarker && !cell.collectibleFlipEnabled) {
         collectibleMarkers.push(cell.collectibleMarker);
       }
     });
@@ -717,14 +799,18 @@ export class BoardScene extends Phaser.Scene {
       cell.boardMarker?.setAlpha(1).setScale(1);
       cell.brushMarker?.setAlpha(1).setScale(1);
       cell.extraMarker?.setAlpha(1).setScale(1);
-      cell.collectibleDot?.setAlpha(1).setScale(1);
     });
     this.entranceAnimating = false;
     this.locked = this.paused
       || this.transitioning
+      || this.tutorialCompletionAnimating
       || this.connection?.complete === true;
     this.refreshView();
     if (this.locked) this.stopHintPulse();
+    else {
+      this.startTutorialTraceGuide(view);
+      this.scheduleTutorialCompletionIdleHint(view);
+    }
   }
 
   private cancelBoardEntrance(): void {
@@ -740,8 +826,14 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
 
+    this.tutorialCompletionPresentationToken += 1;
+    this.collectibleRewardToken += 1;
+    this.pendingCollectibleRewards.clear();
+    this.pendingCompletionSession = undefined;
     this.cancelAutoClickSequence();
     this.cancelBoardEntrance();
+    this.stopTutorialTraceGuide();
+    this.stopTutorialCompletionIdleHint();
     this.locked = true;
     this.transitioning = true;
     this.clearNeighborhoodPreview();
@@ -750,12 +842,13 @@ export class BoardScene extends Phaser.Scene {
     const oldView = this.view;
 
     this.session = session;
+    this.tutorialTraceCompleted = false;
+    this.tutorialCompletionAnimating = false;
+    this.tutorialCompletionInstructionShown = false;
+    session.onTutorialFocusChange?.(Boolean(session.tutorialTrace));
     this.connection = this.createConnectionProgress(session);
-    this.boardCollectibleTriggered = false;
-    this.brushCollectibleTriggered = false;
-    this.paletteCollectibleTriggered = false;
-    this.extraCollectibleTriggered = false;
-    this.bonusCollectibleTriggered = false;
+    this.triggeredCollectibles.clear();
+    this.collectedCollectibles.clear();
     this.boardViewportScroll = { x: 0.5, y: 0.5 };
     this.isDrawing = false;
     this.drawingPointerId = undefined;
@@ -784,11 +877,86 @@ export class BoardScene extends Phaser.Scene {
       });
     });
 
+    this.stopTutorialFocusPulse(oldView);
     oldView.root.destroy(true);
     this.applyBoardViewport(newView);
     this.transitioning = false;
     this.locked = this.paused
+      || this.tutorialCompletionAnimating
       || this.connection?.complete === true;
+    this.refreshView();
+    if (!this.locked) {
+      this.startTutorialTraceGuide(newView);
+      this.scheduleTutorialCompletionIdleHint(newView);
+    }
+  }
+
+  public async showStagePraise(message: string): Promise<void> {
+    if (!this.view) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const glowWidth = Math.min(360, Math.max(220, this.scale.width * 0.62));
+    const glow = this.add.ellipse(0, 4, glowWidth, 94, 0xffc94f, 0.14);
+    const title = this.add.text(0, 0, message, {
+      fontFamily: 'Nunito Sans, sans-serif',
+      fontStyle: '900',
+      fontSize: `${Math.max(36, Math.min(52, this.scale.width * 0.088))}px`,
+      color: '#ffd56a',
+      stroke: '#99531f',
+      strokeThickness: 5,
+      align: 'center',
+    }).setOrigin(0.5);
+    title.setShadow(0, 3, 'rgba(255,209,93,.72)', 14, true, true);
+    const sparkleStyle: Phaser.Types.GameObjects.Text.TextStyle = {
+      fontFamily: 'Nunito Sans, sans-serif',
+      fontStyle: '900',
+      fontSize: '22px',
+      color: '#fff0a1',
+      stroke: '#b87629',
+      strokeThickness: 2,
+    };
+    const leftSparkle = this.add.text(-glowWidth * 0.42, 5, '✦', sparkleStyle).setOrigin(0.5);
+    const rightSparkle = this.add.text(glowWidth * 0.42, 5, '✦', sparkleStyle).setOrigin(0.5);
+    const praise = this.add.container(
+      this.scale.width * 0.5,
+      this.scale.height * 0.5,
+      [glow, leftSparkle, rightSparkle, title],
+    ).setDepth(1000);
+
+    try {
+      if (reducedMotion) {
+        praise.setAlpha(1).setScale(1);
+        await new Promise<void>((resolve) => { this.time.delayedCall(460, resolve); });
+        return;
+      }
+
+      praise.setAlpha(0).setScale(0.7);
+      await new Promise<void>((resolve) => {
+        this.tweens.add({
+          targets: praise,
+          alpha: 1,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 280,
+          ease: 'Back.easeOut',
+          easeParams: [2.1],
+          onComplete: () => resolve(),
+        });
+      });
+      await new Promise<void>((resolve) => { this.time.delayedCall(430, resolve); });
+      await new Promise<void>((resolve) => {
+        this.tweens.add({
+          targets: praise,
+          alpha: 0,
+          scaleX: 1.08,
+          scaleY: 1.08,
+          duration: 220,
+          ease: 'Sine.easeIn',
+          onComplete: () => resolve(),
+        });
+      });
+    } finally {
+      praise.destroy(true);
+    }
   }
 
 
@@ -1247,20 +1415,6 @@ export class BoardScene extends Phaser.Scene {
     return this.add.container(x, y, [backing, palette]).setVisible(false);
   }
 
-  private createLevelThreeCollectibleDot(
-    x: number,
-    y: number,
-    radius: number,
-  ): Phaser.GameObjects.Arc {
-    return this.add.circle(
-      x,
-      y + radius * 0.52,
-      Math.max(2.2, radius * 0.105),
-      0xfff4d0,
-      1,
-    ).setStrokeStyle(Math.max(1, radius * 0.045), 0x285d32, 0.42);
-  }
-
   private createLevelThreeBrushMarker(
     x: number,
     y: number,
@@ -1346,6 +1500,66 @@ export class BoardScene extends Phaser.Scene {
     );
     brush.setScale(scale).setAngle(-8);
     return this.add.container(x, markerY, [plate, brush]);
+  }
+
+  private createTutorialTraceIcon(size: number): Phaser.GameObjects.Container {
+    const halo = this.add.circle(0, 0, size * 0.27, 0xffdc69, 0.2);
+    halo.setStrokeStyle(Math.max(2, size * 0.045), 0xffe99b, 0.72);
+    const hand = this.add.text(0, -size * 0.08, '👆', {
+      fontFamily: 'Segoe UI Emoji, Apple Color Emoji, sans-serif',
+      fontSize: `${size}px`,
+      align: 'center',
+    }).setOrigin(0.5, 0.1);
+    hand.setShadow(0, Math.max(2, size * 0.07), 'rgba(20,31,48,.32)', size * 0.12);
+    return this.add.container(0, 0, [halo, hand]);
+  }
+
+  private createTutorialInstructionCard(
+    width: number,
+    title: string,
+    body: string,
+  ): TutorialInstructionView {
+    const height = TUTORIAL_INSTRUCTION_CARD_HEIGHT;
+    const radius = TUTORIAL_INSTRUCTION_CARD_RADIUS;
+    const background = this.add.graphics();
+    background.fillStyle(0x456a91, 0.12);
+    background.fillRoundedRect(-width * 0.5, -height * 0.5 + 5, width, height, radius);
+    background.fillStyle(0xffffff, 0.96);
+    background.fillRoundedRect(-width * 0.5, -height * 0.5, width, height, radius);
+    background.lineStyle(1.5, 0xbad4ed, 0.88);
+    background.strokeRoundedRect(-width * 0.5, -height * 0.5, width, height, radius);
+
+    const titleText = this.add.text(0, -13, title, {
+      fontFamily: 'Nunito Sans, sans-serif',
+      fontStyle: '900',
+      fontSize: '22px',
+      color: '#2b659f',
+      align: 'center',
+    }).setOrigin(0.5);
+    const bodyText = this.add.text(0, 19, body, {
+      fontFamily: 'Nunito Sans, sans-serif',
+      fontStyle: '700',
+      fontSize: '14px',
+      color: '#63778d',
+      align: 'center',
+    }).setOrigin(0.5);
+
+    return {
+      container: this.add.container(0, 0, [background, titleText, bodyText]),
+      title: titleText,
+      body: bodyText,
+    };
+  }
+
+  private createTutorialFocusCircleRing(radius: number): Phaser.GameObjects.Container {
+    const ring = this.add.graphics();
+    ring.lineStyle(7, 0xffcb3f, 0.14);
+    ring.strokeCircle(0, 0, radius);
+    ring.lineStyle(4, 0xffd956, 0.32);
+    ring.strokeCircle(0, 0, radius);
+    ring.lineStyle(2.5, 0xffeb87, 0.96);
+    ring.strokeCircle(0, 0, radius);
+    return this.add.container(0, 0, [ring]);
   }
 
   private buildView(session: BoardSessionInput, offsetY: number): BoardView {
@@ -1509,14 +1723,12 @@ export class BoardScene extends Phaser.Scene {
       const collectibleMarker = (
         paletteMarker ?? boardMarker ?? brushMarker ?? extraMarker ?? bonusMarker
       );
-      const collectibleDot = levelThreeCollectible && collectibleMarker
-        ? this.createLevelThreeCollectibleDot(position.x, position.y, radius)
-        : undefined;
+      const collectibleKind = this.collectibleKindAtIndex(session, index);
+      const collectibleFlipEnabled = levelThreeCollectible && collectibleMarker !== undefined;
       const labelTextHeight = label.height;
       const labelSize = baseRadius * 2;
       label.setFixedSize(labelSize, labelSize);
       label.setPadding(0, Math.max(0, (labelSize - labelTextHeight) * 0.5), 0, 0);
-      if (collectibleDot) label.setY(position.y - radius * 0.12);
       const questionMark = this.add.text(position.x, position.y, '?', {
         fontFamily: 'Nunito Sans, sans-serif',
         fontStyle: '700',
@@ -1547,7 +1759,6 @@ export class BoardScene extends Phaser.Scene {
         ...(brushMarker ? [brushMarker] : []),
         ...(extraMarker ? [extraMarker] : []),
         ...(bonusMarker ? [bonusMarker] : []),
-        ...(collectibleDot ? [collectibleDot] : []),
         label,
         questionMark,
       ]);
@@ -1566,9 +1777,11 @@ export class BoardScene extends Phaser.Scene {
         brushMarker,
         extraMarker,
         bonusMarker,
-        collectibleDot,
         collectibleMarker,
+        collectibleFlipEnabled,
         collectibleRevealed: false,
+        collectibleCollected: collectibleKind !== undefined
+          && this.collectedCollectibles.has(collectibleKind),
         collectibleFlipAnimating: false,
         questionMark,
         questionShown: false,
@@ -1586,6 +1799,158 @@ export class BoardScene extends Phaser.Scene {
     }).setOrigin(0.5).setVisible(false);
     root.add(choiceScore);
 
+    const sessionTutorialConfig = session.tutorialTrace;
+    const tutorialConfig = this.tutorialTraceCompleted ? undefined : sessionTutorialConfig;
+    const instructionTitle = tutorialConfig?.instructionTitle ?? (
+      this.tutorialCompletionInstructionShown
+        ? sessionTutorialConfig?.completionInstructionTitle
+        : this.tutorialCompletionAnimating
+          ? sessionTutorialConfig?.instructionTitle
+          : undefined
+    );
+    const instructionBody = tutorialConfig?.instructionBody ?? (
+      this.tutorialCompletionInstructionShown
+        ? sessionTutorialConfig?.completionInstructionBody
+        : this.tutorialCompletionAnimating
+          ? sessionTutorialConfig?.instructionBody
+          : undefined
+    );
+    let tutorialInstruction: TutorialInstructionView | undefined;
+    if (instructionTitle && instructionBody) {
+      const instructionWidth = Math.min(320, Math.max(246, width - 54));
+      const instructionReferenceStep = Math.min(
+        maximumStepForExtent(
+          3,
+          Math.max(1, width - BOARD_HORIZONTAL_PADDING * 2),
+          false,
+        ),
+        maximumStepForExtent(
+          0,
+          Math.max(1, height - BOARD_VERTICAL_PADDING * 2),
+          false,
+        ),
+      );
+      const instructionReferenceRadius = baseCellRadiusForStep(
+        instructionReferenceStep,
+        false,
+      ) * CELL_RADIUS_SCALE;
+      const instructionY = Math.max(
+        TUTORIAL_INSTRUCTION_CARD_HEIGHT * 0.5 + 29,
+        centerY
+          - instructionReferenceRadius
+          - instructionReferenceStep
+          - TUTORIAL_INSTRUCTION_CARD_HEIGHT * 0.5
+          - 24,
+      );
+      const instructionCard = this.createTutorialInstructionCard(
+        instructionWidth,
+        instructionTitle,
+        instructionBody,
+      );
+      instructionCard.container.setPosition(centerX, instructionY);
+      root.add(instructionCard.container);
+      tutorialInstruction = instructionCard;
+    }
+
+    const tutorialFocus = tutorialConfig
+      ? (() => {
+          const firstFocusIndex = Math.min(tutorialConfig.startIndex, tutorialConfig.endIndex);
+          const lastFocusIndex = Math.max(tutorialConfig.startIndex, tutorialConfig.endIndex);
+          const rings = [...cells.values()]
+            .filter((cell) => cell.index >= firstFocusIndex && cell.index <= lastFocusIndex)
+            .map((cell) => (
+              this.createTutorialFocusCircleRing(radius + 4).setPosition(cell.x, cell.y)
+            ));
+          root.add(rings);
+          rings.forEach((ring) => ring.setAlpha(0.7).setScale(0.985));
+          const pulseTween = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? undefined
+            : this.tweens.add({
+                targets: rings,
+                alpha: 1,
+                scaleX: 1.018,
+                scaleY: 1.018,
+                duration: 1050,
+                ease: 'Sine.easeInOut',
+                yoyo: true,
+                repeat: -1,
+              });
+          if (!pulseTween) rings.forEach((ring) => ring.setAlpha(0.92).setScale(1));
+          return {
+            rings,
+            pulseTween,
+          };
+        })()
+      : undefined;
+    const tutorialStartCell = tutorialConfig
+      ? session.level.solutionPath[tutorialConfig.startIndex]
+      : undefined;
+    const tutorialEndCell = tutorialConfig
+      ? session.level.solutionPath[tutorialConfig.endIndex]
+      : undefined;
+    const tutorialStartView = tutorialStartCell
+      ? cells.get(cellKey(tutorialStartCell))
+      : undefined;
+    const tutorialEndView = tutorialEndCell
+      ? cells.get(cellKey(tutorialEndCell))
+      : undefined;
+    const tutorialTrace = tutorialConfig && tutorialStartView && tutorialEndView
+      ? (() => {
+          const container = this.createTutorialTraceIcon(
+            Math.max(36, Math.min(58, radius * 0.92)),
+          );
+          container
+            .setPosition(tutorialStartView.x, tutorialStartView.y)
+            .setAlpha(0)
+            .setVisible(false);
+          root.add(container);
+          return {
+            container,
+            startX: tutorialStartView.x,
+            startY: tutorialStartView.y,
+            endX: tutorialEndView.x,
+            endY: tutorialEndView.y,
+          };
+        })()
+      : undefined;
+    const completionIdleHintStartCell = (
+      sessionTutorialConfig?.completionIdleHintStartIndex === undefined
+        ? undefined
+        : session.level.solutionPath[sessionTutorialConfig.completionIdleHintStartIndex]
+    );
+    const completionIdleHintEndCell = (
+      sessionTutorialConfig?.completionIdleHintEndIndex === undefined
+        ? undefined
+        : session.level.solutionPath[sessionTutorialConfig.completionIdleHintEndIndex]
+    );
+    const completionIdleHintStartView = completionIdleHintStartCell
+      ? cells.get(cellKey(completionIdleHintStartCell))
+      : undefined;
+    const completionIdleHintEndView = completionIdleHintEndCell
+      ? cells.get(cellKey(completionIdleHintEndCell))
+      : undefined;
+    const tutorialCompletionIdleHint = (
+      completionIdleHintStartView && completionIdleHintEndView
+    )
+      ? (() => {
+          const container = this.createTutorialTraceIcon(
+            Math.max(36, Math.min(58, radius * 0.92)),
+          );
+          container
+            .setPosition(completionIdleHintStartView.x, completionIdleHintStartView.y)
+            .setAlpha(0)
+            .setVisible(false);
+          root.add(container);
+          return {
+            container,
+            startX: completionIdleHintStartView.x,
+            startY: completionIdleHintStartView.y,
+            endX: completionIdleHintEndView.x,
+            endY: completionIdleHintEndView.y,
+          };
+        })()
+      : undefined;
+
     return {
       root,
       panel,
@@ -1602,10 +1967,14 @@ export class BoardScene extends Phaser.Scene {
       panelWidth,
       panelHeight,
       ballColor,
+      tutorialTrace,
+      tutorialCompletionIdleHint,
+      tutorialInstruction,
+      tutorialFocus,
     };
   }
 
-  private refreshView(collectibleFlipIndex?: number): void {
+  private refreshView(): void {
     if (!this.view || !this.session) return;
     const path = this.session.level.solutionPath;
     const selectingCell = this.cellSelectionHandler !== undefined;
@@ -1646,6 +2015,8 @@ export class BoardScene extends Phaser.Scene {
         && this.connection?.isVisible(cellView.index) !== true
         && this.session!.hiddenCells.has(key);
       const concealed = this.session!.hiddenCells.has(key) && !numberVisible;
+      const tutorialEmphasized = concealed
+        && this.activeTutorialTrace()?.emphasisIndex === cellView.index;
       const showQuestion = shouldShowDragQuestion(
         dragQuestionCenter,
         cellView.cell,
@@ -1660,13 +2031,16 @@ export class BoardScene extends Phaser.Scene {
         + (this.session?.numberOffset ?? 0),
       ));
       cellView.liquidRing.setFillStyle(cellColor, selected ? 1 : 0);
-      cellView.circle.setFillStyle(cellColor, concealed ? 0 : 1);
+      cellView.circle.setFillStyle(
+        tutorialEmphasized ? COLORS.tutorialEmphasis : cellColor,
+        concealed && !tutorialEmphasized ? 0 : 1,
+      );
       cellView.hollowRing.setStrokeStyle(
         hiddenCellRingWidth(this.view!.radius),
         this.view!.ballColor,
         1,
       );
-      cellView.hollowRing.setVisible(concealed);
+      cellView.hollowRing.setVisible(concealed && !tutorialEmphasized);
       cellView.label.setVisible(numberVisible);
       cellView.label.setAlpha(1);
       cellView.label.setColor(
@@ -1677,12 +2051,7 @@ export class BoardScene extends Phaser.Scene {
             : COLORS.text,
       );
       cellView.label.setFontStyle(revealedHidden ? 'italic 900' : '900');
-      this.updateLevelThreeCollectibleFace(
-        cellView,
-        this.connection?.isNodeConnected(cellView.index) === true,
-        numberVisible,
-        cellView.index === collectibleFlipIndex,
-      );
+      this.updateLevelThreeCollectibleFace(cellView, numberVisible);
       cellView.questionMark.setColor(colorHex(this.view!.ballColor));
       this.setQuestionMarkVisible(cellView, showQuestion);
       const hint = cellView.index === nextHint?.index;
@@ -1713,85 +2082,125 @@ export class BoardScene extends Phaser.Scene {
 
   private updateLevelThreeCollectibleFace(
     cell: CellView,
+    numberVisible: boolean,
+  ): void {
+    if (!cell.collectibleFlipEnabled || !cell.collectibleMarker) return;
+    const marker = cell.collectibleMarker;
+    const revealed = cell.collectibleRevealed
+      && (!cell.collectibleCollected || cell.collectibleFlipAnimating);
+    cell.label.setVisible(numberVisible && !revealed);
+    marker.setVisible(revealed);
+    if (!cell.collectibleFlipAnimating) marker.setAlpha(1).setScale(1);
+  }
+
+  private tweenCollectibleTargets(
+    targets: Phaser.GameObjects.GameObject[],
+    options: CollectibleTweenOptions,
+  ): Promise<void> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(fallback);
+        resolve();
+      };
+      const fallback = window.setTimeout(
+        finish,
+        options.duration * (options.yoyo ? 2 : 1) + 120,
+      );
+      this.tweens.add({
+        targets,
+        ...options,
+        onUpdate: () => this.redrawLiquidConnections(),
+        onComplete: finish,
+        onStop: finish,
+      });
+    });
+  }
+
+  private async flipLevelThreeCollectible(
+    cell: CellView,
     revealed: boolean,
     numberVisible: boolean,
-    animate: boolean,
-  ): void {
-    if (!cell.collectibleDot || !cell.collectibleMarker) return;
+    token: number,
+  ): Promise<void> {
+    if (!cell.collectibleFlipEnabled || !cell.collectibleMarker) return;
     const marker = cell.collectibleMarker;
-    const dot = cell.collectibleDot;
-
-    const applyFace = (): void => {
-      cell.label.setVisible(numberVisible && !revealed);
-      dot.setVisible(numberVisible && !revealed);
-      marker.setVisible(revealed);
-    };
-    if (cell.collectibleRevealed === revealed) {
-      if (!cell.collectibleFlipAnimating) applyFace();
-      return;
-    }
-
-    const frontTargets = [cell.liquidRing, cell.circle, cell.label, dot];
+    const frontTargets = [cell.liquidRing, cell.circle, cell.label];
     const backTargets = [cell.liquidRing, cell.circle, marker];
-    this.tweens.killTweensOf([...frontTargets, ...backTargets]);
-    cell.collectibleRevealed = revealed;
+    const allTargets = [...frontTargets, ...backTargets];
+    this.tweens.killTweensOf(allTargets);
 
-    if (
-      !animate
-      || !revealed
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cell.collectibleRevealed = revealed;
       cell.collectibleFlipAnimating = false;
-      [...frontTargets, ...backTargets].forEach((target) => { target.scaleX = 1; });
-      applyFace();
+      allTargets.forEach((target) => { target.scaleX = 1; });
+      this.updateLevelThreeCollectibleFace(cell, numberVisible);
       this.redrawLiquidConnections();
       return;
     }
 
     cell.collectibleFlipAnimating = true;
-    marker.setVisible(false);
-    marker.scaleX = 1;
-    dot.setVisible(numberVisible);
-    dot.scaleX = 1;
-    cell.label.setVisible(numberVisible);
-    cell.label.scaleX = 1;
-    this.tweens.add({
-      targets: frontTargets,
-      scaleX: COLLECTIBLE_FLIP_SCALE_X,
-      duration: 145,
-      ease: 'Cubic.easeIn',
-      onUpdate: () => this.redrawLiquidConnections(),
-      onComplete: () => {
-        cell.label.setVisible(false);
-        dot.setVisible(false);
-        marker.setVisible(true);
-        marker.scaleX = COLLECTIBLE_FLIP_SCALE_X;
-        this.playLevelThreeCollectibleSparkles(cell);
-        this.tweens.add({
-          targets: backTargets,
-          scaleX: 1,
-          duration: 190,
-          ease: 'Back.easeOut',
-          easeParams: [1.7],
-          onUpdate: () => this.redrawLiquidConnections(),
-          onComplete: () => {
-            this.tweens.add({
-              targets: marker,
-              scaleX: 1.14,
-              scaleY: 1.14,
-              duration: 180,
-              ease: 'Sine.easeInOut',
-              yoyo: true,
-              onComplete: () => {
-                marker.setScale(1);
-                cell.collectibleFlipAnimating = false;
-                this.redrawLiquidConnections();
-              },
-            });
-          },
-        });
-      },
-    });
+    if (revealed) {
+      cell.collectibleRevealed = false;
+      marker.setVisible(false).setAlpha(1).setScale(1);
+      cell.label.setVisible(numberVisible).setScale(1);
+      await this.tweenCollectibleTargets(frontTargets, {
+        scaleX: COLLECTIBLE_FLIP_SCALE_X,
+        duration: 145,
+        ease: 'Cubic.easeIn',
+      });
+      if (token !== this.collectibleRewardToken || !cell.circle.active) return;
+
+      cell.collectibleRevealed = true;
+      cell.label.setVisible(false);
+      marker.setVisible(true).setAlpha(1);
+      marker.scaleX = COLLECTIBLE_FLIP_SCALE_X;
+      this.playLevelThreeCollectibleSparkles(cell);
+      await this.tweenCollectibleTargets(backTargets, {
+        scaleX: 1,
+        duration: 190,
+        ease: 'Back.easeOut',
+        easeParams: [1.7],
+      });
+      if (token !== this.collectibleRewardToken || !cell.circle.active) return;
+      await this.tweenCollectibleTargets([marker], {
+        scaleX: 1.14,
+        scaleY: 1.14,
+        duration: 150,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+      });
+      marker.setScale(1);
+    } else {
+      cell.collectibleRevealed = true;
+      marker.setVisible(true);
+      await this.tweenCollectibleTargets(backTargets, {
+        scaleX: COLLECTIBLE_FLIP_SCALE_X,
+        duration: 145,
+        ease: 'Cubic.easeIn',
+      });
+      if (token !== this.collectibleRewardToken || !cell.circle.active) return;
+
+      cell.collectibleRevealed = false;
+      marker.setVisible(false).setAlpha(1).setScale(1);
+      cell.label.setVisible(numberVisible);
+      frontTargets.forEach((target) => { target.scaleX = COLLECTIBLE_FLIP_SCALE_X; });
+      await this.tweenCollectibleTargets(frontTargets, {
+        scaleX: 1,
+        duration: 190,
+        ease: 'Back.easeOut',
+        easeParams: [1.7],
+      });
+    }
+
+    if (token !== this.collectibleRewardToken || !cell.circle.active) return;
+    allTargets.forEach((target) => { target.scaleX = 1; });
+    marker.setAlpha(1).setScale(1);
+    cell.collectibleFlipAnimating = false;
+    this.updateLevelThreeCollectibleFace(cell, numberVisible);
+    this.redrawLiquidConnections();
   }
 
   private playLevelThreeCollectibleSparkles(cell: CellView): void {
@@ -1979,12 +2388,332 @@ export class BoardScene extends Phaser.Scene {
     this.hintCell = undefined;
   }
 
+  private stopTutorialTraceTweens(): void {
+    this.tutorialTraceTweens.forEach((tween) => tween.stop());
+    this.tutorialTraceTweens = [];
+  }
+
+  private activeTutorialTrace(): BoardSessionInput['tutorialTrace'] {
+    return this.tutorialTraceCompleted ? undefined : this.session?.tutorialTrace;
+  }
+
+  private stopTutorialTraceGuide(): void {
+    this.tutorialTraceTimer?.remove(false);
+    this.tutorialTraceTimer = undefined;
+    this.stopTutorialTraceTweens();
+    this.view?.tutorialTrace?.container.setAlpha(0).setVisible(false);
+  }
+
+  private stopTutorialCompletionIdleHintTweens(): void {
+    this.tutorialCompletionIdleHintTweens.forEach((tween) => tween.stop());
+    this.tutorialCompletionIdleHintTweens = [];
+  }
+
+  private stopTutorialCompletionIdleHint(): void {
+    this.tutorialCompletionIdleHintDelayTimer?.remove(false);
+    this.tutorialCompletionIdleHintDelayTimer = undefined;
+    this.tutorialCompletionIdleHintLoopTimer?.remove(false);
+    this.tutorialCompletionIdleHintLoopTimer = undefined;
+    this.stopTutorialCompletionIdleHintTweens();
+    this.view?.tutorialCompletionIdleHint?.container.setAlpha(0).setVisible(false);
+  }
+
+  private activeTutorialCompletionIdleHint(): BoardSessionInput['tutorialTrace'] {
+    const config = this.session?.tutorialTrace;
+    if (
+      !this.tutorialTraceCompleted
+      || !this.tutorialCompletionInstructionShown
+      || config?.completionIdleHintStartIndex === undefined
+      || config.completionIdleHintEndIndex === undefined
+    ) return undefined;
+    return config;
+  }
+
+  private canShowTutorialCompletionIdleHint(
+    config: NonNullable<BoardSessionInput['tutorialTrace']>,
+    view: BoardView,
+  ): boolean {
+    return Boolean(
+      this.activeTutorialCompletionIdleHint() === config
+      && this.view === view
+      && view.tutorialCompletionIdleHint
+      && this.connection?.progress === config.completionIdleHintStartIndex! + 1
+      && !this.connection.complete
+      && !this.isDrawing
+      && !this.paused
+      && !this.locked
+      && !this.transitioning
+      && !this.entranceAnimating
+      && !this.cellSelectionHandler,
+    );
+  }
+
+  private scheduleTutorialCompletionIdleHint(view = this.view): void {
+    this.stopTutorialCompletionIdleHint();
+    const config = this.activeTutorialCompletionIdleHint();
+    if (!config || !view || !this.canShowTutorialCompletionIdleHint(config, view)) return;
+    const delay = Math.max(0, config.completionIdleHintDelayMs ?? 2000);
+    this.tutorialCompletionIdleHintDelayTimer = this.time.delayedCall(delay, () => {
+      this.tutorialCompletionIdleHintDelayTimer = undefined;
+      this.startTutorialCompletionIdleHint(config, view);
+    });
+  }
+
+  private startTutorialCompletionIdleHint(
+    config: NonNullable<BoardSessionInput['tutorialTrace']>,
+    view: BoardView,
+  ): void {
+    const guide = view.tutorialCompletionIdleHint;
+    if (!guide || !this.canShowTutorialCompletionIdleHint(config, view)) {
+      this.stopTutorialCompletionIdleHint();
+      return;
+    }
+    const cycleDuration = Math.max(800, config.cycleDurationMs);
+    const loopTransition = Math.max(
+      120,
+      Math.min(cycleDuration * 0.5, config.loopTransitionMs),
+    );
+    const fadeDuration = loopTransition * 0.5;
+    const travelDuration = Math.max(1, cycleDuration - loopTransition);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const playCycle = (): void => {
+      if (!this.canShowTutorialCompletionIdleHint(config, view)) {
+        this.stopTutorialCompletionIdleHint();
+        return;
+      }
+      this.stopTutorialCompletionIdleHintTweens();
+      guide.container
+        .setPosition(guide.startX, guide.startY)
+        .setAlpha(0)
+        .setScale(0.94)
+        .setVisible(true);
+      if (reducedMotion) {
+        guide.container
+          .setPosition(guide.endX, guide.endY)
+          .setAlpha(1)
+          .setScale(1);
+        return;
+      }
+      this.tutorialCompletionIdleHintTweens = [
+        this.tweens.add({
+          targets: guide.container,
+          alpha: 1,
+          scaleX: 1,
+          scaleY: 1,
+          duration: fadeDuration,
+          ease: 'Sine.easeOut',
+        }),
+        this.tweens.add({
+          targets: guide.container,
+          x: guide.endX,
+          y: guide.endY,
+          delay: fadeDuration,
+          duration: travelDuration,
+          ease: 'Sine.easeInOut',
+        }),
+        this.tweens.add({
+          targets: guide.container,
+          alpha: 0,
+          delay: cycleDuration - fadeDuration,
+          duration: fadeDuration,
+          ease: 'Sine.easeIn',
+        }),
+      ];
+    };
+
+    playCycle();
+    if (!reducedMotion) {
+      this.tutorialCompletionIdleHintLoopTimer = this.time.addEvent({
+        delay: cycleDuration,
+        loop: true,
+        callback: playCycle,
+      });
+    }
+  }
+
+  private stopTutorialFocusPulse(view?: BoardView): void {
+    view?.tutorialFocus?.pulseTween?.stop();
+  }
+
+  private completeTutorialTrace(): void {
+    const config = this.activeTutorialTrace();
+    const session = this.session;
+    if (!config || !session) return;
+    const hasCompletionPresentation = Boolean(
+      config.completionPraiseMessage
+      && config.completionInstructionTitle
+      && config.completionInstructionBody,
+    );
+    this.tutorialTraceCompleted = true;
+    this.tutorialCompletionAnimating = hasCompletionPresentation;
+    this.tutorialCompletionInstructionShown = false;
+    this.stopTutorialTraceGuide();
+    this.stopTutorialCompletionIdleHint();
+    this.stopTutorialFocusPulse(this.view);
+    this.view?.tutorialFocus?.rings.forEach((ring) => ring.setVisible(false));
+    this.refreshView();
+
+    if (!hasCompletionPresentation) {
+      this.view?.tutorialInstruction?.container.setVisible(false);
+      session.onTutorialFocusChange?.(false);
+      return;
+    }
+
+    this.locked = true;
+    this.isDrawing = false;
+    this.drawingPointerId = undefined;
+    this.drawingNativePointerId = undefined;
+    this.pointerLineTarget = undefined;
+    this.connection?.endStroke();
+    this.view?.pointerLine.clear();
+    this.hideDragQuestions();
+    this.clearNeighborhoodPreview();
+    const token = ++this.tutorialCompletionPresentationToken;
+    void this.presentTutorialCompletion(
+      session,
+      token,
+      config.completionPraiseMessage!,
+      config.completionInstructionTitle!,
+      config.completionInstructionBody!,
+    );
+  }
+
+  private async presentTutorialCompletion(
+    session: BoardSessionInput,
+    token: number,
+    praiseMessage: string,
+    instructionTitle: string,
+    instructionBody: string,
+  ): Promise<void> {
+    try {
+      await this.showStagePraise(praiseMessage);
+    } finally {
+      if (
+        token !== this.tutorialCompletionPresentationToken
+        || this.session !== session
+      ) return;
+      this.tutorialCompletionAnimating = false;
+      this.tutorialCompletionInstructionShown = true;
+      const instruction = this.view?.tutorialInstruction;
+      instruction?.title.setText(instructionTitle);
+      instruction?.body.setText(instructionBody);
+      instruction?.container.setAlpha(1).setVisible(true);
+      session.onTutorialFocusChange?.(false);
+      this.locked = this.paused
+        || this.transitioning
+        || this.entranceAnimating
+        || this.connection?.complete === true;
+      this.refreshView();
+      this.scheduleTutorialCompletionIdleHint();
+    }
+  }
+
+  private startTutorialTraceGuide(view = this.view): void {
+    const config = this.activeTutorialTrace();
+    const guide = view?.tutorialTrace;
+    if (
+      !config
+      || !guide
+      || this.view !== view
+      || this.connection?.progress !== 0
+      || this.isDrawing
+      || this.paused
+      || this.locked
+      || this.transitioning
+      || this.entranceAnimating
+    ) return;
+
+    this.stopTutorialTraceGuide();
+    const cycleDuration = Math.max(800, config.cycleDurationMs);
+    const loopTransition = Math.max(
+      120,
+      Math.min(cycleDuration * 0.5, config.loopTransitionMs),
+    );
+    const fadeDuration = loopTransition * 0.5;
+    const travelDuration = Math.max(1, cycleDuration - loopTransition);
+    const playCycle = (): void => {
+      if (
+        this.view !== view
+        || this.activeTutorialTrace() !== config
+        || this.connection?.progress !== 0
+        || this.isDrawing
+        || this.paused
+        || this.locked
+      ) {
+        this.stopTutorialTraceGuide();
+        return;
+      }
+      this.stopTutorialTraceTweens();
+      guide.container
+        .setPosition(guide.startX, guide.startY)
+        .setAlpha(0)
+        .setScale(0.94)
+        .setVisible(true);
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        guide.container.setAlpha(1).setScale(1);
+        return;
+      }
+      this.tutorialTraceTweens = [
+        this.tweens.add({
+          targets: guide.container,
+          alpha: 1,
+          scaleX: 1,
+          scaleY: 1,
+          duration: fadeDuration,
+          ease: 'Sine.easeOut',
+        }),
+        this.tweens.add({
+          targets: guide.container,
+          x: guide.endX,
+          y: guide.endY,
+          delay: fadeDuration,
+          duration: travelDuration,
+          ease: 'Sine.easeInOut',
+        }),
+        this.tweens.add({
+          targets: guide.container,
+          alpha: 0,
+          delay: cycleDuration - fadeDuration,
+          duration: fadeDuration,
+          ease: 'Sine.easeIn',
+        }),
+      ];
+    };
+
+    playCycle();
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.tutorialTraceTimer = this.time.addEvent({
+        delay: cycleDuration,
+        loop: true,
+        callback: playCycle,
+      });
+    }
+  }
+
   private handleCellDown(index: number, pointer: Phaser.Input.Pointer): void {
     if (this.locked || this.transitioning || this.autoClickTimer || !this.connection) return;
     if (this.drawingPointerId !== undefined && this.drawingPointerId !== pointer.id) return;
+    this.stopTutorialCompletionIdleHint();
     if (this.cellSelectionHandler && this.session) {
       const cell = this.session.level.solutionPath[index];
       if (cell) this.cellSelectionHandler({ ...cell });
+      return;
+    }
+    const tutorialTrace = this.activeTutorialTrace();
+    if (tutorialTrace) {
+      if (index !== tutorialTrace.startIndex || this.connection.progress !== 0) return;
+      this.stopTutorialTraceGuide();
+      this.isDrawing = true;
+      this.drawingPointerId = pointer.id;
+      this.wrongFeedbackActive = false;
+      this.handleConnectionAction(this.connection.begin(index, false));
+      this.emitNeighborhoodPreview(index, pointer);
+      if (this.view) {
+        this.drawPointerLine(
+          (pointer.x - this.view.root.x) / Math.max(0.01, Math.abs(this.view.root.scaleX)),
+          (pointer.y - this.view.root.y) / Math.max(0.01, Math.abs(this.view.root.scaleY)),
+        );
+      }
       return;
     }
     if (this.session && usesClickInput(this.session.inputMode)) {
@@ -2051,18 +2780,29 @@ export class BoardScene extends Phaser.Scene {
         closest = candidate;
       }
     });
-    if (closest && activeCell) {
+    const tutorialTrace = this.activeTutorialTrace();
+    const expectedTutorialIndex = tutorialTrace && activeIndex !== undefined
+      ? activeIndex + 1
+      : undefined;
+    const responsiveClosest = (
+      tutorialTrace
+      && closest
+      && closest.index !== expectedTutorialIndex
+    )
+      ? undefined
+      : closest;
+    if (responsiveClosest && activeCell) {
       const closestJudgmentMode = dragJudgmentMode(
         activeCell,
-        closest.cell,
-        !this.solutionRevealed && !this.connection.isVisible(closest.index),
+        responsiveClosest.cell,
+        !this.solutionRevealed && !this.connection.isVisible(responsiveClosest.index),
       );
-      const action = this.connection.extend(closest.index);
+      const action = this.connection.extend(responsiveClosest.index);
       if (shouldHandleDragAction(closestJudgmentMode, action.type === 'wrong')) {
         this.handleConnectionAction(action);
       }
     }
-    const previewIndex = closest?.index ?? this.neighborhoodPreviewIndex;
+    const previewIndex = responsiveClosest?.index ?? this.neighborhoodPreviewIndex;
     if (!this.locked && previewIndex !== undefined) {
       this.emitNeighborhoodPreview(previewIndex, pointer);
       this.showHeldCellChoiceScore(previewIndex);
@@ -2077,6 +2817,12 @@ export class BoardScene extends Phaser.Scene {
 
   private finishPointerInteraction(): void {
     const wasDrawing = this.isDrawing;
+    const resetTutorialTrace = Boolean(
+      wasDrawing
+      && this.activeTutorialTrace()
+      && this.connection
+      && !this.connection.complete
+    );
     this.isDrawing = false;
     this.drawingPointerId = undefined;
     this.drawingNativePointerId = undefined;
@@ -2086,6 +2832,13 @@ export class BoardScene extends Phaser.Scene {
     this.view?.pointerLine.clear();
     if (wasDrawing) this.refreshView();
     this.clearNeighborhoodPreview();
+    if (resetTutorialTrace && this.session) {
+      this.connection = this.createConnectionProgress(this.session);
+      this.session.onProgress(0, this.session.level.solutionPath.length);
+      this.refreshView();
+      this.startTutorialTraceGuide();
+    }
+    this.scheduleTutorialCompletionIdleHint();
   }
 
   private scheduleAutoClickStep(): void {
@@ -2301,6 +3054,43 @@ export class BoardScene extends Phaser.Scene {
     pointerLine.fillCircle(localX, localY, pointerRadius);
   }
 
+  private collectibleKindAtIndex(
+    session: BoardSessionInput,
+    index: number,
+  ): BoardCollectibleKind | undefined {
+    const candidates: ReadonlyArray<readonly [BoardCollectibleKind, number | undefined]> = [
+      ['palette', session.paletteCollectibleIndex],
+      ['board', session.boardCollectibleIndex],
+      ['brush', session.brushCollectibleIndex],
+      ['extra', session.extraCollectibleIndex],
+      ['bonus', session.bonusCollectibleIndex],
+    ];
+    return candidates.find(([, candidateIndex]) => candidateIndex === index)?.[0];
+  }
+
+  private takeConnectedCollectibleRewards(
+    action: ConnectionAction,
+  ): ConnectedCollectibleReward[] {
+    if (
+      !this.session
+      || !this.view
+      || !this.connection
+      || action.type !== 'advanced'
+      || !action.added
+    ) return [];
+    const kind = this.collectibleKindAtIndex(this.session, action.index);
+    if (
+      !kind
+      || this.triggeredCollectibles.has(kind)
+      || !this.connection.isNodeConnected(action.index)
+    ) return [];
+    const cell = this.session.level.solutionPath[action.index];
+    const cellView = cell ? this.view.cells.get(cellKey(cell)) : undefined;
+    if (!cell || !cellView) return [];
+    this.triggeredCollectibles.add(kind);
+    return [{ kind, cell: { ...cell }, view: cellView }];
+  }
+
   private handleConnectionAction(action: ConnectionAction, playFeedback = true): void {
     if (!this.session || !this.view || action.type === 'ignored') return;
     if (action.type === 'wrong') {
@@ -2313,105 +3103,171 @@ export class BoardScene extends Phaser.Scene {
     }
 
     this.wrongFeedbackActive = false;
-    const paletteCollectibleIndex = this.session.paletteCollectibleIndex;
-    const boardCollectibleIndex = this.session.boardCollectibleIndex;
-    const brushCollectibleIndex = this.session.brushCollectibleIndex;
-    const extraCollectibleIndex = this.session.extraCollectibleIndex;
-    const bonusCollectibleIndex = this.session.bonusCollectibleIndex;
-    const connectedCollectibleIndex = action.type === 'advanced' && action.added
-      ? [
-          paletteCollectibleIndex,
-          boardCollectibleIndex,
-          brushCollectibleIndex,
-          extraCollectibleIndex,
-          bonusCollectibleIndex,
-        ]
-          .find((index) => index === action.index)
-      : undefined;
-    const connectedCollectibleCell = connectedCollectibleIndex === undefined
-      ? undefined
-      : this.session.level.solutionPath[connectedCollectibleIndex];
-    const connectedCollectibleView = connectedCollectibleCell
-      ? this.view.cells.get(cellKey(connectedCollectibleCell))
-      : undefined;
-    const collectibleFlipIndex = (
+    const session = this.session;
+    const rewards = this.takeConnectedCollectibleRewards(action);
+    const animateRewards = (
       playFeedback
-      && action.type === 'advanced'
-      && action.added
-      && this.session.collectiblePresentation === 'level-three'
-      && connectedCollectibleIndex !== undefined
-      && connectedCollectibleView?.collectibleRevealed === false
-      && this.connection?.isNodeConnected(connectedCollectibleIndex) === true
-    )
-      ? connectedCollectibleIndex
-      : undefined;
-    this.refreshView(collectibleFlipIndex);
+      && session.collectiblePresentation === 'level-three'
+      && rewards.some(({ view }) => view.collectibleMarker && view.collectibleFlipEnabled)
+    );
+
+    this.refreshView();
     if (action.type === 'started' || !action.added) return;
 
     if (playFeedback) {
-      if (action.index !== collectibleFlipIndex) this.playConnectedCellBounce(action.index);
+      if (!animateRewards) this.playConnectedCellBounce(action.index);
       this.playSound(`combo-${Math.min(8, action.progress - 1)}`);
     }
-    this.session.onProgress(action.progress, this.session.level.solutionPath.length);
-    this.notifyLevelOneCollectiblesIfReached(playFeedback);
+    session.onProgress(action.progress, session.level.solutionPath.length);
+    const tutorialTrace = this.activeTutorialTrace();
+    if (tutorialTrace && action.index === tutorialTrace.endIndex) {
+      this.completeTutorialTrace();
+    }
 
-    if (action.complete) {
-      this.locked = true;
-      this.isDrawing = false;
-      this.connection?.endStroke();
-      this.hideDragQuestions();
-      this.clearNeighborhoodPreview();
-      this.session.onComplete();
+    if (animateRewards) {
+      const token = this.collectibleRewardToken;
+      const animation = this.playConnectedCollectibleRewards(rewards, session, token);
+      this.trackConnectedCollectibleReward(animation, session);
+      if (action.complete) this.requestConnectedPathCompletion(session);
+      return;
+    }
+
+    this.collectConnectedRewardsImmediately(rewards, playFeedback, session);
+    if (action.complete) this.requestConnectedPathCompletion(session);
+  }
+
+  private collectConnectedRewardsImmediately(
+    rewards: readonly ConnectedCollectibleReward[],
+    playReward: boolean,
+    session: BoardSessionInput,
+  ): void {
+    rewards.forEach(({ kind, cell, view }) => {
+      this.collectedCollectibles.add(kind);
+      view.collectibleCollected = true;
+      view.collectibleRevealed = false;
+      const reward: BoardCollectibleReward = { kind, cell, playReward };
+      try {
+        void Promise.resolve(session.onCollectible?.(reward)).catch(() => undefined);
+      } catch {
+        // Collection state remains valid even if optional presentation work fails.
+      }
+    });
+    if (rewards.length > 0) this.refreshView();
+  }
+
+  private async playConnectedCollectibleRewards(
+    rewards: readonly ConnectedCollectibleReward[],
+    session: BoardSessionInput,
+    token: number,
+  ): Promise<void> {
+    try {
+      for (const reward of rewards) {
+        if (token !== this.collectibleRewardToken || this.session !== session) return;
+        const index = reward.view.index;
+        let cellView = this.view?.cells.get(cellKey(reward.cell)) ?? reward.view;
+        const numberVisible = this.solutionRevealed
+          || this.connection?.isVisible(index) === true;
+        await this.flipLevelThreeCollectible(cellView, true, numberVisible, token);
+        if (token !== this.collectibleRewardToken || this.session !== session) return;
+
+        cellView = this.view?.cells.get(cellKey(reward.cell)) ?? cellView;
+        if (cellView.collectibleMarker && cellView.collectibleFlipEnabled) {
+          cellView.collectibleRevealed = true;
+          cellView.collectibleCollected = false;
+          cellView.collectibleFlipAnimating = false;
+          this.updateLevelThreeCollectibleFace(cellView, numberVisible);
+          cellView.collectibleFlipAnimating = true;
+        }
+
+        const event: BoardCollectibleReward = {
+          kind: reward.kind,
+          cell: { ...reward.cell },
+          playReward: true,
+        };
+        let targetFlight = Promise.resolve();
+        try {
+          targetFlight = Promise.resolve(session.onCollectible?.(event));
+        } catch {
+          // The circle still returns to its number face if a DOM effect cannot start.
+        }
+        const sourceFade = (
+          cellView.collectibleMarker
+          && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        )
+          ? this.tweenCollectibleTargets([cellView.collectibleMarker], {
+              alpha: 0,
+              scaleX: .72,
+              scaleY: .72,
+              duration: 120,
+              ease: 'Cubic.easeIn',
+            })
+          : Promise.resolve();
+        await sourceFade;
+        if (token !== this.collectibleRewardToken || this.session !== session) return;
+
+        this.collectedCollectibles.add(reward.kind);
+        cellView = this.view?.cells.get(cellKey(reward.cell)) ?? cellView;
+        cellView.collectibleCollected = true;
+        cellView.collectibleRevealed = true;
+        const flipBack = this.flipLevelThreeCollectible(
+          cellView,
+          false,
+          numberVisible,
+          token,
+        );
+        await Promise.all([
+          flipBack,
+          targetFlight.catch(() => undefined),
+        ]);
+      }
+    } finally {
+      if (token !== this.collectibleRewardToken || this.session !== session) return;
+      this.refreshView();
     }
   }
 
-  private notifyLevelOneCollectiblesIfReached(playReward: boolean): void {
-    if (!this.session || !this.connection) return;
-    const paletteIndex = this.session.paletteCollectibleIndex;
+  private trackConnectedCollectibleReward(
+    animation: Promise<void>,
+    session: BoardSessionInput,
+  ): void {
+    this.pendingCollectibleRewards.add(animation);
+    const settle = (): void => {
+      this.pendingCollectibleRewards.delete(animation);
+      this.finishPendingConnectedPathCompletion(session);
+    };
+    void animation.then(settle, settle);
+  }
+
+  private requestConnectedPathCompletion(session: BoardSessionInput): void {
+    if (this.session !== session) return;
+    this.stopTutorialCompletionIdleHint();
+    this.locked = true;
+    this.isDrawing = false;
+    this.connection?.endStroke();
+    this.hideDragQuestions();
+    this.clearNeighborhoodPreview();
+    this.pendingCompletionSession = session;
+    this.finishPendingConnectedPathCompletion(session);
+  }
+
+  private finishPendingConnectedPathCompletion(session: BoardSessionInput): void {
     if (
-      !this.paletteCollectibleTriggered
-      && paletteIndex !== undefined
-      && this.connection.isNodeConnected(paletteIndex)
-    ) {
-      this.paletteCollectibleTriggered = true;
-      this.session.onPaletteCollectible?.(playReward);
-    }
-    const boardIndex = this.session.boardCollectibleIndex;
-    if (
-      !this.boardCollectibleTriggered
-      && boardIndex !== undefined
-      && this.connection.isNodeConnected(boardIndex)
-    ) {
-      this.boardCollectibleTriggered = true;
-      this.session.onBoardCollectible?.(playReward);
-    }
-    const brushIndex = this.session.brushCollectibleIndex;
-    if (
-      !this.brushCollectibleTriggered
-      && brushIndex !== undefined
-      && this.connection.isNodeConnected(brushIndex)
-    ) {
-      this.brushCollectibleTriggered = true;
-      this.session.onBrushCollectible?.(playReward);
-    }
-    const extraIndex = this.session.extraCollectibleIndex;
-    if (
-      !this.extraCollectibleTriggered
-      && extraIndex !== undefined
-      && this.connection.isNodeConnected(extraIndex)
-    ) {
-      this.extraCollectibleTriggered = true;
-      this.session.onExtraCollectible?.(playReward);
-    }
-    const bonusIndex = this.session.bonusCollectibleIndex;
-    if (
-      !this.bonusCollectibleTriggered
-      && bonusIndex !== undefined
-      && this.connection.isNodeConnected(bonusIndex)
-    ) {
-      this.bonusCollectibleTriggered = true;
-      this.session.onBonusCollectible?.(playReward);
-    }
+      this.session !== session
+      || this.pendingCompletionSession !== session
+      || this.pendingCollectibleRewards.size > 0
+    ) return;
+    this.pendingCompletionSession = undefined;
+    this.completeConnectedPath(session);
+  }
+
+  private completeConnectedPath(session: BoardSessionInput): void {
+    if (this.session !== session) return;
+    this.locked = true;
+    this.isDrawing = false;
+    this.connection?.endStroke();
+    this.hideDragQuestions();
+    this.clearNeighborhoodPreview();
+    session.onComplete();
   }
 
   private playConnectedCellBounce(index: number): void {
@@ -2433,7 +3289,6 @@ export class BoardScene extends Phaser.Scene {
       ...(cell.boardMarker ? [cell.boardMarker] : []),
       ...(cell.brushMarker ? [cell.brushMarker] : []),
       ...(cell.extraMarker ? [cell.extraMarker] : []),
-      ...(cell.collectibleDot ? [cell.collectibleDot] : []),
     ];
     this.tweens.killTweensOf(targets);
     targets.forEach((target) => target.setScale(0.84));
@@ -2541,7 +3396,10 @@ export class BoardScene extends Phaser.Scene {
   private handleResize(): void {
     if (!this.session || this.transitioning) return;
     this.cancelBoardEntrance();
+    this.stopTutorialTraceGuide();
+    this.stopTutorialCompletionIdleHint();
     this.stopHintPulse();
+    this.stopTutorialFocusPulse(this.view);
     this.view?.root.destroy(true);
     this.view = this.buildView(this.session, 0);
     this.applyBoardViewport();
@@ -2549,6 +3407,12 @@ export class BoardScene extends Phaser.Scene {
     if (this.neighborhoodPreviewIndex !== undefined) {
       this.showHeldCellChoiceScore(this.neighborhoodPreviewIndex);
     }
-    this.locked = this.paused || this.connection?.complete === true;
+    this.locked = this.paused
+      || this.tutorialCompletionAnimating
+      || this.connection?.complete === true;
+    if (!this.locked) {
+      this.startTutorialTraceGuide();
+      this.scheduleTutorialCompletionIdleHint();
+    }
   }
 }

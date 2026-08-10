@@ -49,9 +49,19 @@
 
       <section id="lobby-screen" class="screen lobby-screen" aria-label="Number Connect 大厅">
         <div class="lobby-theme-panel lobby-theme-panel--default">
-          <button id="default-lobby-settings-button" class="default-settings-button" type="button" aria-label="打开设置">
-            <img src="./theme-default/settings.png" alt="" />
-          </button>
+          <div class="default-lobby-tools" aria-label="大厅快捷入口">
+            <button id="default-compendium-button" class="default-compendium-button" type="button" aria-label="打开图鉴">
+              <svg viewBox="0 0 50 50" aria-hidden="true">
+                <path class="default-compendium-book" d="M12.5 9.5h22.8a4.2 4.2 0 0 1 4.2 4.2v27.1H17a4.5 4.5 0 0 1-4.5-4.5V9.5Z" />
+                <path class="default-compendium-spine" d="M18.5 10v30.3" />
+                <path class="default-compendium-pages" d="M39.5 14.5h2v23.8h-2" />
+                <path class="default-compendium-star" d="m31 17 1.8 3.5 3.9.6-2.8 2.7.7 3.9-3.6-1.9-3.6 1.9.7-3.9-2.8-2.7 3.9-.6Z" />
+              </svg>
+            </button>
+            <button id="default-lobby-settings-button" class="default-settings-button" type="button" aria-label="打开设置">
+              <img src="./theme-default/settings.png" alt="" />
+            </button>
+          </div>
 
           <div class="default-feature-grid" aria-label="特色玩法">
             <button id="default-daily-challenge-button" class="default-feature-card default-feature-card--daily" type="button" aria-label="打开每日挑战">
@@ -77,29 +87,6 @@
           </button>
 
         </div>
-
-        <button id="storybook-button" class="storybook-button" type="button" aria-label="打开故事书图集">
-          <span class="storybook-button-glow" aria-hidden="true"></span>
-          <svg viewBox="0 0 84 68" aria-hidden="true">
-            <path class="storybook-button-sticker" d="M5 18C13 7 27 5 41 13C55 5 70 8 79 18L78 57C63 52 52 54 41 62C30 54 19 52 6 57Z" />
-            <path class="storybook-button-cover storybook-button-cover--left" d="M7 20C17 12 29 11 42 18V60C30 52 18 51 6 56Z" />
-            <path class="storybook-button-cover storybook-button-cover--right" d="M77 20C67 12 55 11 42 18V60C54 52 66 51 78 56Z" />
-            <path class="storybook-button-page storybook-button-page--left" d="M11 17C21 11 31 12 42 19V55C31 48 21 47 11 51Z" />
-            <path class="storybook-button-page storybook-button-page--right" d="M73 17C63 11 53 12 42 19V55C53 48 63 47 73 51Z" />
-            <path class="storybook-button-page-line" d="M14 21C24 16 33 17 40 22M70 21C60 16 51 17 44 22" />
-            <path class="storybook-button-spine" d="M42 19V56" />
-            <g class="storybook-button-butterfly">
-              <path class="storybook-button-wing storybook-button-wing--blue" d="M40.5 34.5C35 23 25 18 21 22C17 27 25 36 39 38Z" />
-              <path class="storybook-button-wing storybook-button-wing--violet" d="M40 38C31 36 24 39 25 44C27 49 35 46 41 40Z" />
-              <path class="storybook-button-wing storybook-button-wing--pink" d="M43.5 34.5C49 23 59 18 63 22C67 27 59 36 45 38Z" />
-              <path class="storybook-button-wing storybook-button-wing--gold" d="M44 38C53 36 60 39 59 44C57 49 49 46 43 40Z" />
-              <path class="storybook-button-butterfly-body" d="M42 31C39.8 34 40 41 42 45C44 41 44.2 34 42 31Z" />
-              <path class="storybook-button-antenna" d="M41 32C38 27 35 27 34 25M43 32C46 27 49 27 50 25" />
-            </g>
-            <path class="storybook-button-sparkle" d="M18 19L19.6 22.4L23 24L19.6 25.6L18 29L16.4 25.6L13 24L16.4 22.4Z" />
-            <path class="storybook-button-sparkle storybook-button-sparkle--right" d="M67 18L68.2 20.8L71 22L68.2 23.2L67 26L65.8 23.2L63 22L65.8 20.8Z" />
-          </svg>
-        </button>
 
         <div class="lobby-theme-panel lobby-theme-panel--night">
         <button id="night-editor-button" class="brand-lockup" type="button" aria-label="打开关卡编辑器">
@@ -163,14 +150,14 @@
             <span class="level-one-collectible-toast-check" aria-hidden="true">✓</span>
           </div>
           <div class="game-heading">
-            <button id="play-level-button" class="play-level-button" type="button" aria-haspopup="dialog" aria-controls="level-picker-dialog"><span id="play-level-label">关卡 1</span></button>
+            <button id="play-level-button" class="play-level-button" type="button" aria-haspopup="dialog" aria-controls="level-picker-dialog"><span id="play-level-label">关卡 6</span></button>
             <span id="play-lives" class="life-counter" role="status" aria-live="polite" aria-label="生命值 3" hidden>♥♥♥</span>
             <p id="progress-counter" class="progress-counter" aria-label="连接进度">
               <span
                 id="level-progress-track"
                 class="level-progress-track"
                 role="progressbar"
-                aria-label="关卡 1 总进度"
+                aria-label="关卡 6 总进度"
                 aria-valuemin="0"
                 aria-valuemax="108"
                 aria-valuenow="0"
@@ -262,7 +249,7 @@
         </header>
         <div id="level-one-painting-reveal" class="level-one-painting-reveal" role="status" aria-live="assertive" hidden>
           <section class="level-one-painting-reveal-card">
-            <span id="artwork-painting-reveal-kicker" class="level-one-painting-reveal-kicker">关卡 1 · 最终画作</span>
+            <span id="artwork-painting-reveal-kicker" class="level-one-painting-reveal-kicker">关卡 6 · 最终画作</span>
             <div class="level-one-painting-tools-intro" aria-hidden="true">
               <span class="level-one-painting-tools-glow"></span>
               <span class="level-one-painting-tool level-one-painting-tool--board">
@@ -447,14 +434,14 @@
 
       <section id="favorites-screen" class="screen favorites-screen" hidden aria-labelledby="favorites-screen-title">
         <header class="hub-screen-header favorites-screen-header">
-          <div><h2 id="favorites-screen-title">收藏</h2></div>
+          <div><h2 id="favorites-screen-title">图鉴</h2></div>
         </header>
         <div class="favorites-stage">
-          <div class="favorites-tabs" role="tablist" aria-label="收藏类型">
-            <button id="favorites-album-tab" class="is-active" type="button" role="tab" aria-selected="true" aria-controls="favorites-album-panel">画册收集</button>
-            <button id="favorites-bead-tab" type="button" role="tab" aria-selected="false" aria-controls="favorites-bead-panel">拼豆收集</button>
+          <div class="favorites-tabs" role="tablist" aria-label="图鉴分类">
+            <button id="favorites-album-tab" class="is-active" type="button" role="tab" aria-selected="true" aria-controls="favorites-album-panel">画作图鉴</button>
+            <button id="favorites-bead-tab" type="button" role="tab" aria-selected="false" aria-controls="favorites-bead-panel">拼豆图鉴</button>
           </div>
-          <div class="favorites-summary"><div><h3 id="favorites-summary-title">旅途画册</h3></div><strong id="favorites-summary-count">0 / 0</strong></div>
+          <div class="favorites-summary"><div><h3 id="favorites-summary-title">画作图鉴</h3></div><strong id="favorites-summary-count">0 / 0</strong></div>
           <div id="favorites-album-panel" class="favorites-panel" role="tabpanel" aria-labelledby="favorites-album-tab"><div id="favorites-album-grid" class="favorites-grid" role="list"></div></div>
           <div id="favorites-bead-panel" class="favorites-panel" role="tabpanel" aria-labelledby="favorites-bead-tab" hidden><div id="favorites-bead-grid" class="favorites-grid" role="list"></div></div>
         </div>
@@ -492,8 +479,8 @@
         </div>
       </section>
 
-      <button id="primary-action-button" class="primary-action-button" type="button" data-action-theme="lobby" aria-label="开始第 1 关">
-        <span id="primary-action-label">第 1 关</span>
+      <button id="primary-action-button" class="primary-action-button" type="button" data-action-theme="lobby" aria-label="开始第 6 关">
+        <span id="primary-action-label">第 6 关</span>
       </button>
 
       <nav id="primary-tab-bar" class="primary-tab-bar" aria-label="主页面导航">
@@ -507,92 +494,20 @@
           <img src="./theme-default/dock-icons/dock-endless.png" alt="" aria-hidden="true" draggable="false" /><span>无尽</span><i aria-hidden="true"></i>
         </button>
         <button id="tab-favorites-button" class="primary-tab-button" type="button" data-tab="favorites">
-          <img src="./theme-default/dock-icons/dock-favorites.png" alt="" aria-hidden="true" draggable="false" /><span>收藏</span><i aria-hidden="true"></i>
+          <img src="./theme-default/dock-icons/dock-favorites.png" alt="" aria-hidden="true" draggable="false" /><span>图鉴</span><i aria-hidden="true"></i>
         </button>
       </nav>
     </main>
 
-    <dialog id="storybook-dialog" class="storybook-dialog" aria-label="故事书图集">
-      <section class="storybook-card">
-        <button id="storybook-close" class="storybook-close" type="button" aria-label="关闭故事书">×</button>
-        <div id="storybook-book" class="storybook-book">
-          <span class="storybook-left-page-hint" aria-hidden="true"></span>
-          <span class="storybook-cover storybook-cover--right" aria-hidden="true"></span>
-          <div id="storybook-spreads" class="storybook-spreads">
-            <div id="storybook-first-page" class="storybook-spread is-current" data-spread-index="0" role="group" tabindex="0" aria-label="动物之森故事书，第 1 页，共三张可收集画作，尚未解锁">
-              <section class="storybook-sheet storybook-sheet--right" aria-label="动物之森画作图鉴">
-                <header class="storybook-sheet-heading storybook-sheet-heading--single">
-                  <span class="storybook-heading-copy">
-                    <span class="storybook-kicker">故事书 · 第一册</span>
-                    <h2>动物之森</h2>
-                  </span>
-                  <span class="storybook-sheet-progress"><span>收藏进度</span><strong id="storybook-first-progress">0 / 3</strong></span>
-                </header>
-                <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked" data-storybook-level-id="4">
-                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="完成关卡 4 后解锁森林村落" disabled><span aria-hidden="true">?</span></button>
-                    <figcaption>完成关卡 4 解锁</figcaption>
-                  </figure>
-                  <figure class="storybook-gallery-item is-locked" data-storybook-level-id="5">
-                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="完成关卡 5 后解锁苹果丰收" disabled><span aria-hidden="true">?</span></button>
-                    <figcaption>完成关卡 5 解锁</figcaption>
-                  </figure>
-                  <figure class="storybook-gallery-item is-locked" data-storybook-level-id="6">
-                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="完成关卡 6 后解锁灯笼池塘" disabled><span aria-hidden="true">?</span></button>
-                    <figcaption>完成关卡 6 解锁</figcaption>
-                  </figure>
-                  <figure class="storybook-gallery-item is-locked">
-                    <button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="更多画作尚未开放" disabled><span aria-hidden="true">?</span></button>
-                    <figcaption>更多画作</figcaption>
-                  </figure>
-                </div>
-                <small class="storybook-sheet-number" aria-hidden="true">1</small>
-              </section>
-            </div>
-
-            <div class="storybook-spread" data-spread-index="1" role="group" tabindex="-1" aria-label="星光海湾故事书，第 2 页，共四张画作，全部尚未开放" hidden>
-              <section class="storybook-sheet storybook-sheet--right" aria-label="星光海湾画作图鉴">
-                <header class="storybook-sheet-heading storybook-sheet-heading--single">
-                  <span class="storybook-heading-copy"><span class="storybook-kicker">故事书 · 第二册</span><h2>星光海湾</h2></span>
-                  <span class="storybook-sheet-progress"><span>收藏进度</span><strong>0 / 4</strong></span>
-                </header>
-                <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作一尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作二尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作三尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="星光海湾画作四尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                </div>
-                <small class="storybook-sheet-number" aria-hidden="true">2</small>
-              </section>
-            </div>
-
-            <div class="storybook-spread" data-spread-index="2" role="group" tabindex="-1" aria-label="云端花园故事书，第 3 页，共四张画作，全部尚未开放" hidden>
-              <section class="storybook-sheet storybook-sheet--right" aria-label="云端花园画作图鉴">
-                <header class="storybook-sheet-heading storybook-sheet-heading--single">
-                  <span class="storybook-heading-copy"><span class="storybook-kicker">故事书 · 第三册</span><h2>云端花园</h2></span>
-                  <span class="storybook-sheet-progress"><span>收藏进度</span><strong>0 / 4</strong></span>
-                </header>
-                <div class="storybook-gallery-grid">
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作一尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作二尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作三尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                  <figure class="storybook-gallery-item is-locked"><button class="storybook-gallery-thumb storybook-locked-page" type="button" aria-label="云端花园画作四尚未开放" disabled><span aria-hidden="true">?</span></button><figcaption>尚未开放</figcaption></figure>
-                </div>
-                <small class="storybook-sheet-number" aria-hidden="true">3</small>
-              </section>
-            </div>
-          </div>
-          <button id="storybook-prev-spread" class="storybook-page-turn storybook-page-turn--previous" type="button" aria-label="翻到上一页" disabled>‹</button>
-          <button id="storybook-next-spread" class="storybook-page-turn storybook-page-turn--next" type="button" aria-label="翻到下一页">›</button>
-          <span class="storybook-spine" aria-hidden="true"></span>
-        </div>
-        <div id="storybook-preview" class="storybook-preview" aria-hidden="true" hidden>
-          <button id="storybook-preview-back" class="storybook-preview-back" type="button">← 返回图鉴</button>
-          <figure class="storybook-preview-figure">
-            <div class="storybook-preview-art"><img id="storybook-preview-image" alt="" draggable="false" /></div>
-            <figcaption><span>故事书珍藏</span><h2 id="storybook-preview-title"></h2></figcaption>
-          </figure>
-        </div>
+    <dialog id="compendium-artwork-dialog" class="compendium-artwork-dialog" aria-labelledby="compendium-artwork-title">
+      <section class="compendium-artwork-card">
+        <header class="compendium-artwork-heading">
+          <div><small>画作图鉴</small><h2 id="compendium-artwork-title"></h2></div>
+          <button id="compendium-artwork-close" type="button" aria-label="关闭画作预览">×</button>
+        </header>
+        <figure class="compendium-artwork-preview">
+          <img id="compendium-artwork-image" alt="" draggable="false" />
+        </figure>
       </section>
     </dialog>
 
@@ -600,7 +515,7 @@
       <form method="dialog" class="level-one-mission-card">
         <button class="level-one-mission-close" type="submit" value="cancel" aria-label="关闭关卡任务">×</button>
         <div class="level-one-mission-heading">
-          <span id="artwork-mission-kicker">关卡 1 · 创作任务</span>
+          <span id="artwork-mission-kicker">关卡 6 · 创作任务</span>
           <h2 id="level-one-mission-title">集齐调色盘、画笔和画板，完成这幅画！</h2>
           <p id="level-one-mission-description">在两个连续阶段中找到三件创作工具，让 25 个粉紫色圆汇成最终画作。</p>
         </div>
@@ -660,7 +575,7 @@
         <header><div><h2>游戏设置</h2></div><button id="settings-close-button" class="icon-button" value="cancel" aria-label="关闭">×</button></header>
         <div class="settings-list">
           <div class="setting-row setting-row--gameplay-mode"><span><b>游戏模式</b><small>切换绘画关卡或四阶段拼图关卡</small></span><div id="settings-gameplay-mode" class="setting-segmented setting-gameplay-mode-control" role="radiogroup" aria-label="游戏模式"><label><input type="radio" name="gameplay-mode" value="drawing" checked /><span>绘画</span></label><label><input type="radio" name="gameplay-mode" value="puzzle" /><span>拼图</span></label></div></div>
-          <button id="settings-level-list-row" class="setting-row setting-row--button" type="button"><span><b>关卡列表</b><small>随时选择想进入的关卡</small></span><strong id="settings-selected-level">关卡 1 ›</strong></button>
+          <button id="settings-level-list-row" class="setting-row setting-row--button" type="button"><span><b>关卡列表</b><small>随时选择想进入的关卡</small></span><strong id="settings-selected-level">关卡 6 ›</strong></button>
           <div class="setting-row setting-row--input-mode"><span><b>操作方式</b><small>逐格点击、自动连接连续显示数字，或拖动连线</small></span><div id="settings-input-mode" class="setting-segmented setting-input-mode-control" role="radiogroup" aria-label="操作方式"><label><input type="radio" name="input-mode" value="click" /><span>点击</span></label><label><input type="radio" name="input-mode" value="auto-click" /><span>自动点击</span></label><label><input type="radio" name="input-mode" value="drag" checked /><span>拖动</span></label></div></div>
           <label class="setting-row"><span><b>下一个数字提示</b><small>高亮下一处可见数字</small></span><input id="settings-next" class="switch" type="checkbox" checked /></label>
           <label class="setting-row"><span><b>难度分数</b><small>按住格子时显示难度角标和计算明细</small></span><input id="settings-difficulty-score" class="switch" type="checkbox" /></label>
