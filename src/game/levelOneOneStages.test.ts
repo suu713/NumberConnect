@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cellKey } from './types';
 import {
   createLevelOneOneStages,
-  LEVEL_ONE_ONE_FOLLOWUP_HINT_DELAY_MS,
-  LEVEL_ONE_ONE_FOLLOWUP_HINT_END_INDEX,
-  LEVEL_ONE_ONE_FOLLOWUP_HINT_START_INDEX,
+  LEVEL_ONE_ONE_IDLE_HINT_DELAY_MS,
   LEVEL_ONE_ONE_LEVEL,
   LEVEL_ONE_ONE_STAGE_DEFINITIONS,
   LEVEL_ONE_ONE_TOTAL,
@@ -28,9 +26,7 @@ describe('level 1-1 stages', () => {
     expect(LEVEL_ONE_ONE_TUTORIAL_END_INDEX).toBe(3);
     expect(LEVEL_ONE_ONE_TUTORIAL_CYCLE_MS).toBe(2200);
     expect(LEVEL_ONE_ONE_TUTORIAL_TRANSITION_MS).toBe(400);
-    expect(LEVEL_ONE_ONE_FOLLOWUP_HINT_START_INDEX).toBe(2);
-    expect(LEVEL_ONE_ONE_FOLLOWUP_HINT_END_INDEX).toBe(3);
-    expect(LEVEL_ONE_ONE_FOLLOWUP_HINT_DELAY_MS).toBe(2000);
+    expect(LEVEL_ONE_ONE_IDLE_HINT_DELAY_MS).toBe(2000);
   });
 
   it('uses a top-row 1-3 snake with only 2 and 7 hidden', () => {

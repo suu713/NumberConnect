@@ -424,6 +424,52 @@ describe('connection progress', () => {
     expect(progress.suggestedNextHint()).toEqual({ index: 4, consecutive: true });
   });
 
+  it('suggests the earliest missing correct connection across separate sections', () => {
+    const progress = new ConnectionProgress(5, [0, 2, 4]);
+
+    expect(progress.suggestedConnectionStep()).toEqual({ fromIndex: 0, toIndex: 1 });
+
+    progress.begin(2);
+    progress.extend(3);
+    progress.endStroke();
+    expect(progress.suggestedConnectionStep()).toEqual({ fromIndex: 0, toIndex: 1 });
+
+    progress.begin(0);
+    progress.extend(1);
+    progress.endStroke();
+    expect(progress.suggestedConnectionStep()).toEqual({ fromIndex: 1, toIndex: 2 });
+
+    progress.begin(1);
+    progress.extend(2);
+    progress.endStroke();
+    expect(progress.suggestedConnectionStep()).toEqual({ fromIndex: 3, toIndex: 4 });
+
+    progress.begin(3);
+    progress.extend(4);
+    expect(progress.suggestedConnectionStep()).toBeUndefined();
+  });
+
+  it('suggests the next step from the currently selected alternate solution order', () => {
+    const cells = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 0, y: 1 },
+      { x: 1, y: 1 },
+    ];
+    const progress = new ConnectionProgress(
+      cells.length,
+      [0, 3],
+      [],
+      new PathCompletionSolver(cells, BoardShape.Square),
+    );
+
+    progress.begin(0);
+    progress.extend(2);
+
+    expect(progress.displayNumber(2)).toBe(2);
+    expect(progress.suggestedConnectionStep()).toEqual({ fromIndex: 2, toIndex: 1 });
+  });
+
   it('completes independently drawn consecutive sections', () => {
     const progress = new ConnectionProgress(5, [0, 2, 4]);
 

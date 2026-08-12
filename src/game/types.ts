@@ -179,9 +179,7 @@ export interface BoardTutorialTrace {
   completionPraiseMessage?: string;
   completionInstructionTitle?: string;
   completionInstructionBody?: string;
-  completionIdleHintStartIndex?: number;
-  completionIdleHintEndIndex?: number;
-  completionIdleHintDelayMs?: number;
+  nextStepHintDelayMs?: number;
 }
 
 export interface BoardSessionInput {
