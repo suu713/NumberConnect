@@ -18,6 +18,11 @@ export interface ConnectionHint {
   consecutive: boolean;
 }
 
+export interface ConnectionStepHint {
+  fromIndex: number;
+  toIndex: number;
+}
+
 type Direction = -1 | 1;
 type SwapChoice = 'authored' | 'swapped';
 
@@ -324,6 +329,18 @@ export class ConnectionProgress {
 
   public suggestedNextIndex(): number | undefined {
     return this.suggestedNextHint()?.index;
+  }
+
+  public suggestedConnectionStep(): ConnectionStepHint | undefined {
+    const orderedIndices = this.orderedIndices();
+    for (let position = 0; position < orderedIndices.length - 1; position += 1) {
+      const fromIndex = orderedIndices[position];
+      const toIndex = orderedIndices[position + 1];
+      if (!this.connectedEdges.has(edgeKey(fromIndex, toIndex))) {
+        return { fromIndex, toIndex };
+      }
+    }
+    return undefined;
   }
 
   private inBounds(index: number): boolean {

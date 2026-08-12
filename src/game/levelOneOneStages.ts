@@ -7,9 +7,7 @@ export const LEVEL_ONE_ONE_TUTORIAL_START_INDEX = 0;
 export const LEVEL_ONE_ONE_TUTORIAL_END_INDEX = 3;
 export const LEVEL_ONE_ONE_TUTORIAL_CYCLE_MS = 2200;
 export const LEVEL_ONE_ONE_TUTORIAL_TRANSITION_MS = 400;
-export const LEVEL_ONE_ONE_FOLLOWUP_HINT_START_INDEX = 2;
-export const LEVEL_ONE_ONE_FOLLOWUP_HINT_END_INDEX = 3;
-export const LEVEL_ONE_ONE_FOLLOWUP_HINT_DELAY_MS = 2000;
+export const LEVEL_ONE_ONE_IDLE_HINT_DELAY_MS = 2000;
 
 export interface LevelOneOneStageDefinition {
   columns: number;

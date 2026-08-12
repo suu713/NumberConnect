@@ -39,9 +39,7 @@ import {
 } from './game/levelOneStages';
 import {
   createLevelOneOneStages,
-  LEVEL_ONE_ONE_FOLLOWUP_HINT_DELAY_MS,
-  LEVEL_ONE_ONE_FOLLOWUP_HINT_END_INDEX,
-  LEVEL_ONE_ONE_FOLLOWUP_HINT_START_INDEX,
+  LEVEL_ONE_ONE_IDLE_HINT_DELAY_MS,
   LEVEL_ONE_ONE_LEVEL,
   LEVEL_ONE_ONE_LEVEL_ID,
   LEVEL_ONE_ONE_STAGE_DEFINITIONS,
@@ -227,6 +225,14 @@ window.addEventListener('resize', syncFixedUiScale);
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 const waitFor = (duration: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, duration));
+const LIFE_LOSS_DELAY_MS = 320;
+const LIFE_LOSS_ANIMATION_MS = 520;
+const LIFE_REVIVE_OVERLAY_FADE_MS = 180;
+const LIFE_REVIVE_LAUNCH_DELAY_MS = 140;
+const LIFE_REVIVE_FLIGHT_MS = 720;
+const LIFE_REVIVE_ROW_SPACING_PX = 38;
+const LIFE_REVIVE_HANDOFF_MS = 90;
+const LIFE_REVIVE_LANDING_MS = 320;
 const formatCompletionDuration = (durationMs: number): string => {
   const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
   const hours = Math.floor(totalSeconds / 3600);
@@ -401,6 +407,7 @@ type ArtworkTemplateLevelId = 1 | 2 | 3;
 type ArtworkLevelId = typeof LEVEL_ONE_ONE_LEVEL_ID | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 type CompendiumArtworkLevelId = 4 | 5 | 6;
 type PuzzleArtworkLevelId = 1 | 2 | 3;
+type FavoritesTab = 'album' | 'beads' | 'trophies';
 
 interface CompendiumArtworkDetails {
   title: string;
@@ -414,6 +421,15 @@ const COMPENDIUM_ARTWORK_DETAILS: Record<CompendiumArtworkLevelId, CompendiumArt
   5: { title: '苹果丰收', alt: '森林里的苹果丰收' },
   6: { title: '灯笼池塘', alt: '灯笼照亮的睡莲池塘' },
 };
+
+const CHALLENGE_TROPHIES = [
+  { title: '初次挑战', requirement: '完成 1 次每日挑战' },
+  { title: '连胜新星', requirement: '连续完成 3 天挑战' },
+  { title: '零失误', requirement: '无错误完成 1 次挑战' },
+  { title: '闪电通关', requirement: '60 秒内完成挑战' },
+  { title: '坚持不懈', requirement: '累计完成 7 次挑战' },
+  { title: '挑战大师', requirement: '累计完成 30 次挑战' },
+] as const;
 
 interface ArtworkCollectibleTheme {
   boardLabel: string;
@@ -1074,10 +1090,13 @@ class NumberConnectApp {
   private readonly endlessStartButton = query<HTMLButtonElement>('#endless-start-button');
   private readonly favoritesAlbumTab = query<HTMLButtonElement>('#favorites-album-tab');
   private readonly favoritesBeadTab = query<HTMLButtonElement>('#favorites-bead-tab');
+  private readonly favoritesTrophyTab = query<HTMLButtonElement>('#favorites-trophy-tab');
   private readonly favoritesAlbumPanel = query<HTMLElement>('#favorites-album-panel');
   private readonly favoritesBeadPanel = query<HTMLElement>('#favorites-bead-panel');
+  private readonly favoritesTrophyPanel = query<HTMLElement>('#favorites-trophy-panel');
   private readonly favoritesAlbumGrid = query<HTMLElement>('#favorites-album-grid');
   private readonly favoritesBeadGrid = query<HTMLElement>('#favorites-bead-grid');
+  private readonly favoritesTrophyGrid = query<HTMLElement>('#favorites-trophy-grid');
   private readonly favoritesSummaryTitle = query<HTMLElement>('#favorites-summary-title');
   private readonly favoritesSummaryCount = query<HTMLElement>('#favorites-summary-count');
   private readonly beadGalleryDialog = query<HTMLDialogElement>('#bead-gallery-dialog');
@@ -1115,6 +1134,8 @@ class NumberConnectApp {
   private levelPickerSource: LevelPickerSource = 'play-header';
   private resultContext: ResultContext = 'normal';
   private resultActionBusy = false;
+  private lifePresentationToken = 0;
+  private lifeLossSequence: Promise<void> = Promise.resolve();
   private currentRunStartedAt = performance.now();
   private currentRunCompletedAt?: number;
   private currentRunErrorCount = 0;
@@ -1146,7 +1167,7 @@ class NumberConnectApp {
   private dailyChallengeDateKey = formatDailyDateKey(new Date());
   private completedDailyChallenges = loadCompletedDailyChallenges();
   private dailyChallengeProfile?: EndlessStageSettings;
-  private favoritesTab: 'album' | 'beads' = 'album';
+  private favoritesTab: FavoritesTab = 'album';
   private activeNeighborhoodPreview: BoardNeighborhoodPreview | null = null;
   private manualTouchPreviewPosition?: { left: number; top: number };
   private touchPreviewDrag?: { pointerId: number; offsetX: number; offsetY: number };
@@ -1307,6 +1328,7 @@ class NumberConnectApp {
     this.endlessStartButton.addEventListener('click', () => void this.startEndlessMode());
     this.favoritesAlbumTab.addEventListener('click', () => this.setFavoritesTab('album'));
     this.favoritesBeadTab.addEventListener('click', () => this.setFavoritesTab('beads'));
+    this.favoritesTrophyTab.addEventListener('click', () => this.setFavoritesTab('trophies'));
     query('#compendium-artwork-close').addEventListener('click', () => this.compendiumArtworkDialog.close());
     this.compendiumArtworkDialog.addEventListener('click', (event) => {
       if (event.target === this.compendiumArtworkDialog) this.compendiumArtworkDialog.close();
@@ -2730,13 +2752,13 @@ class NumberConnectApp {
                 passiveQuestionIndex: 1,
                 passiveHintDelayMs: 3000,
                 passiveHintFlashCount: 3,
-                completionEmoji: '👏',
-                milestoneEmojis: [{ index: 6, emoji: '👍', placement: 'left' }],
+                milestoneEmojis: [
+                  { index: 1, emoji: '👏', placement: 'top-right' },
+                  { index: 6, emoji: '👍', placement: 'left' },
+                ],
                 instructionTitle: '补全缺失数字',
                 instructionBody: '观察周围数字，推断出空位中的数字，并连接',
-                completionIdleHintStartIndex: LEVEL_ONE_ONE_FOLLOWUP_HINT_START_INDEX,
-                completionIdleHintEndIndex: LEVEL_ONE_ONE_FOLLOWUP_HINT_END_INDEX,
-                completionIdleHintDelayMs: LEVEL_ONE_ONE_FOLLOWUP_HINT_DELAY_MS,
+                nextStepHintDelayMs: LEVEL_ONE_ONE_IDLE_HINT_DELAY_MS,
               }
             : undefined
         : undefined,
@@ -3781,19 +3803,233 @@ class NumberConnectApp {
   }
 
   private renderLives(): void {
+    this.lifePresentationToken += 1;
+    this.lifeLossSequence = Promise.resolve();
     if (this.playContext === 'editor-playtest') {
       this.livesLabel.hidden = false;
       this.livesLabel.textContent = `错误 × ${this.editorPlaytestErrorCount}`;
       this.livesLabel.setAttribute('aria-label', `错误次数 ${this.editorPlaytestErrorCount}`);
       return;
     }
+    this.syncLivesState();
+    this.renderLifeCounterValue(this.lives);
+  }
+
+  private syncLivesState(): void {
     if (this.mode === 'endless' && this.endlessSessionActive) {
       this.endlessLives = this.lives;
       this.recordEndlessProgress();
     }
     this.livesLabel.hidden = false;
-    this.livesLabel.textContent = formatLives(this.lives);
     this.livesLabel.setAttribute('aria-label', `生命值 ${this.lives}`);
+  }
+
+  private renderLifeCounterValue(livesValue: number, keepEmptySlots = false): void {
+    const lives = Math.max(0, Math.floor(livesValue));
+    if ((lives === 0 && !keepEmptySlots) || lives > 3) {
+      this.livesLabel.textContent = formatLives(lives);
+      return;
+    }
+
+    const hearts = Array.from({ length: 3 }, (_, index) => {
+      const heart = document.createElement('span');
+      heart.className = 'life-counter-heart';
+      heart.textContent = '♥';
+      heart.setAttribute('aria-hidden', 'true');
+      if (index >= lives) heart.classList.add('is-empty');
+      return heart;
+    });
+    this.livesLabel.replaceChildren(...hearts);
+  }
+
+  private async animateLifeLoss(
+    previousLives: number,
+    remainingLives: number,
+    token: number,
+  ): Promise<void> {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || previousLives > 3 || previousLives <= 0) {
+      if (token === this.lifePresentationToken) {
+        this.renderLifeCounterValue(remainingLives);
+      }
+      return;
+    }
+
+    await waitFor(LIFE_LOSS_DELAY_MS);
+    if (token !== this.lifePresentationToken) return;
+
+    let hearts = Array.from(
+      this.livesLabel.querySelectorAll<HTMLElement>('.life-counter-heart'),
+    );
+    let heart = hearts[previousLives - 1];
+    if (!heart || heart.classList.contains('is-empty')) {
+      this.renderLifeCounterValue(previousLives);
+      hearts = Array.from(
+        this.livesLabel.querySelectorAll<HTMLElement>('.life-counter-heart'),
+      );
+      heart = hearts[previousLives - 1];
+    }
+    if (!heart) {
+      this.renderLifeCounterValue(remainingLives);
+      return;
+    }
+
+    void heart.offsetWidth;
+    heart.classList.add('is-losing');
+
+    await waitFor(LIFE_LOSS_ANIMATION_MS);
+    if (token === this.lifePresentationToken) {
+      this.renderLifeCounterValue(remainingLives);
+    }
+  }
+
+  private async playReviveHeartFlight(
+    source: { x: number; y: number },
+    flightLayer: HTMLElement,
+    target: HTMLElement,
+    index: number,
+    token: number,
+  ): Promise<void> {
+    if (token !== this.lifePresentationToken) return;
+
+    const targetBounds = target.getBoundingClientRect();
+    if (targetBounds.width <= 0 || targetBounds.height <= 0) return;
+
+    const size = 38;
+    const flight = document.createElement('span');
+    flight.className = 'life-revive-flight';
+    flight.textContent = '♥';
+    flight.setAttribute('aria-hidden', 'true');
+    flight.style.left = `${source.x - size * .5}px`;
+    flight.style.top = `${source.y - size * .5}px`;
+    flightLayer.append(flight);
+
+    const targetX = targetBounds.left + targetBounds.width * .5;
+    const targetY = targetBounds.top + targetBounds.height * .5;
+    const deltaX = targetX - source.x;
+    const deltaY = targetY - source.y;
+    const fanX = (index - (REVIVE_LIFE_COUNT - 1) * .5) * 8;
+    const entryRotation = (index - (REVIVE_LIFE_COUNT - 1) * .5) * 5;
+    const approachRotation = (index - (REVIVE_LIFE_COUNT - 1) * .5) * 4;
+    const landingScale = Math.max(
+      .3,
+      Math.min(1, Math.max(targetBounds.width, targetBounds.height) / size),
+    );
+    const landingTransform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${landingScale}) rotate(0deg)`;
+    try {
+      const animation = flight.animate([
+        {
+          opacity: 0,
+          transform: `translate3d(0, 8px, 0) scale(.3) rotate(${entryRotation}deg)`,
+          filter: 'drop-shadow(0 4px 7px rgba(226,67,99,.2))',
+        },
+        {
+          offset: .18,
+          opacity: 1,
+          transform: `translate3d(0, -10px, 0) scale(1.28) rotate(${entryRotation}deg)`,
+          filter: 'drop-shadow(0 8px 13px rgba(226,67,99,.34))',
+        },
+        {
+          offset: .32,
+          opacity: 1,
+          transform: `translate3d(0, -13px, 0) scale(.94) rotate(${entryRotation * .45}deg)`,
+          filter: 'drop-shadow(0 6px 10px rgba(226,67,99,.26))',
+        },
+        {
+          offset: .46,
+          opacity: 1,
+          transform: 'translate3d(0, -13px, 0) scale(1.08) rotate(0deg)',
+          filter: 'drop-shadow(0 0 13px rgba(255,118,146,.58))',
+        },
+        {
+          offset: .52,
+          opacity: 1,
+          transform: 'translate3d(0, -13px, 0) scale(1) rotate(0deg)',
+          filter: 'drop-shadow(0 6px 9px rgba(226,67,99,.24))',
+        },
+        {
+          offset: .82,
+          opacity: 1,
+          transform: `translate3d(${deltaX * .84 + fanX}px, ${deltaY * .84 - 12}px, 0) scale(${Math.max(landingScale, .7)}) rotate(${approachRotation}deg)`,
+          filter: 'drop-shadow(0 5px 8px rgba(226,67,99,.22))',
+        },
+        {
+          opacity: 1,
+          transform: landingTransform,
+          filter: 'drop-shadow(0 1px 3px rgba(226,67,99,.18))',
+        },
+      ], {
+        duration: LIFE_REVIVE_FLIGHT_MS,
+        easing: 'cubic-bezier(.2,.78,.22,1)',
+        fill: 'forwards',
+      });
+      await animation.finished.catch(() => undefined);
+      if (token !== this.lifePresentationToken) return;
+
+      target.classList.remove('is-empty');
+      target.classList.add('is-reviving');
+      const handoff = flight.animate([
+        { opacity: 1, transform: landingTransform },
+        { opacity: 0, transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${landingScale * .76}) rotate(0deg)` },
+      ], {
+        duration: LIFE_REVIVE_HANDOFF_MS,
+        easing: 'ease-out',
+        fill: 'forwards',
+      });
+      await Promise.all([
+        handoff.finished.catch(() => undefined),
+        waitFor(LIFE_REVIVE_LANDING_MS),
+      ]);
+    } finally {
+      flight.remove();
+    }
+  }
+
+  private async playLifeReviveAnimation(
+    source: { x: number; y: number },
+    token: number,
+  ): Promise<void> {
+    this.renderLifeCounterValue(0, true);
+    await nextFrame();
+    if (token !== this.lifePresentationToken) return;
+    const targets = Array.from(
+      this.livesLabel.querySelectorAll<HTMLElement>('.life-counter-heart'),
+    ).slice(0, REVIVE_LIFE_COUNT);
+    const flightLayer = document.createElement('div');
+    flightLayer.className = 'life-revive-layer';
+    flightLayer.setAttribute('aria-hidden', 'true');
+    flightLayer.setAttribute('popover', 'manual');
+    document.body.append(flightLayer);
+    if (typeof flightLayer.showPopover === 'function') {
+      try {
+        flightLayer.showPopover();
+      } catch {
+        // The z-index fallback still keeps the animation above the game surface.
+      }
+    }
+    try {
+      await Promise.all(
+        targets.map((target, index) => {
+          const rowOffset = (index - (targets.length - 1) * .5) * LIFE_REVIVE_ROW_SPACING_PX;
+          return this.playReviveHeartFlight(
+            { x: source.x + rowOffset, y: source.y },
+            flightLayer,
+            target,
+            index,
+            token,
+          );
+        }),
+      );
+    } finally {
+      if (typeof flightLayer.hidePopover === 'function') {
+        try {
+          flightLayer.hidePopover();
+        } catch {
+          // The layer may already have left the top layer during teardown.
+        }
+      }
+      flightLayer.remove();
+    }
   }
 
   private recordEndlessProgress(): void {
@@ -3833,9 +4069,25 @@ class NumberConnectApp {
     }
     if (this.lives <= 0) return;
     this.currentRunErrorCount += 1;
+    const previousLives = this.lives;
     this.lives -= 1;
-    this.renderLives();
-    if (this.lives === 0) this.handleLifeDepleted();
+    const remainingLives = this.lives;
+    const token = this.lifePresentationToken;
+    this.syncLivesState();
+    if (remainingLives === 0) this.boardScene.setPaused(true);
+    this.lifeLossSequence = this.lifeLossSequence
+      .then(async () => {
+        if (token !== this.lifePresentationToken) return;
+        await this.animateLifeLoss(previousLives, remainingLives, token);
+        if (
+          remainingLives === 0
+          && this.lives === 0
+          && token === this.lifePresentationToken
+        ) {
+          this.handleLifeDepleted();
+        }
+      })
+      .catch(() => undefined);
   }
 
   private handleLifeDepleted(): void {
@@ -4692,7 +4944,7 @@ class NumberConnectApp {
     if (this.resultContext === 'endless-stage') {
       void this.advanceEndlessStage(true);
     } else if (this.resultContext === 'life-depleted') {
-      this.continueAfterFailureVideo();
+      void this.continueAfterFailureVideo();
     } else if (this.resultContext === 'collection') {
       this.nextCollectionLevel();
     } else if (this.resultContext === 'normal') {
@@ -4923,16 +5175,50 @@ class NumberConnectApp {
     this.restartCurrent();
   }
 
-  private continueAfterFailureVideo(): void {
-    this.lives = REVIVE_LIFE_COUNT;
-    this.renderLives();
+  private async continueAfterFailureVideo(): Promise<void> {
+    if (this.resultActionBusy || this.resultContext !== 'life-depleted') return;
+    this.resultActionBusy = true;
+    this.setResultActionsDisabled(true);
+    const source = {
+      x: window.innerWidth * .5,
+      y: window.innerHeight * .5,
+    };
     const placement = this.mode === 'endless' ? 'endless-life-depleted' : 'normal-life-depleted';
     this.videoViews.push(createVideoView(placement, this.mode === 'endless' ? this.stage : undefined));
     this.events.emit('video.rewarded', { placement, stage: this.mode === 'endless' ? this.stage : undefined });
     saveVideoViews(this.videoViews);
     this.renderVideoStats();
-    this.resultOverlay.hidden = true;
-    this.boardScene.setPaused(false);
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const token = this.lifePresentationToken + 1;
+    this.lifePresentationToken = token;
+    this.lifeLossSequence = Promise.resolve();
+    try {
+      if (!reducedMotion) {
+        const fade = this.resultOverlay.animate([
+          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: 'scale(.985)' },
+        ], {
+          duration: LIFE_REVIVE_OVERLAY_FADE_MS,
+          easing: 'ease-in',
+          fill: 'forwards',
+        });
+        await fade.finished.catch(() => undefined);
+        fade.cancel();
+      }
+      this.resultOverlay.hidden = true;
+      if (!reducedMotion) {
+        await waitFor(LIFE_REVIVE_LAUNCH_DELAY_MS);
+        await this.playLifeReviveAnimation(source, token);
+      }
+    } finally {
+      this.resultOverlay.hidden = true;
+      this.lives = REVIVE_LIFE_COUNT;
+      this.renderLives();
+      this.boardScene.setPaused(false);
+      this.resultActionBusy = false;
+      this.setResultActionsDisabled(false);
+    }
   }
 
   private restartCurrent(): void {
@@ -5358,19 +5644,24 @@ class NumberConnectApp {
     this.renderFavoritesScreen();
   }
 
-  private setFavoritesTab(tab: 'album' | 'beads'): void {
+  private setFavoritesTab(tab: FavoritesTab): void {
     this.favoritesTab = tab;
     this.renderFavoritesScreen();
   }
 
   private renderFavoritesScreen(): void {
     const albumActive = this.favoritesTab === 'album';
+    const beadActive = this.favoritesTab === 'beads';
+    const trophyActive = this.favoritesTab === 'trophies';
     this.favoritesAlbumTab.classList.toggle('is-active', albumActive);
-    this.favoritesBeadTab.classList.toggle('is-active', !albumActive);
+    this.favoritesBeadTab.classList.toggle('is-active', beadActive);
+    this.favoritesTrophyTab.classList.toggle('is-active', trophyActive);
     this.favoritesAlbumTab.setAttribute('aria-selected', String(albumActive));
-    this.favoritesBeadTab.setAttribute('aria-selected', String(!albumActive));
+    this.favoritesBeadTab.setAttribute('aria-selected', String(beadActive));
+    this.favoritesTrophyTab.setAttribute('aria-selected', String(trophyActive));
     this.favoritesAlbumPanel.hidden = !albumActive;
-    this.favoritesBeadPanel.hidden = albumActive;
+    this.favoritesBeadPanel.hidden = !beadActive;
+    this.favoritesTrophyPanel.hidden = !trophyActive;
 
     const collectionTotal = this.collectionLevelCount();
     const collectionCompleted = Math.min(this.collectionCompletedCount, collectionTotal);
@@ -5382,12 +5673,15 @@ class NumberConnectApp {
     const beadCompleted = this.beadPatterns.filter((pattern) => this.completedBeadPatternIds.has(pattern.id)).length;
     const current = albumActive
       ? { completed: albumCompleted, total: albumTotal, title: '画作图鉴' }
-      : { completed: beadCompleted, total: this.beadPatterns.length, title: '拼豆图鉴' };
+      : beadActive
+        ? { completed: beadCompleted, total: this.beadPatterns.length, title: '拼豆图鉴' }
+        : { completed: 0, total: CHALLENGE_TROPHIES.length, title: '挑战奖杯' };
     const count = `${current.completed} / ${current.total}`;
     this.favoritesSummaryCount.textContent = count;
     this.favoritesSummaryTitle.textContent = current.title;
     this.renderFavoriteAlbumGrid(collectionTotal, collectionCompleted);
     this.renderFavoriteBeadGrid();
+    this.renderFavoriteTrophyGrid();
   }
 
   private renderFavoriteAlbumGrid(total: number, completed: number): void {
@@ -5538,6 +5832,43 @@ class NumberConnectApp {
       return card;
     });
     this.favoritesBeadGrid.replaceChildren(...cards);
+  }
+
+  private renderFavoriteTrophyGrid(): void {
+    const cards = CHALLENGE_TROPHIES.map((trophy) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'favorite-card favorite-card--trophy is-locked';
+      card.disabled = true;
+      card.setAttribute('role', 'listitem');
+      card.setAttribute('aria-label', `${trophy.title}，未解锁，${trophy.requirement}`);
+
+      const art = document.createElement('span');
+      art.className = 'favorite-card__art';
+      const trophyIcon = document.createElement('span');
+      trophyIcon.className = 'favorite-card__trophy';
+      trophyIcon.setAttribute('aria-hidden', 'true');
+      trophyIcon.textContent = '🏆';
+      const lock = document.createElement('b');
+      lock.className = 'favorite-card__lock';
+      lock.textContent = '锁';
+      art.append(trophyIcon, lock);
+
+      const copy = document.createElement('span');
+      copy.className = 'favorite-card__copy';
+      const labels = document.createElement('span');
+      const name = document.createElement('strong');
+      name.textContent = trophy.title;
+      const requirement = document.createElement('small');
+      requirement.textContent = trophy.requirement;
+      labels.append(name, requirement);
+      const status = document.createElement('i');
+      status.textContent = '未解锁';
+      copy.append(labels, status);
+      card.append(art, copy);
+      return card;
+    });
+    this.favoritesTrophyGrid.replaceChildren(...cards);
   }
 
   private openCollectionMode(): void {
