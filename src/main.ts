@@ -6471,6 +6471,7 @@ class NumberConnectApp {
     const collected = Math.min(beads.length, displayCollected ?? this.beadProgress.collected);
     const beadOrder = new Map(beads.map((bead, index) => [`${bead.x},${bead.y}`, index]));
     const cells: HTMLElement[] = [];
+    const outlineCells: HTMLElement[] = [];
 
     for (let y = 0; y < pattern.height; y += 1) {
       for (let x = 0; x < pattern.width; x += 1) {
@@ -6483,8 +6484,13 @@ class NumberConnectApp {
           cell.dataset.beadOrder = String(order);
           cell.classList.add('is-target');
           cell.style.setProperty('--bead-color', color);
-          cell.title = `(${x}, ${y}) ${color}`;
           if (order < collected) cell.classList.add('is-filled');
+
+          const outlineCell = document.createElement('i');
+          outlineCell.className = 'bead-pattern-outline-cell';
+          outlineCell.style.gridColumn = String(x + 1);
+          outlineCell.style.gridRow = String(y + 1);
+          outlineCells.push(outlineCell);
         }
         cells.push(cell);
       }
@@ -6499,10 +6505,18 @@ class NumberConnectApp {
     const availableToEarn = Math.max(0, remaining - waitingInJar);
     const levelSize = this.levels.length > 0 ? this.createNormalLevel().solutionPath.length : 0;
     const nextReward = Math.min(availableToEarn, levelSize);
+    const outlineLayer = document.createElement('span');
+    outlineLayer.className = 'bead-pattern-outline-layer';
+    outlineLayer.setAttribute('aria-hidden', 'true');
+    outlineLayer.style.gridTemplateColumns = `repeat(${pattern.width}, 1fr)`;
+    outlineLayer.style.gridTemplateRows = `repeat(${pattern.height}, 1fr)`;
+    outlineLayer.replaceChildren(...outlineCells);
+    const boardWidth = Math.min(350, 540 * pattern.width / pattern.height);
+    this.beadBoard.style.setProperty('--bead-board-width', `${boardWidth.toFixed(1)}px`);
     this.beadBoard.style.gridTemplateColumns = `repeat(${pattern.width}, 1fr)`;
     this.beadBoard.style.gridTemplateRows = `repeat(${pattern.height}, 1fr)`;
     this.beadBoard.style.aspectRatio = `${pattern.width} / ${pattern.height}`;
-    this.beadBoard.replaceChildren(...cells);
+    this.beadBoard.replaceChildren(outlineLayer, ...cells);
     this.syncBeadCellSize(pattern);
     requestAnimationFrame(() => {
       if (this.beadPattern?.id === pattern.id) this.syncBeadCellSize(pattern);
