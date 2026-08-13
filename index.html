@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#fff4e3" />
     <meta name="description" content="Number Connect — 一笔连接所有数字的浏览器益智游戏" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Number Connect · 拼豆模式" />
+    <meta property="og:description" content="连接数字，收集拼豆，完成你的像素图案。" />
+    <meta property="og:image" content="https://number-connect-level-one.dgpalyer.chatgpt.site/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Number Connect · 拼豆模式" />
+    <meta name="twitter:description" content="连接数字，收集拼豆，完成你的像素图案。" />
+    <meta name="twitter:image" content="https://number-connect-level-one.dgpalyer.chatgpt.site/og.png" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Number Connect</title>
   </head>
@@ -492,16 +500,16 @@
       <section id="bead-screen" class="screen bead-screen" hidden aria-labelledby="bead-screen-title">
         <div id="bead-placement-overlay" class="bead-placement-overlay" aria-hidden="true" hidden></div>
         <header class="bead-screen-header">
-          <button id="bead-back-button" class="icon-button" type="button" aria-label="返回大厅">←</button>
+          <button id="bead-back-button" class="icon-button bead-back-button" type="button" aria-label="返回大厅"></button>
           <div>
             <h2 id="bead-screen-title">拼豆模式</h2>
           </div>
           <button id="bead-gallery-button" class="icon-button bead-gallery-entry" type="button" aria-label="打开拼豆图鉴">
-            <span aria-hidden="true">▦</span><b id="bead-gallery-count">0</b>
+            <span class="bead-gallery-icon" aria-hidden="true"></span><b id="bead-gallery-count" class="bead-visually-hidden">0</b>
           </button>
         </header>
         <div class="bead-screen-stage">
-          <div class="bead-pattern-heading">
+          <div class="bead-pattern-heading bead-visually-hidden">
             <div><h3 id="bead-pattern-name">橙色小猫</h3></div>
             <strong id="bead-progress-text">0 / 0</strong>
           </div>
@@ -512,11 +520,11 @@
             <span class="bead-jar-sparkles" aria-hidden="true">
               <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
             </span>
-            <strong><b id="bead-jar-count">0</b> 颗</strong>
-            <small>点击放 1 颗 · 长按连续放置</small>
+            <strong class="bead-visually-hidden"><b id="bead-jar-count">0</b> 颗</strong>
+            <small class="bead-visually-hidden">点击放 1 颗 · 长按连续放置</small>
           </button>
-          <div class="bead-progress-track" role="progressbar" aria-label="拼豆完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bead-progress-fill"></i></div>
-          <p id="bead-screen-status" class="bead-screen-status" aria-live="polite">正在读取拼豆图纸…</p>
+          <div class="bead-progress-track bead-visually-hidden" role="progressbar" aria-label="拼豆完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bead-progress-fill"></i></div>
+          <p id="bead-screen-status" class="bead-screen-status bead-visually-hidden" aria-live="polite">正在读取拼豆图纸…</p>
           <button id="bead-start-button" class="button bead-start-button" type="button">进入普通关卡</button>
         </div>
       </section>
