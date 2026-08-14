@@ -1,6 +1,7 @@
 import {
   BoardShape,
   DEFAULT_SETTINGS,
+  isCollectionPresentation,
   isGameplayMode,
   isInputMode,
   isTouchPreviewSize,
@@ -62,11 +63,15 @@ export const loadSettings = (): GameSettings => {
     const gameplayMode = isGameplayMode(stored.gameplayMode)
       ? stored.gameplayMode
       : DEFAULT_SETTINGS.gameplayMode;
+    const collectionPresentation = isCollectionPresentation(stored.collectionPresentation)
+      ? stored.collectionPresentation
+      : DEFAULT_SETTINGS.collectionPresentation;
     const showDifficultyScore = stored.showDifficultyScore === true;
     return {
       ...DEFAULT_SETTINGS,
       ...currentSettings,
       gameplayMode,
+      collectionPresentation,
       inputMode,
       uiTheme,
       touchPreviewSize,

@@ -371,32 +371,53 @@ const toJson = (pattern) => {
 
 const toSvg = (pattern) => {
   const cell = 14;
-  const beadSize = 13;
-  const beadOffset = (cell - beadSize) / 2;
+  const beadInset = 0.85;
+  const beadSize = cell - beadInset * 2;
   const padding = 14;
   const width = pattern.width * cell + padding * 2;
   const height = pattern.height * cell + padding * 2;
+  let minX = pattern.width;
+  let minY = pattern.height;
+  let maxX = -1;
+  let maxY = -1;
+  pattern.grid.forEach((row, y) => row.forEach((color, x) => {
+    if (!color) return;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }));
+  const artShiftX = maxX >= minX ? ((pattern.width - 1 - minX - maxX) / 2) * cell : 0;
+  const artShiftY = maxY >= minY ? ((pattern.height - 1 - minY - maxY) / 2) * cell : 0;
   const beads = [];
   for (let y = 0; y < pattern.height; y += 1) {
     for (let x = 0; x < pattern.width; x += 1) {
       const color = pattern.grid[y][x];
       if (!color) continue;
-      const left = padding + x * cell + beadOffset;
-      const top = padding + y * cell + beadOffset;
+      const left = padding + x * cell + artShiftX;
+      const top = padding + y * cell + artShiftY;
       beads.push(`<g transform="translate(${left} ${top})">`);
-      beads.push(`  <rect width="${beadSize}" height="${beadSize}" fill="${color}" mask="url(#bead-gem-mask)"/>`);
-      beads.push(`  <use href="#bead-gem-texture" opacity=".2"/>`);
+      beads.push(`  <rect width="${cell}" height="${cell}" fill="${color}" stroke="#241b25" stroke-opacity=".14" stroke-width=".4" shape-rendering="crispEdges"/>`);
+      beads.push(`  <g transform="translate(${beadInset} ${beadInset})" clip-path="url(#bead-inner-clip)">`);
+      beads.push(`    <rect width="${beadSize}" height="${beadSize}" rx="2.7" fill="${color}"/>`);
+      beads.push(`    <rect width="${beadSize}" height="${beadSize}" fill="url(#bead-depth)"/>`);
+      beads.push(`    <use href="#bead-gem-texture" opacity=".22"/>`);
+      beads.push('  </g>');
       beads.push('</g>');
     }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
   <defs>
     <image id="bead-gem-texture" href="${BEAD_GEM_DATA_URI}" width="${beadSize}" height="${beadSize}"/>
-    <mask id="bead-gem-mask" x="0" y="0" width="${beadSize}" height="${beadSize}" maskUnits="userSpaceOnUse" style="mask-type:alpha">
-      <use href="#bead-gem-texture"/>
-    </mask>
+    <clipPath id="bead-inner-clip"><rect width="${beadSize}" height="${beadSize}" rx="2.7"/></clipPath>
+    <linearGradient id="bead-depth" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".3"/>
+      <stop offset=".48" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#291b21" stop-opacity=".2"/>
+    </linearGradient>
   </defs>
-  <rect width="${width}" height="${height}" rx="22" fill="#0b1420"/>
+  <rect x="1.5" y="1.5" width="${width - 3}" height="${height - 3}" rx="22" fill="#e99b88"/>
+  <rect x="5" y="5" width="${width - 10}" height="${height - 10}" rx="18.5" fill="#fffdf2" stroke="#fff0d8" stroke-width="3"/>
   ${beads.join('\n  ')}
 </svg>
 `;

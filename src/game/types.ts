@@ -18,6 +18,9 @@ export type InputMode = typeof INPUT_MODES[number];
 export const GAMEPLAY_MODES = ['drawing', 'puzzle'] as const;
 export type GameplayMode = typeof GAMEPLAY_MODES[number];
 
+export const COLLECTION_PRESENTATIONS = ['normal', 'adjusted'] as const;
+export type CollectionPresentation = typeof COLLECTION_PRESENTATIONS[number];
+
 export const isTouchPreviewSize = (value: unknown): value is TouchPreviewSize => (
   typeof value === 'string' && (TOUCH_PREVIEW_SIZES as readonly string[]).includes(value)
 );
@@ -32,6 +35,10 @@ export const isInputMode = (value: unknown): value is InputMode => (
 
 export const isGameplayMode = (value: unknown): value is GameplayMode => (
   typeof value === 'string' && (GAMEPLAY_MODES as readonly string[]).includes(value)
+);
+
+export const isCollectionPresentation = (value: unknown): value is CollectionPresentation => (
+  typeof value === 'string' && (COLLECTION_PRESENTATIONS as readonly string[]).includes(value)
 );
 
 export const usesClickInput = (mode: InputMode): boolean => mode !== 'drag';
@@ -70,6 +77,7 @@ export interface GameSettings {
   selectedLevelId: number;
   selectedPuzzleLevelId: number;
   gameplayMode: GameplayMode;
+  collectionPresentation: CollectionPresentation;
   hiddenPercent: number;
   maxHiddenRun: number;
   maxVisibleRun: number;
@@ -233,6 +241,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   selectedLevelId: 1,
   selectedPuzzleLevelId: 1,
   gameplayMode: 'drawing',
+  collectionPresentation: 'normal',
   hiddenPercent: 35,
   maxHiddenRun: 3,
   maxVisibleRun: 4,
