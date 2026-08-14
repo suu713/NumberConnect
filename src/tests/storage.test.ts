@@ -44,6 +44,7 @@ describe('game settings migration', () => {
         targetCrossings: DEFAULT_SETTINGS.targetCrossings,
         selectedLevelId: 4,
         gameplayMode: DEFAULT_SETTINGS.gameplayMode,
+        collectionPresentation: DEFAULT_SETTINGS.collectionPresentation,
         selectedPuzzleLevelId: DEFAULT_SETTINGS.selectedPuzzleLevelId,
         showNextNumber: false,
         showDifficultyScore: false,
@@ -129,6 +130,22 @@ describe('game settings migration', () => {
         gameplayMode: DEFAULT_SETTINGS.gameplayMode,
         selectedPuzzleLevelId: 4,
       });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('loads a valid collection presentation and keeps legacy saves on normal', () => {
+    const getItem = vi.fn()
+      .mockReturnValueOnce(JSON.stringify({ collectionPresentation: 'adjusted' }))
+      .mockReturnValueOnce(JSON.stringify({ collectionPresentation: 'cinematic' }))
+      .mockReturnValueOnce('{}');
+    vi.stubGlobal('window', { localStorage: { getItem } });
+
+    try {
+      expect(loadSettings().collectionPresentation).toBe('adjusted');
+      expect(loadSettings().collectionPresentation).toBe('normal');
+      expect(loadSettings().collectionPresentation).toBe('normal');
     } finally {
       vi.unstubAllGlobals();
     }

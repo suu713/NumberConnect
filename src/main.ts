@@ -151,6 +151,7 @@ import {
 import {
   BoardShape,
   cellKey,
+  isCollectionPresentation,
   isGameplayMode,
   isInputMode,
   isTouchPreviewSize,
@@ -162,6 +163,7 @@ import {
   type BoardHoldScore,
   type BoardSessionInput,
   type Cell,
+  type CollectionPresentation,
   type EndlessStageSettings,
   type GameMode,
   type GameSettings,
@@ -1033,6 +1035,7 @@ class NumberConnectApp {
   private readonly touchPreviewSizeControl = query<HTMLElement>('#touch-preview-size');
   private readonly inputModeControl = query<HTMLElement>('#settings-input-mode');
   private readonly gameplayModeControl = query<HTMLElement>('#settings-gameplay-mode');
+  private readonly collectionPresentationControl = query<HTMLElement>('#settings-collection-presentation');
   private readonly uiThemeControl = query<HTMLElement>('#settings-theme');
   private readonly resultOverlay = query<HTMLElement>('#result-overlay');
   private readonly resultTitle = query<HTMLElement>('#result-title');
@@ -2162,6 +2165,21 @@ class NumberConnectApp {
       'input[name="gameplay-mode"]',
     ).forEach((input) => {
       input.checked = input.value === mode;
+    });
+  }
+
+  private selectedCollectionPresentation(): CollectionPresentation {
+    const value = this.collectionPresentationControl.querySelector<HTMLInputElement>(
+      'input[name="collection-presentation"]:checked',
+    )?.value;
+    return isCollectionPresentation(value) ? value : 'normal';
+  }
+
+  private setCollectionPresentationControl(presentation: CollectionPresentation): void {
+    this.collectionPresentationControl.querySelectorAll<HTMLInputElement>(
+      'input[name="collection-presentation"]',
+    ).forEach((input) => {
+      input.checked = input.value === presentation;
     });
   }
 
@@ -4514,6 +4532,298 @@ class NumberConnectApp {
     ]);
   }
 
+  private async playAdjustedPaletteAbsorption(
+    run: ArtworkStageRun,
+    arrivalDelays: readonly number[],
+    particleCount: number,
+    target: DOMRect,
+    targetElement: HTMLElement,
+    releaseTarget: ClientPoint,
+  ): Promise<void> {
+    if (
+      this.activeArtworkStageRun() !== run
+      || arrivalDelays.length === 0
+      || particleCount === 0
+      || target.width <= 0
+      || target.height <= 0
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) return;
+
+    const targetX = target.left + target.width * .5;
+    const targetY = target.top + target.height * .5;
+    const orderedArrivals = [...arrivalDelays]
+      .map((delay) => Math.max(0, delay))
+      .sort((left, right) => left - right);
+    const lastArrival = orderedArrivals[orderedArrivals.length - 1] ?? 0;
+    const pulseCount = Math.max(2, Math.min(4, Math.ceil(particleCount / 14)));
+    const feedback = document.createElement('span');
+    const glow = document.createElement('i');
+    const arc = document.createElement('i');
+    const feedbackSize = Math.max(68, Math.min(86, Math.max(target.width, target.height) + 14));
+    feedback.className = 'adjusted-collection-target-feedback';
+    feedback.setAttribute('aria-hidden', 'true');
+    feedback.style.left = `${targetX}px`;
+    feedback.style.top = `${targetY}px`;
+    feedback.style.setProperty('--feedback-size', `${feedbackSize}px`);
+    glow.className = 'adjusted-collection-target-feedback__glow';
+    arc.className = 'adjusted-collection-target-feedback__arc';
+    feedback.append(glow, arc);
+    document.body.append(feedback);
+
+    const icon = targetElement;
+    const feedbackDuration = Math.max(660, lastArrival + 460);
+    const arcAnimation = arc.animate([
+      { opacity: 0, transform: 'rotate(-42deg) scale(.82)' },
+      { offset: .12, opacity: .9, transform: 'rotate(18deg) scale(.96)' },
+      { offset: .78, opacity: 1, transform: 'rotate(310deg) scale(1)' },
+      { opacity: 0, transform: 'rotate(430deg) scale(1.08)' },
+    ], {
+      duration: feedbackDuration,
+      easing: 'cubic-bezier(.2,.62,.24,1)',
+      fill: 'both',
+    });
+    const glowAnimation = glow.animate([
+      { opacity: 0, transform: 'scale(.72)' },
+      { offset: .2, opacity: .34, transform: 'scale(.94)' },
+      { offset: .76, opacity: .58, transform: 'scale(1.05)' },
+      { opacity: 0, transform: 'scale(1.24)' },
+    ], {
+      duration: feedbackDuration,
+      easing: 'cubic-bezier(.22,.68,.24,1)',
+      fill: 'both',
+    });
+
+    let releaseLayer: HTMLElement | undefined;
+    let iconRelease: Animation | undefined;
+    try {
+      const pulseDelays = Array.from({ length: pulseCount }, (_, pulseIndex) => {
+        const arrivalIndex = Math.min(
+          orderedArrivals.length - 1,
+          Math.max(0, Math.ceil((pulseIndex + 1) * orderedArrivals.length / pulseCount) - 1),
+        );
+        return orderedArrivals[arrivalIndex] ?? 0;
+      });
+      const pulses = pulseDelays.map(async (delay, pulseIndex) => {
+        await waitFor(delay);
+        if (!feedback.isConnected || this.activeArtworkStageRun() !== run) return;
+        const ripple = document.createElement('b');
+        ripple.className = 'adjusted-collection-target-ripple';
+        feedback.append(ripple);
+        const rippleAnimation = ripple.animate([
+          { opacity: 0, transform: 'scale(.64)' },
+          { offset: .22, opacity: .68 - pulseIndex * .07, transform: 'scale(.82)' },
+          { opacity: 0, transform: `scale(${1.18 + pulseIndex * .04})` },
+        ], {
+          duration: 280 + pulseIndex * 18,
+          easing: 'cubic-bezier(.18,.72,.2,1)',
+          fill: 'both',
+        });
+        await rippleAnimation.finished.catch(() => undefined);
+        ripple.remove();
+      });
+      await Promise.all([
+        waitFor(lastArrival + 18),
+        ...pulses,
+      ]);
+      if (this.activeArtworkStageRun() !== run) return;
+
+      iconRelease = icon.animate([
+        { transform: 'translateY(0) rotate(0deg) scale(1)', filter: 'brightness(1) saturate(1)' },
+        {
+          offset: .18,
+          transform: 'translateY(2px) rotate(-5deg) scale(.94)',
+          filter: 'brightness(1.04) saturate(1.08)',
+        },
+        {
+          offset: .5,
+          transform: 'translateY(-3px) rotate(6deg) scale(1.09)',
+          filter: 'brightness(1.12) saturate(1.16)',
+        },
+        {
+          offset: .76,
+          transform: 'translateY(1px) rotate(-2deg) scale(.99)',
+          filter: 'brightness(1.04) saturate(1.08)',
+        },
+        { transform: 'translateY(0) rotate(0deg) scale(1)', filter: 'brightness(1) saturate(1)' },
+      ], {
+        duration: 430,
+        easing: 'cubic-bezier(.2,.74,.22,1)',
+        fill: 'both',
+      });
+
+      releaseLayer = document.createElement('span');
+      releaseLayer.className = 'adjusted-collection-target-release';
+      releaseLayer.setAttribute('aria-hidden', 'true');
+      releaseLayer.style.left = `${targetX}px`;
+      releaseLayer.style.top = `${targetY}px`;
+      document.body.append(releaseLayer);
+      const directionX = releaseTarget.x - targetX;
+      const directionY = releaseTarget.y - targetY;
+      const directionLength = Math.max(1, Math.hypot(directionX, directionY));
+      const unitX = directionX / directionLength;
+      const unitY = directionY / directionLength;
+      const perpendicularX = -unitY;
+      const perpendicularY = unitX;
+      const releaseColors = ['#5bc5e7', '#76d9c5', '#ffd36b', '#f39b72', '#8dc7ef', '#b7d97e', '#72d4e8'];
+      const releaseAnimations = releaseColors.map((color, index) => {
+        const drop = document.createElement('i');
+        const fan = index - (releaseColors.length - 1) * .5;
+        const travel = 28 + index % 3 * 9;
+        const sideTravel = fan * 5.5;
+        const endX = unitX * travel + perpendicularX * sideTravel;
+        const endY = unitY * travel + perpendicularY * sideTravel;
+        drop.style.setProperty('--drop-color', color);
+        drop.style.setProperty('--drop-size', `${4.5 + index % 3 * 1.25}px`);
+        releaseLayer!.append(drop);
+        return drop.animate([
+          { opacity: 0, transform: 'translate(-50%, -50%) scale(.36)' },
+          {
+            offset: .2,
+            opacity: .9,
+            transform: `translate(calc(-50% + ${unitX * 5}px), calc(-50% + ${unitY * 5}px)) scale(1)`,
+          },
+          {
+            opacity: 0,
+            transform: `translate(calc(-50% + ${endX}px), calc(-50% + ${endY}px)) scale(.18)`,
+          },
+        ], {
+          delay: index * 18,
+          duration: 350 + index % 3 * 45,
+          easing: 'cubic-bezier(.18,.68,.22,1)',
+          fill: 'both',
+        });
+      });
+      await Promise.allSettled([
+        iconRelease.finished,
+        ...releaseAnimations.map((animation) => animation.finished),
+      ]);
+    } finally {
+      iconRelease?.cancel();
+      arcAnimation.cancel();
+      glowAnimation.cancel();
+      releaseLayer?.remove();
+      feedback.remove();
+    }
+  }
+
+  private async playAdjustedArtworkMosaicParticleFlight(
+    overlay: HTMLElement,
+    particles: readonly ArtworkMosaicParticle[],
+    target: DOMRect,
+    targetElement: HTMLElement,
+    run: ArtworkStageRun,
+    stageIndex: number,
+  ): Promise<void> {
+    const targetX = target.left + target.width * .5;
+    const targetY = target.top + target.height * .5;
+    const sourceBounds = overlay.getBoundingClientRect();
+    const releaseTarget = {
+      x: sourceBounds.left + sourceBounds.width * .5,
+      y: sourceBounds.top + sourceBounds.height * .58,
+    };
+    overlay.classList.add('is-particle-absorbing');
+    void overlay.offsetWidth;
+
+    const pathSpan = Math.max(1, particles.length - 1);
+    const scheduledAnimations = particles.map(({ element, pathIndex, position }) => {
+      const deltaX = targetX - position.x;
+      const deltaY = targetY - position.y;
+      const direction = (pathIndex + stageIndex) % 2 === 0 ? 1 : -1;
+      const wave = pathIndex / pathSpan;
+      const delay = Math.max(0, Math.round(wave * 218 + (pathIndex % 4 - 1.5) * 4));
+      const duration = 760 + pathIndex * 29 % 130;
+      const liftX = direction * (5 + pathIndex % 5 * 2.2);
+      const liftY = 9 + pathIndex % 7 * 1.7;
+      const arcX = direction * (18 + pathIndex % 4 * 5);
+      const arcY = 28 + pathIndex % 5 * 7;
+      const rotation = direction * (26 + pathIndex * 11 % 38);
+      const startedAt = performance.now();
+      const animation = element.animate([
+        {
+          opacity: 1,
+          transform: 'translate(-50%, -50%) scale(1) rotateY(0deg) rotate(0deg)',
+          borderRadius: '50%',
+          borderColor: 'rgba(255,255,255,.68)',
+          boxShadow: '0 3px 8px rgba(36,94,117,.14)',
+          filter: 'saturate(1) brightness(1)',
+          easing: 'cubic-bezier(.22,.68,.24,1)',
+        },
+        {
+          offset: .14,
+          opacity: 1,
+          transform: `translate(calc(-50% + ${liftX * .25}px), calc(-50% - ${liftY * .2}px)) scale(.84) rotate(${direction * 3}deg)`,
+          borderRadius: '50%',
+          borderColor: 'rgba(255,255,255,.66)',
+          boxShadow: '0 3px 8px rgba(36,94,117,.17)',
+          filter: 'saturate(1.03) brightness(1.02)',
+          easing: 'cubic-bezier(.24,.1,.2,1)',
+        },
+        {
+          offset: .29,
+          opacity: 1,
+          transform: `translate(calc(-50% + ${liftX}px), calc(-50% - ${liftY}px)) scale(.18) rotate(${rotation * .18}deg)`,
+          borderRadius: '50%',
+          borderColor: 'rgba(255,255,255,.58)',
+          boxShadow: '0 2px 7px rgba(43,127,157,.24)',
+          filter: 'saturate(1.08) brightness(1.05)',
+          easing: 'cubic-bezier(.2,.5,.22,1)',
+        },
+        {
+          offset: .68,
+          opacity: .96,
+          transform: `translate(calc(-50% + ${deltaX * .64 + arcX}px), calc(-50% + ${deltaY * .64 - arcY}px)) scale(.13) rotate(${rotation}deg)`,
+          borderRadius: '50%',
+          borderColor: 'rgba(255,255,255,.5)',
+          boxShadow: '0 2px 6px rgba(43,127,157,.19)',
+          filter: 'saturate(1.13) brightness(1.08)',
+          easing: 'cubic-bezier(.18,.52,.22,1)',
+        },
+        {
+          offset: .91,
+          opacity: .88,
+          transform: `translate(calc(-50% + ${deltaX * .92 + direction * 4}px), calc(-50% + ${deltaY * .92 - 4}px)) scale(.082) rotate(${rotation * 1.22}deg)`,
+          borderRadius: '50%',
+          borderColor: 'rgba(255,255,255,.54)',
+          boxShadow: '0 1px 4px rgba(43,127,157,.16)',
+          filter: 'saturate(1.18) brightness(1.12)',
+          easing: 'cubic-bezier(.18,.6,.22,1)',
+        },
+        {
+          opacity: 0,
+          transform: `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px)) scale(.022) rotate(${rotation * 1.34}deg)`,
+          borderRadius: '50%',
+          borderColor: 'rgba(255,255,255,.62)',
+          boxShadow: '0 1px 3px rgba(43,127,157,.1)',
+          filter: 'saturate(1.2) brightness(1.15)',
+        },
+      ], {
+        delay,
+        duration,
+        easing: 'linear',
+        fill: 'forwards',
+      });
+      return {
+        animation,
+        arrivalAt: startedAt + delay + duration,
+      };
+    });
+
+    const feedbackReferenceTime = performance.now();
+    await Promise.all([
+      Promise.allSettled(
+        scheduledAnimations.map(({ animation }) => animation.finished),
+      ),
+      this.playAdjustedPaletteAbsorption(
+        run,
+        scheduledAnimations.map(({ arrivalAt }) => arrivalAt - feedbackReferenceTime),
+        particles.length,
+        target,
+        targetElement,
+        releaseTarget,
+      ),
+    ]);
+  }
+
   private async collectStageMosaic(run: ArtworkStageRun | PuzzleStageRun): Promise<void> {
     const puzzleRun = this.puzzleStageRun === run ? this.puzzleStageRun : undefined;
     const artworkRun = puzzleRun ? undefined : run as ArtworkStageRun;
@@ -4522,6 +4832,8 @@ class NumberConnectApp {
     } else if (!artworkRun || this.activeArtworkStageRun() !== artworkRun) {
       return;
     }
+    const adjustedCollection = artworkRun !== undefined
+      && this.settings.collectionPresentation === 'adjusted';
     const stage = run.stages[run.index];
     const artworkLevelId = puzzleRun
       ? (puzzleRun.levelId + 3) as ArtworkLevelId
@@ -4592,6 +4904,7 @@ class NumberConnectApp {
     const bottom = Math.max(...cells.map(({ position }) => position.y)) + mosaicHeight * 0.5;
     const overlay = document.createElement('div');
     overlay.className = 'level-three-stage-mosaic-flight';
+    overlay.classList.toggle('is-adjusted-collection', adjustedCollection);
     overlay.setAttribute('aria-hidden', 'true');
     overlay.style.left = `${left}px`;
     overlay.style.top = `${top}px`;
@@ -4604,7 +4917,7 @@ class NumberConnectApp {
       const tile = document.createElement('span');
       const number = document.createElement('b');
       const spatialIndex = cell.y * stage.columns + cell.x;
-      const delay = spatialIndex * 15;
+      const delay = adjustedCollection ? pathIndex * 8 : spatialIndex * 15;
       maximumDelay = Math.max(maximumDelay, delay);
       tile.className = 'level-three-stage-mosaic-tile';
       tile.style.setProperty('--tile-x', `${position.x - left}px`);
@@ -4640,6 +4953,7 @@ class NumberConnectApp {
 
     document.body.append(overlay);
     this.gameHost.classList.add('is-stage-mosaic-collecting');
+    this.gameHost.classList.toggle('is-adjusted-collection', adjustedCollection);
     void overlay.offsetWidth;
     overlay.classList.add('is-forming');
     const companionFlight = (
@@ -4651,7 +4965,7 @@ class NumberConnectApp {
 
     try {
       await Promise.all([
-        waitFor(maximumDelay + 470),
+        waitFor(maximumDelay + (adjustedCollection ? 270 : 470)),
         companionFlight,
       ]);
       const targetElement = puzzleRun
@@ -4663,13 +4977,30 @@ class NumberConnectApp {
             ) ?? this.levelThreeArtworkPaletteProgress;
       const target = targetElement.getBoundingClientRect();
       if (artworkRun) {
-        await this.playArtworkMosaicParticleFlight(
-          overlay,
-          artworkParticles,
-          target,
-          artworkRun,
-          run.index,
-        );
+        if (adjustedCollection) {
+          const paletteTargetElement = this.levelThreeArtworkPaletteProgress.querySelector<HTMLElement>(
+            '.level-three-artwork-palette-progress-icon',
+          ) ?? this.levelThreeArtworkPaletteProgress;
+          const paletteTarget = paletteTargetElement.getBoundingClientRect();
+          await this.playAdjustedArtworkMosaicParticleFlight(
+            overlay,
+            artworkParticles,
+            paletteTarget.width > 0 && paletteTarget.height > 0 ? paletteTarget : target,
+            paletteTarget.width > 0 && paletteTarget.height > 0
+              ? paletteTargetElement
+              : targetElement,
+            artworkRun,
+            run.index,
+          );
+        } else {
+          await this.playArtworkMosaicParticleFlight(
+            overlay,
+            artworkParticles,
+            target,
+            artworkRun,
+            run.index,
+          );
+        }
       } else {
         const source = overlay.getBoundingClientRect();
         const deltaX = target.left + target.width * 0.5 - (source.left + source.width * 0.5);
@@ -4701,10 +5032,10 @@ class NumberConnectApp {
       completeStage();
       const skipsPostMosaicHold = artworkRun?.levelId === LEVEL_ONE_ONE_LEVEL_ID
         && artworkRun.index === 0;
-      await waitFor(puzzleRun ? 30 : skipsPostMosaicHold ? 0 : 320);
+      await waitFor(puzzleRun ? 30 : skipsPostMosaicHold ? 0 : adjustedCollection ? 150 : 320);
     } finally {
       overlay.remove();
-      this.gameHost.classList.remove('is-stage-mosaic-collecting');
+      this.gameHost.classList.remove('is-stage-mosaic-collecting', 'is-adjusted-collection');
     }
   }
 
@@ -5419,6 +5750,7 @@ class NumberConnectApp {
       : String(selectedLevelId);
     this.settingsSelectedLevel.textContent = `关卡 ${selectedLabel} ›`;
     this.setGameplayModeControl(this.settings.gameplayMode);
+    this.setCollectionPresentationControl(this.settings.collectionPresentation);
     this.setInputModeControl(this.settings.inputMode);
     query<HTMLInputElement>('#settings-next').checked = this.settings.showNextNumber;
     query<HTMLInputElement>('#settings-difficulty-score').checked = this.settings.showDifficultyScore;
@@ -5481,6 +5813,7 @@ class NumberConnectApp {
   private applySettingsChange(): void {
     const previousGameplayMode = this.settings.gameplayMode;
     this.settings.gameplayMode = this.selectedGameplayMode();
+    this.settings.collectionPresentation = this.selectedCollectionPresentation();
     this.settings.inputMode = this.selectedInputMode();
     this.settings.showNextNumber = query<HTMLInputElement>('#settings-next').checked;
     this.settings.showDifficultyScore = query<HTMLInputElement>('#settings-difficulty-score').checked;
@@ -6424,7 +6757,7 @@ class NumberConnectApp {
     const total = orderedBeads(this.beadPattern).length;
     const collected = Math.min(total, this.beadProgress.collected);
     const percent = total === 0 ? 100 : Math.round(collected / total * 100);
-    this.beadProgressText.textContent = `${collected} / ${total}`;
+    this.beadProgressText.textContent = `${collected}/${total}`;
     this.beadProgressFill.style.width = `${percent}%`;
     this.beadProgressFill.parentElement?.setAttribute('aria-valuenow', String(percent));
     this.beadBoard.setAttribute(
@@ -6456,7 +6789,22 @@ class NumberConnectApp {
     const columnTrack = (contentWidth - columnGap * Math.max(0, pattern.width - 1)) / pattern.width;
     const rowTrack = (contentHeight - rowGap * Math.max(0, pattern.height - 1)) / pattern.height;
     const dotSize = Math.max(1, Math.min(columnTrack, rowTrack));
+    let minX = pattern.width;
+    let minY = pattern.height;
+    let maxX = -1;
+    let maxY = -1;
+    pattern.data.forEach((row, y) => row.forEach((color, x) => {
+      if (!color) return;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }));
+    const shiftColumns = maxX >= minX ? (pattern.width - 1 - minX - maxX) / 2 : 0;
+    const shiftRows = maxY >= minY ? (pattern.height - 1 - minY - maxY) / 2 : 0;
     this.beadBoard.style.setProperty('--bead-dot-size', `${dotSize.toFixed(3)}px`);
+    this.beadBoard.style.setProperty('--bead-art-shift-x', `${(shiftColumns * dotSize).toFixed(3)}px`);
+    this.beadBoard.style.setProperty('--bead-art-shift-y', `${(shiftRows * dotSize).toFixed(3)}px`);
   }
 
   private renderBeadScreen(_animateFrom?: number, message?: string, displayCollected?: number): void {
@@ -6511,7 +6859,7 @@ class NumberConnectApp {
     outlineLayer.style.gridTemplateColumns = `repeat(${pattern.width}, 1fr)`;
     outlineLayer.style.gridTemplateRows = `repeat(${pattern.height}, 1fr)`;
     outlineLayer.replaceChildren(...outlineCells);
-    const boardWidth = Math.min(350, 540 * pattern.width / pattern.height);
+    const boardWidth = Math.min(326, 380 * pattern.width / pattern.height);
     this.beadBoard.style.setProperty('--bead-board-width', `${boardWidth.toFixed(1)}px`);
     this.beadBoard.style.gridTemplateColumns = `repeat(${pattern.width}, 1fr)`;
     this.beadBoard.style.gridTemplateRows = `repeat(${pattern.height}, 1fr)`;
@@ -6523,7 +6871,7 @@ class NumberConnectApp {
     });
     this.beadBoard.setAttribute('aria-label', `${pattern.width}乘${pattern.height}${pattern.name}拼豆图纸，已完成${percent}%`);
     this.beadPatternName.textContent = pattern.name;
-    this.beadProgressText.textContent = `${collected} / ${beads.length}`;
+    this.beadProgressText.textContent = `${collected}/${beads.length}`;
     this.beadProgressFill.style.width = `${percent}%`;
     const progressbar = this.beadProgressFill.parentElement;
     progressbar?.setAttribute('aria-valuenow', String(percent));
