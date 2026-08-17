@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { areNeighborCells } from './topology';
 import {
   createPuzzleStages,
+  PUZZLE_ARTWORK_LEVEL_COUNT,
   PUZZLE_LEVEL_COUNT,
   PUZZLE_STAGE_DEFINITIONS,
   PUZZLE_TOTAL,
@@ -13,6 +14,10 @@ import {
 import { cellKey } from './types';
 
 describe('puzzle stages', () => {
+  it('provides progress artwork for every puzzle level', () => {
+    expect(PUZZLE_ARTWORK_LEVEL_COUNT).toBe(PUZZLE_LEVEL_COUNT);
+  });
+
   it('creates the first three levels with four stages sized 9 + 16 + 16 + 25', () => {
     const expectedSizes = PUZZLE_STAGE_DEFINITIONS.map(({ columns, rows }) => [columns, rows]);
     const expectedCapacities = [9, 16, 16, 25];

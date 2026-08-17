@@ -1,7 +1,6 @@
 import {
   BoardShape,
   DEFAULT_SETTINGS,
-  isCollectionPresentation,
   isGameplayMode,
   isInputMode,
   isTouchPreviewSize,
@@ -14,7 +13,13 @@ import { decodeCompactLevelCollection } from './levelDataFormat';
 const SETTINGS_KEY = 'number-connect.settings.v1';
 const LEVEL_COLLECTION_KEY = 'number-connect.level-collection.v3';
 const STORYBOOK_ARTWORK_KEY = 'number-connect.storybook-artworks.v1';
+const COIN_WALLET_KEY = 'number-connect.coin-wallet.v1';
 const STORYBOOK_ARTWORK_LEVEL_IDS = new Set([4, 5, 6]);
+
+export interface CoinWallet {
+  balance: number;
+  rewardedLevelKeys: string[];
+}
 
 const hasStorage = (): boolean => typeof window !== 'undefined' && 'localStorage' in window;
 
@@ -50,9 +55,17 @@ export const loadSettings = (): GameSettings => {
   if (!hasStorage()) return { ...DEFAULT_SETTINGS };
   try {
     const stored = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as (
-      Partial<GameSettings> & { touchPreviewEnabled?: boolean }
+      Partial<GameSettings> & {
+        touchPreviewEnabled?: boolean;
+        collectionPresentation?: unknown;
+      }
     );
-    const { touchPreviewEnabled, ...currentSettings } = stored;
+    const {
+      touchPreviewEnabled,
+      collectionPresentation: legacyCollectionPresentation,
+      ...currentSettings
+    } = stored;
+    void legacyCollectionPresentation;
     const touchPreviewSize = isTouchPreviewSize(stored.touchPreviewSize)
       ? stored.touchPreviewSize
       : touchPreviewEnabled === false
@@ -63,15 +76,11 @@ export const loadSettings = (): GameSettings => {
     const gameplayMode = isGameplayMode(stored.gameplayMode)
       ? stored.gameplayMode
       : DEFAULT_SETTINGS.gameplayMode;
-    const collectionPresentation = isCollectionPresentation(stored.collectionPresentation)
-      ? stored.collectionPresentation
-      : DEFAULT_SETTINGS.collectionPresentation;
     const showDifficultyScore = stored.showDifficultyScore === true;
     return {
       ...DEFAULT_SETTINGS,
       ...currentSettings,
       gameplayMode,
-      collectionPresentation,
       inputMode,
       uiTheme,
       touchPreviewSize,
@@ -153,6 +162,51 @@ export const saveCompletedArtworkLevelIds = (levelIds: ReadonlySet<number>): voi
     );
   } catch {
     // Storybook progress remains available for the current session when storage is unavailable.
+  }
+};
+
+const normalizeCoinBalance = (value: unknown): number => {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return 0;
+  return Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(numericValue)));
+};
+
+const isRewardedLevelKey = (value: unknown): value is string => (
+  typeof value === 'string'
+  && /^(drawing|puzzle):(0|[1-9]\d*)$/.test(value)
+  && Number.isSafeInteger(Number(value.slice(value.indexOf(':') + 1)))
+);
+
+const normalizeRewardedLevelKeys = (value: unknown): string[] => (
+  Array.isArray(value)
+    ? Array.from(new Set(value.filter(isRewardedLevelKey))).sort()
+    : []
+);
+
+const normalizeCoinWallet = (value: unknown): CoinWallet => {
+  if (!value || typeof value !== 'object') return { balance: 0, rewardedLevelKeys: [] };
+  const stored = value as Partial<CoinWallet>;
+  return {
+    balance: normalizeCoinBalance(stored.balance),
+    rewardedLevelKeys: normalizeRewardedLevelKeys(stored.rewardedLevelKeys),
+  };
+};
+
+export const loadCoinWallet = (): CoinWallet => {
+  if (!hasStorage()) return { balance: 0, rewardedLevelKeys: [] };
+  try {
+    return normalizeCoinWallet(JSON.parse(window.localStorage.getItem(COIN_WALLET_KEY) ?? '{}'));
+  } catch {
+    return { balance: 0, rewardedLevelKeys: [] };
+  }
+};
+
+export const saveCoinWallet = (wallet: CoinWallet): void => {
+  if (!hasStorage()) return;
+  try {
+    window.localStorage.setItem(COIN_WALLET_KEY, JSON.stringify(normalizeCoinWallet(wallet)));
+  } catch {
+    // The in-memory wallet still reflects the earned reward when storage is unavailable.
   }
 };
 

@@ -1,9 +1,9 @@
 import { query } from './dom';
 
-export type ScreenName = 'lobby' | 'play' | 'editor' | 'bead' | 'collection' | 'daily' | 'endless' | 'favorites';
-type PrimaryTab = 'lobby' | 'challenge' | 'endless' | 'favorites';
+export type ScreenName = 'lobby' | 'play' | 'editor' | 'bead' | 'collection' | 'daily' | 'endless' | 'favorites' | 'garden';
+type PrimaryTab = 'lobby' | 'challenge' | 'endless' | 'favorites' | 'garden';
 
-const PRIMARY_TAB_ORDER: readonly PrimaryTab[] = ['lobby', 'challenge', 'endless', 'favorites'];
+const PRIMARY_TAB_ORDER: readonly PrimaryTab[] = ['lobby', 'challenge', 'endless', 'favorites', 'garden'];
 const TAB_TRANSITION_DURATION_MS = 320;
 
 const primaryTabForScreen: Partial<Record<ScreenName, PrimaryTab>> = {
@@ -11,6 +11,7 @@ const primaryTabForScreen: Partial<Record<ScreenName, PrimaryTab>> = {
   daily: 'challenge',
   endless: 'endless',
   favorites: 'favorites',
+  garden: 'garden',
 };
 
 export class ScreenRouter {
@@ -24,8 +25,9 @@ export class ScreenRouter {
     daily: query<HTMLElement>('#daily-screen'),
     endless: query<HTMLElement>('#endless-screen'),
     favorites: query<HTMLElement>('#favorites-screen'),
+    garden: query<HTMLElement>('#garden-screen'),
   };
-  private readonly primaryTabBar = query<HTMLElement>('#primary-tab-bar');
+  private readonly primaryTabBar = document.querySelector<HTMLElement>('#primary-tab-bar');
   private currentScreen: ScreenName = 'lobby';
   private tabTransitionToken = 0;
   private tabTransitionAnimations: Animation[] = [];
@@ -51,13 +53,15 @@ export class ScreenRouter {
       this.showOnly(name);
     }
 
-    this.primaryTabBar.hidden = activeTab === undefined;
-    this.primaryTabBar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => {
-      const active = button.dataset.tab === activeTab;
-      button.classList.toggle('is-active', active);
-      if (active) button.setAttribute('aria-current', 'page');
-      else button.removeAttribute('aria-current');
-    });
+    if (this.primaryTabBar) {
+      this.primaryTabBar.hidden = activeTab === undefined;
+      this.primaryTabBar.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => {
+        const active = button.dataset.tab === activeTab;
+        button.classList.toggle('is-active', active);
+        if (active) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      });
+    }
   }
 
   private animatePrimaryTabChange(

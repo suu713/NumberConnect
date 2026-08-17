@@ -4,6 +4,15 @@ import { PathCompletionSolver } from '../game/pathCompletionSolver';
 import { BoardShape } from '../game/types';
 
 describe('connection progress', () => {
+  it('charges a life only once for repeated mistakes on the same cell', () => {
+    const progress = new ConnectionProgress(5, [0, 4]);
+
+    expect(progress.claimWrongCellPenalty(2)).toBe(true);
+    expect(progress.claimWrongCellPenalty(2)).toBe(false);
+    expect(progress.claimWrongCellPenalty(3)).toBe(true);
+    expect(progress.claimWrongCellPenalty(3)).toBe(false);
+  });
+
   it('uses the current complete path without running a new search for normal moves', () => {
     const cells = [
       { x: 0, y: 0 },

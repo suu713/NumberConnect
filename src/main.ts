@@ -5,6 +5,7 @@ import { startLobbyAmbientNetwork } from './app/LobbyAmbientNetwork';
 import { ScreenRouter, type ScreenName } from './app/ScreenRouter';
 import { query } from './app/dom';
 import { EventBus } from './core/events/EventBus';
+import { artworkStageRegion } from './game/artworkStageRegion';
 import { BoardScene } from './game/BoardScene';
 import {
   dailyChallengeSeed,
@@ -15,6 +16,14 @@ import {
   mondayFirstOffset,
   parseDailyDateKey,
 } from './game/dailyChallenge';
+import {
+  DAILY_FLOWER_THEMES,
+  dailyFlowerForMonth,
+  flowerCartProgressForCompleted,
+  julyGrowthProgressForCompleted,
+  type DailyFlowerTheme,
+  type JulyGrowthStage,
+} from './game/dailyFlowerRewards';
 import { getEndlessStageSettings } from './game/difficulty';
 import { drawingLevelLabel, orderDrawingLevels } from './game/drawingLevelSequence';
 import { selectHiddenCells } from './game/hidden';
@@ -124,6 +133,7 @@ import {
   levelEightArtworkCssColor,
 } from './game/levelEightArtwork';
 import { formatLives } from './game/lives';
+import { longConnectionChargeFill } from './game/longConnectionCharge';
 import { levelBallColor, levelBallColorCss } from './game/levelTheme';
 import {
   chooseWatercolorReveal,
@@ -141,17 +151,18 @@ import {
 import {
   getNextLevelId,
   loadBuiltInLevels,
+  loadCoinWallet,
   loadCompletedArtworkLevelIds,
   loadLevelCollection,
   loadSettings,
   saveCompletedArtworkLevelIds,
+  saveCoinWallet,
   saveLevelCollection,
   saveSettings,
 } from './game/storage';
 import {
   BoardShape,
   cellKey,
-  isCollectionPresentation,
   isGameplayMode,
   isInputMode,
   isTouchPreviewSize,
@@ -163,13 +174,14 @@ import {
   type BoardHoldScore,
   type BoardSessionInput,
   type Cell,
-  type CollectionPresentation,
   type EndlessStageSettings,
   type GameMode,
   type GameSettings,
   type GameplayMode,
   type InputMode,
   type LevelData,
+  type LongConnectionChargeState,
+  type PuzzleBallMaterial,
   type TouchPreviewSize,
   type UiTheme,
 } from './game/types';
@@ -250,6 +262,7 @@ const ARTWORK_COMPLETION_REVEAL_CLASSES = [
   'is-tools-intro',
   'is-tools-leaving',
   'is-artwork-mosaic-reveal',
+  'is-artwork-direct-reveal',
   'is-stage-clusters',
   'is-clusters-joining',
   'is-stage-four-joining',
@@ -270,6 +283,17 @@ const ARTWORK_COMPLETION_REVEAL_CLASSES = [
 const TOUCH_PREVIEW_ENTER_DURATION_MS = 240;
 const TOUCH_PREVIEW_EXIT_DURATION_MS = 170;
 const PRIMARY_ACTION_TRANSITION_DURATION_MS = 320;
+const STAGE_ARTWORK_FORM_DURATION_MS = 420;
+const STAGE_ARTWORK_WAVE_DURATION_MS = 360;
+const STAGE_ARTWORK_HOLD_DURATION_MS = 180;
+const STAGE_ARTWORK_FLIGHT_DURATION_MS = 500;
+const STAGE_ARTWORK_SETTLE_DURATION_MS = 80;
+const RESULT_REVEAL_LEAD_IN_DURATION_MS = 150;
+const ARTWORK_RESULT_REVEAL_DURATION_MS = 840;
+const PUZZLE_RESULT_ASSEMBLY_DURATION_MS = 660;
+const PUZZLE_RESULT_REVEAL_DURATION_MS = 600;
+const RESULT_TITLE_HOLD_DURATION_MS = 280;
+const RESULT_REWARD_SETTLE_DURATION_MS = 200;
 const POWER_UP_FLIGHT_DURATION_MS = 420;
 const POWER_UP_RETURN_DURATION_MS = 360;
 const BEAD_FLIGHT_DURATION_MS = 500;
@@ -279,6 +303,7 @@ const COLLECTION_PROGRESS_KEY = 'number-connect.collection-route.v1';
 const DAILY_COMPLETION_KEY = 'number-connect.daily-completed.v1';
 const ENDLESS_RUN_KEY = 'number-connect.endless-run.v1';
 const REVIVE_LIFE_COUNT = 3;
+const LEVEL_COMPLETION_COIN_REWARD = 20;
 
 const applyUiTheme = (theme: UiTheme): void => {
   document.documentElement.dataset.theme = theme;
@@ -408,7 +433,7 @@ type LevelPickerSource = 'play-header' | 'settings-lobby' | 'settings-play';
 type ArtworkTemplateLevelId = 1 | 2 | 3;
 type ArtworkLevelId = typeof LEVEL_ONE_ONE_LEVEL_ID | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 type CompendiumArtworkLevelId = 4 | 5 | 6;
-type PuzzleArtworkLevelId = 1 | 2 | 3;
+type PuzzleArtworkLevelId = 1 | 2 | 3 | 4 | 5;
 type FavoritesTab = 'album' | 'beads' | 'trophies';
 
 interface CompendiumArtworkDetails {
@@ -419,19 +444,34 @@ interface CompendiumArtworkDetails {
 const COMPENDIUM_ARTWORK_LEVEL_IDS = [4, 5, 6] as const satisfies readonly CompendiumArtworkLevelId[];
 
 const COMPENDIUM_ARTWORK_DETAILS: Record<CompendiumArtworkLevelId, CompendiumArtworkDetails> = {
-  4: { title: '森林村落', alt: '兔子与蘑菇小屋的森林村落' },
-  5: { title: '苹果丰收', alt: '森林里的苹果丰收' },
-  6: { title: '灯笼池塘', alt: '灯笼照亮的睡莲池塘' },
+  4: { title: '罗马晴径', alt: '晴日花园小径尽头的罗马斗兽场' },
+  5: { title: '威尼斯花岸', alt: '鲜花阳台与贡多拉相映的威尼斯水巷' },
+  6: { title: '巴黎午后', alt: '埃菲尔铁塔旁的巴黎街角咖啡馆' },
 };
 
-const CHALLENGE_TROPHIES = [
-  { title: '初次挑战', requirement: '完成 1 次每日挑战' },
-  { title: '连胜新星', requirement: '连续完成 3 天挑战' },
-  { title: '零失误', requirement: '无错误完成 1 次挑战' },
-  { title: '闪电通关', requirement: '60 秒内完成挑战' },
-  { title: '坚持不懈', requirement: '累计完成 7 次挑战' },
-  { title: '挑战大师', requirement: '累计完成 30 次挑战' },
-] as const;
+const CLASSIC_DAILY_FLOWER_EMOJI_NAMES = new Set(['荷花', '向日葵']);
+
+const renderDailyFlowerIcon = (icon: HTMLElement, flower: DailyFlowerTheme): void => {
+  const useClassicEmoji = CLASSIC_DAILY_FLOWER_EMOJI_NAMES.has(flower.name);
+  icon.classList.toggle('is-classic-flower-emoji', useClassicEmoji);
+  icon.dataset.flowerShape = flower.shape;
+  icon.textContent = useClassicEmoji ? flower.symbol : '';
+};
+
+const applyDailyFlowerPalette = (element: HTMLElement, flower: DailyFlowerTheme): void => {
+  element.style.setProperty('--daily-flower-petal', flower.petal);
+  element.style.setProperty('--daily-flower-accent', flower.accent);
+  element.style.setProperty('--daily-flower-center', flower.center);
+  element.style.setProperty('--daily-flower-leaf', flower.leaf);
+};
+
+const julyGrowthCollectibleSymbol = (stage: JulyGrowthStage): string => {
+  if (stage === 'flower') return '🪷';
+  if (stage === 'basket') return '🧺';
+  return '';
+};
+
+const FLOWER_CART_REVEAL_ORDER = [3, 1, 5, 2, 4, 0, 7, 6, 8] as const;
 
 interface ArtworkCollectibleTheme {
   boardLabel: string;
@@ -620,15 +660,15 @@ const artworkBonusStageIndex = (levelId: ArtworkLevelId): number | undefined => 
 );
 
 const artworkImagePath = (levelId: ArtworkLevelId): string | undefined => {
-  if (levelId === LEVEL_ONE_ONE_LEVEL_ID) return './level-four-forest-village.png';
-  if (levelId === 1) return './level-one-pink-landscape.png';
-  if (levelId === 2) return './level-two-blue-landscape.png';
-  if (levelId === 3) return './level-one-landscape.png';
-  if (levelId === 4) return './level-four-forest-village.png';
-  if (levelId === 5) return './level-five-apple-harvest.png';
-  if (levelId === 6) return './level-six-lantern-pond.png';
-  if (levelId === 7) return './level-seven-tropical-friends.png';
-  if (levelId === 8) return './level-eight-tropical-garden.png';
+  if (levelId === LEVEL_ONE_ONE_LEVEL_ID) return './风景/威尼斯-大运河/3.png';
+  if (levelId === 1) return './风景/威尼斯-大运河/1.png';
+  if (levelId === 2) return './风景/巴黎-埃菲尔铁塔/1.png';
+  if (levelId === 3) return './风景/维也纳-美泉宫/1.png';
+  if (levelId === 4) return './风景/罗马-斗兽场/1.png';
+  if (levelId === 5) return './风景/威尼斯-大运河/2.png';
+  if (levelId === 6) return './风景/巴黎-埃菲尔铁塔/2.png';
+  if (levelId === 7) return './风景/维也纳-美泉宫/2.png';
+  if (levelId === 8) return './风景/罗马-斗兽场/2.png';
   return undefined;
 };
 
@@ -642,8 +682,16 @@ const puzzleArtworkLevelId = (levelId: PuzzleArtworkLevelId): ArtworkLevelId => 
 );
 
 const puzzleArtworkImagePath = (levelId: PuzzleArtworkLevelId): string => (
-  artworkImagePath(puzzleArtworkLevelId(levelId)) ?? './level-four-forest-village.png'
+  artworkImagePath(puzzleArtworkLevelId(levelId)) ?? './风景/罗马-斗兽场/1.png'
 );
+
+const puzzleBallMaterialForLevel = (levelId: number): PuzzleBallMaterial | undefined => {
+  if (levelId === 2) return 'pom-pom';
+  if (levelId === 3) return 'water-drop';
+  if (levelId === 4) return 'glass-bead';
+  if (levelId === 5) return 'jelly';
+  return undefined;
+};
 
 const createArtworkStages = (levelId: ArtworkLevelId, source: LevelData): LevelData[] => {
   if (levelId === LEVEL_ONE_ONE_LEVEL_ID) return createLevelOneOneStages(source);
@@ -882,12 +930,6 @@ interface ClientPoint {
   y: number;
 }
 
-interface ArtworkMosaicParticle {
-  element: HTMLElement;
-  pathIndex: number;
-  position: ClientPoint;
-}
-
 const powerUpTransform = (
   point: ClientPoint,
   anchor: ClientPoint,
@@ -945,6 +987,8 @@ class NumberConnectApp {
   private readonly primaryActionLabel = query<HTMLElement>('#primary-action-label');
   private readonly events = new EventBus<GameEventMap>();
   private readonly playScreen = query<HTMLElement>('#play-screen');
+  private readonly longConnectionCharge = query<HTMLElement>('#long-connection-charge');
+  private readonly playCoinBalance = query<HTMLElement>('#play-coin-balance');
   private readonly gameHost = query<HTMLElement>('#game-host');
   private readonly playLevelButton = query<HTMLButtonElement>('#play-level-button');
   private readonly levelLabel = query<HTMLElement>('#play-level-label');
@@ -995,6 +1039,9 @@ class NumberConnectApp {
   private readonly artworkCompletionTime = query<HTMLElement>('#artwork-completion-time');
   private readonly artworkCompletionErrors = query<HTMLElement>('#artwork-completion-errors');
   private readonly artworkCompletionLevel = query<HTMLElement>('#artwork-completion-level');
+  private readonly artworkCompletionCoinReward = query<HTMLElement>(
+    '#artwork-completion-coin-reward',
+  );
   private readonly artworkCompletionContinueButton = query<HTMLButtonElement>(
     '#artwork-completion-continue-button',
   );
@@ -1021,6 +1068,9 @@ class NumberConnectApp {
   private readonly holdScoreFeasible = query<HTMLElement>('#hold-score-feasible');
   private readonly livesLabel = query<HTMLElement>('#play-lives');
   private readonly powerUpStatus = query<HTMLElement>('#power-up-status');
+  private readonly quickCompleteStageButton = query<HTMLButtonElement>(
+    '#quick-complete-stage-button',
+  );
   private readonly undoStepButton = query<HTMLButtonElement>('#undo-step-button');
   private readonly watercolorBrushButton = query<HTMLButtonElement>('#watercolor-brush-button');
   private readonly paintBucketButton = query<HTMLButtonElement>('#paint-bucket-button');
@@ -1035,11 +1085,11 @@ class NumberConnectApp {
   private readonly touchPreviewSizeControl = query<HTMLElement>('#touch-preview-size');
   private readonly inputModeControl = query<HTMLElement>('#settings-input-mode');
   private readonly gameplayModeControl = query<HTMLElement>('#settings-gameplay-mode');
-  private readonly collectionPresentationControl = query<HTMLElement>('#settings-collection-presentation');
   private readonly uiThemeControl = query<HTMLElement>('#settings-theme');
   private readonly resultOverlay = query<HTMLElement>('#result-overlay');
   private readonly resultTitle = query<HTMLElement>('#result-title');
   private readonly resultMessage = query<HTMLElement>('#result-message');
+  private readonly resultCoinReward = query<HTMLElement>('#result-coin-reward');
   private readonly resultReward = query<HTMLElement>('#result-reward');
   private readonly resultActions = query<HTMLElement>('#result-actions');
   private readonly restartButton = query<HTMLButtonElement>('#restart-button');
@@ -1083,10 +1133,25 @@ class NumberConnectApp {
   private readonly dailyMonthLabel = query<HTMLElement>('#daily-month-label');
   private readonly dailyCompleteCount = query<HTMLElement>('#daily-complete-count');
   private readonly dailyMonthTotal = query<HTMLElement>('#daily-month-total');
+  private readonly dailyFlowerCart = query<HTMLElement>('#daily-flower-cart');
+  private readonly dailyFlowerName = query<HTMLElement>('#daily-flower-name');
   private readonly dailyProgressTrack = query<HTMLElement>('#daily-progress-track');
   private readonly dailyProgressFill = query<HTMLElement>('#daily-progress-fill');
+  private readonly dailyGrowthMilestones = query<HTMLElement>('#daily-growth-milestones');
+  private readonly dailyCompleteStageButton = query<HTMLButtonElement>('#daily-complete-stage-button');
+  private readonly dailyCompleteStageLabel = query<HTMLElement>('#daily-complete-stage-label');
+  private readonly dailyCompleteStageTarget = query<HTMLElement>('#daily-complete-stage-target');
+  private readonly dailyRewardDialog = query<HTMLDialogElement>('#daily-reward-dialog');
+  private readonly dailyRewardVisual = query<HTMLElement>('#daily-reward-visual');
+  private readonly dailyRewardTitle = query<HTMLElement>('#daily-reward-title');
+  private readonly dailyRewardDetail = query<HTMLElement>('#daily-reward-detail');
   private readonly dailyPlayButton = query<HTMLButtonElement>('#daily-play-button');
   private readonly dailyNextMonthButton = query<HTMLButtonElement>('#daily-next-month');
+  private readonly gardenScreen = query<HTMLElement>('#garden-screen');
+  private readonly gardenFlowerBed = query<HTMLElement>('#garden-flower-bed');
+  private readonly gardenSpeciesCount = query<HTMLElement>('#garden-species-count');
+  private readonly gardenOverviewCopy = query<HTMLElement>('#garden-overview-copy');
+  private readonly gardenTotalDays = query<HTMLElement>('#garden-total-days');
   private readonly endlessCurrentStage = query<HTMLElement>('#endless-current-stage');
   private readonly endlessCurrentLives = query<HTMLElement>('#endless-current-lives');
   private readonly endlessBestStage = query<HTMLElement>('#endless-best-stage');
@@ -1115,6 +1180,7 @@ class NumberConnectApp {
   private builtInLevels: LevelData[] = [];
   private levels: LevelData[] = [];
   private settings: GameSettings = loadSettings();
+  private coinWallet = loadCoinWallet();
   private mode: GameMode = 'normal';
   private stage = initialEndlessRunState.stage;
   private lives = 3;
@@ -1142,6 +1208,7 @@ class NumberConnectApp {
   private currentRunStartedAt = performance.now();
   private currentRunCompletedAt?: number;
   private currentRunErrorCount = 0;
+  private currentLevelCoinReward = 0;
   private solutionRevealed = false;
   private activePowerUp?: PowerUpId;
   private animatingPowerUp?: PowerUpId;
@@ -1255,6 +1322,7 @@ class NumberConnectApp {
     this.beadJar = loadBeadJarQueue(beadPatterns, beadSequence.progress);
     this.completedBeadPatternIds = new Set(loadCompletedBeadPatternIds(beadPatterns));
     this.refreshLevels();
+    this.renderCoinBalance();
     this.bindLobby();
     this.bindPlayControls();
     this.bindSettings();
@@ -1263,6 +1331,7 @@ class NumberConnectApp {
     this.renderVideoStats();
     this.renderBeadScreen();
     this.renderDailyCalendar();
+    this.renderGarden();
     this.renderEndlessHub();
     this.renderFavoritesScreen();
     this.renderTouchPreviewState();
@@ -1311,12 +1380,10 @@ class NumberConnectApp {
     query('#default-bead-mode-button').addEventListener('click', () => this.openBeadMode());
     query('#default-daily-challenge-button').addEventListener('click', () => this.openDailyChallenge());
     query('#default-editor-button').addEventListener('click', () => this.openEditor());
+    query('#default-garden-button').addEventListener('click', () => this.openGarden());
     query('#default-compendium-button').addEventListener('click', () => this.openFavorites());
     query('#default-lobby-settings-button').addEventListener('click', () => this.openSettings('lobby'));
-    query('#tab-lobby-button').addEventListener('click', () => this.backToLobby());
-    query('#tab-challenge-button').addEventListener('click', () => this.openDailyChallenge());
-    query('#tab-endless-button').addEventListener('click', () => this.openEndlessHub());
-    query('#tab-favorites-button').addEventListener('click', () => this.openFavorites());
+    query('#daily-back-button').addEventListener('click', () => this.backToLobby());
     query('#daily-previous-month').addEventListener('click', () => this.shiftDailyCalendarMonth(-1));
     this.dailyNextMonthButton.addEventListener('click', () => this.shiftDailyCalendarMonth(1));
     query('#daily-today-button').addEventListener('click', () => {
@@ -1326,9 +1393,16 @@ class NumberConnectApp {
       this.renderDailyCalendar();
     });
     query('#daily-settings-button').addEventListener('click', () => this.openSettings('lobby'));
+    this.dailyCompleteStageButton.addEventListener('click', () => this.completeCurrentDailyRewardStage());
+    query('#daily-reward-close').addEventListener('click', () => this.dailyRewardDialog.close());
+    this.dailyRewardDialog.addEventListener('click', (event) => {
+      if (event.target === this.dailyRewardDialog) this.dailyRewardDialog.close();
+    });
     this.dailyPlayButton.addEventListener('click', () => void this.startDailyChallenge(this.dailyChallengeDateKey));
     query('#endless-settings-button').addEventListener('click', () => this.openSettings('lobby'));
     this.endlessStartButton.addEventListener('click', () => void this.startEndlessMode());
+    query('#favorites-back-button').addEventListener('click', () => this.backToLobby());
+    query('#garden-back-button').addEventListener('click', () => this.backToLobby());
     this.favoritesAlbumTab.addEventListener('click', () => this.setFavoritesTab('album'));
     this.favoritesBeadTab.addEventListener('click', () => this.setFavoritesTab('beads'));
     this.favoritesTrophyTab.addEventListener('click', () => this.setFavoritesTab('trophies'));
@@ -1368,6 +1442,7 @@ class NumberConnectApp {
       }
     });
     query('#play-settings-button').addEventListener('click', () => this.openSettings('play'));
+    this.quickCompleteStageButton.addEventListener('click', () => this.quickCompleteCurrentStage());
     this.undoStepButton.addEventListener('click', () => this.undoLastConnectionStep());
     this.watercolorBrushButton.addEventListener('click', () => void this.useWatercolorBrush());
     this.paintBucketButton.addEventListener('click', () => this.togglePaintBucket());
@@ -1380,6 +1455,171 @@ class NumberConnectApp {
     this.artworkCompletionContinueButton.addEventListener('click', () => {
       void this.continueAfterArtworkCompletion();
     });
+  }
+
+  private renderCoinBalance(animate = false, balance = this.coinWallet.balance): void {
+    const formattedBalance = balance.toLocaleString('zh-CN');
+    document.querySelectorAll<HTMLElement>('[data-coin-balance]').forEach((label) => {
+      label.textContent = formattedBalance;
+    });
+    document.querySelectorAll<HTMLElement>('.coin-balance').forEach((badge) => {
+      badge.setAttribute('aria-label', `金币 ${formattedBalance}`);
+      if (!animate) return;
+      badge.classList.remove('is-earning');
+      void badge.offsetWidth;
+      badge.classList.add('is-earning');
+    });
+  }
+
+  private renderLongConnectionCharge(state: LongConnectionChargeState): void {
+    const fill = longConnectionChargeFill(state.value);
+    const color = `#${(state.color & 0xffffff).toString(16).padStart(6, '0')}`;
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-horizontal',
+      String(fill.horizontal),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-vertical',
+      String(fill.vertical),
+    );
+    this.longConnectionCharge.style.setProperty('--long-charge-color', color);
+    this.longConnectionCharge.dataset.chargeValue = String(state.value);
+    this.longConnectionCharge.classList.toggle('is-active', state.value > 0);
+    if (!state.rolledBack) {
+      this.longConnectionCharge.classList.remove('is-rollback');
+      return;
+    }
+    this.longConnectionCharge.classList.remove('is-rollback');
+    void this.longConnectionCharge.offsetWidth;
+    this.longConnectionCharge.classList.add('is-rollback');
+  }
+
+  private setCoinRewardChip(chip: HTMLElement, amount: number): void {
+    chip.hidden = amount <= 0;
+    if (amount <= 0) return;
+    chip.dataset.rewardAmount = String(amount);
+  }
+
+  private async collectCoinReward(chip: HTMLElement, amount: number): Promise<void> {
+    if (amount <= 0) return;
+    const previousBalance = Math.max(0, this.coinWallet.balance - amount);
+    this.renderCoinBalance(false, previousBalance);
+    this.playScreen.classList.add('is-completion-reward-visible');
+    await nextFrame();
+
+    const source = (chip.querySelector<HTMLElement>('img') ?? chip).getBoundingClientRect();
+    const target = (
+      this.playCoinBalance.querySelector<HTMLElement>('img') ?? this.playCoinBalance
+    ).getBoundingClientRect();
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (
+      reduceMotion
+      || source.width <= 0
+      || source.height <= 0
+      || target.width <= 0
+      || target.height <= 0
+    ) {
+      this.renderCoinBalance(true);
+      return;
+    }
+
+    const layer = document.createElement('span');
+    layer.className = 'coin-collection-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    document.body.append(layer);
+    chip.classList.add('is-collecting');
+
+    const coinCount = 5;
+    const startCenterX = source.left + source.width * .5;
+    const startCenterY = source.top + source.height * .5;
+    const targetCenterX = target.left + target.width * .5;
+    const targetCenterY = target.top + target.height * .5;
+    const flights = Array.from({ length: coinCount }, (_, index) => {
+      const coin = document.createElement('img');
+      const fan = index - (coinCount - 1) * .5;
+      const startX = startCenterX + fan * 3;
+      const startY = startCenterY + Math.abs(fan) * 1.5;
+      const deltaX = targetCenterX - startX;
+      const deltaY = targetCenterY - startY;
+      coin.className = 'coin-collection-flight';
+      coin.src = './ui/currency/star-coin.png';
+      coin.alt = '';
+      coin.draggable = false;
+      coin.style.left = `${startX}px`;
+      coin.style.top = `${startY}px`;
+      layer.append(coin);
+      const flight = coin.animate([
+        {
+          opacity: 0,
+          transform: `translate(-50%, -50%) translateY(5px) rotate(${fan * -8}deg) scale(.48)`,
+          offset: 0,
+        },
+        {
+          opacity: 1,
+          transform: `translate(-50%, -50%) translateY(-4px) rotate(${fan * 5}deg) scale(1.02)`,
+          offset: .16,
+        },
+        {
+          opacity: 1,
+          transform: `translate(calc(-50% + ${deltaX * .46 + fan * 8}px), calc(-50% + ${deltaY * .46 - 48 - Math.abs(fan) * 4}px)) rotate(${150 + fan * 24}deg) scale(.9)`,
+          offset: .54,
+        },
+        {
+          opacity: .92,
+          transform: `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px)) rotate(${330 + fan * 20}deg) scale(.5)`,
+          offset: 1,
+        },
+      ], {
+        delay: index * 68,
+        duration: 610,
+        easing: 'cubic-bezier(.22,.68,.2,1)',
+        fill: 'both',
+      });
+      return flight.finished
+        .catch(() => undefined)
+        .then(() => {
+          const collected = Math.round(amount * (index + 1) / coinCount);
+          this.renderCoinBalance(false, previousBalance + collected);
+          coin.remove();
+        });
+    });
+
+    try {
+      await Promise.all(flights);
+    } finally {
+      layer.remove();
+      chip.classList.remove('is-collecting');
+      this.renderCoinBalance(true);
+    }
+    await waitFor(120);
+  }
+
+  private awardCurrentNormalLevelCoins(): number {
+    if (this.playContext !== 'normal' || this.mode !== 'normal') return 0;
+    if (this.currentLevelCoinReward > 0) return this.currentLevelCoinReward;
+    const artworkRun = this.activeArtworkStageRun();
+    const puzzleRun = this.puzzleStageRun;
+    const sourceLevel = artworkRun?.sourceLevel ?? puzzleRun?.sourceLevel ?? this.currentLevel;
+    const levelId = artworkRun?.levelId ?? puzzleRun?.levelId ?? sourceLevel?.levelId;
+    if (
+      !sourceLevel
+      || sourceLevel.custom === true
+      || levelId === undefined
+      || !Number.isSafeInteger(levelId)
+      || levelId < 0
+    ) return 0;
+
+    const rewardKey = `${this.settings.gameplayMode}:${levelId}`;
+    if (this.coinWallet.rewardedLevelKeys.includes(rewardKey)) return 0;
+    this.coinWallet = {
+      balance: Math.min(
+        Number.MAX_SAFE_INTEGER,
+        this.coinWallet.balance + LEVEL_COMPLETION_COIN_REWARD,
+      ),
+      rewardedLevelKeys: [...this.coinWallet.rewardedLevelKeys, rewardKey],
+    };
+    saveCoinWallet(this.coinWallet);
+    return LEVEL_COMPLETION_COIN_REWARD;
   }
 
   private bindSingleTouchInput(): void {
@@ -2168,21 +2408,6 @@ class NumberConnectApp {
     });
   }
 
-  private selectedCollectionPresentation(): CollectionPresentation {
-    const value = this.collectionPresentationControl.querySelector<HTMLInputElement>(
-      'input[name="collection-presentation"]:checked',
-    )?.value;
-    return isCollectionPresentation(value) ? value : 'normal';
-  }
-
-  private setCollectionPresentationControl(presentation: CollectionPresentation): void {
-    this.collectionPresentationControl.querySelectorAll<HTMLInputElement>(
-      'input[name="collection-presentation"]',
-    ).forEach((input) => {
-      input.checked = input.value === presentation;
-    });
-  }
-
   private drawingLevelOptions(): readonly LevelData[] {
     return [LEVEL_ONE_ONE_LEVEL, ...orderDrawingLevels(this.levels)];
   }
@@ -2271,7 +2496,7 @@ class NumberConnectApp {
   }
 
   private hasPrimaryAction(screen: ScreenName): boolean {
-    return screen === 'lobby' || screen === 'daily' || screen === 'endless';
+    return screen === 'lobby' || screen === 'endless';
   }
 
   private transitionPrimaryAction(previousScreen: ScreenName, nextScreen: ScreenName): void {
@@ -2284,7 +2509,7 @@ class NumberConnectApp {
       return;
     }
 
-    if (previousHasAction && nextScreen === 'favorites') {
+    if (previousHasAction && (nextScreen === 'favorites' || nextScreen === 'garden')) {
       this.renderPrimaryActionFor(previousScreen);
       this.primaryActionButton.disabled = true;
       if (reduceMotion) {
@@ -2298,7 +2523,7 @@ class NumberConnectApp {
       return;
     }
 
-    if (previousScreen === 'favorites' && nextHasAction) {
+    if ((previousScreen === 'favorites' || previousScreen === 'garden') && nextHasAction) {
       this.renderPrimaryActionFor(nextScreen);
       if (reduceMotion) return;
       this.animatePrimaryAction([
@@ -2518,8 +2743,15 @@ class NumberConnectApp {
   }
 
   private async startDailyChallenge(dateKey: string): Promise<void> {
-    if (!parseDailyDateKey(dateKey) || dateKey > formatDailyDateKey(new Date())) return;
+    const challengeDate = parseDailyDateKey(dateKey);
+    if (!challengeDate) return;
     this.dailyChallengeDateKey = dateKey;
+    this.dailyCalendarMonth = new Date(
+      challengeDate.getFullYear(),
+      challengeDate.getMonth(),
+      1,
+      12,
+    );
     const profile = getEndlessStageSettings(dailyChallengeStage(dateKey));
     this.dailyChallengeProfile = profile;
     this.playContext = 'daily';
@@ -2713,6 +2945,9 @@ class NumberConnectApp {
         : puzzleArtworkLevel === undefined
           ? undefined
           : artworkBallColor(puzzleArtworkLevel),
+      puzzleBallMaterial: puzzleStage
+        ? puzzleBallMaterialForLevel(puzzleStage.levelId)
+        : undefined,
       paletteCollectibleIndex,
       boardCollectibleIndex,
       brushCollectibleIndex,
@@ -2781,6 +3016,7 @@ class NumberConnectApp {
             : undefined
         : undefined,
       mode: this.mode,
+      onLongConnectionCharge: (state) => this.renderLongConnectionCharge(state),
       onProgress: (stageProgress, _stageTotal) => {
         const current = (stagedLevel?.progressOffset ?? 0) + stageProgress;
         this.currentProgress = current;
@@ -2824,6 +3060,10 @@ class NumberConnectApp {
     this.currentRunStartedAt = performance.now();
     this.currentRunCompletedAt = undefined;
     this.currentRunErrorCount = 0;
+    this.currentLevelCoinReward = 0;
+    this.playScreen.classList.remove('is-completion-reward-visible');
+    this.resultCoinReward.hidden = true;
+    this.artworkCompletionCoinReward.hidden = true;
     this.resetArtworkPaletteMotion();
     let boardLevel = level;
     const canUsePuzzleStages = (
@@ -3494,6 +3734,15 @@ class NumberConnectApp {
     this.setPowerUpMessage();
   }
 
+  private quickCompleteCurrentStage(): void {
+    if (this.animatingPowerUp) return;
+    this.cancelPowerUpTargeting();
+    if (!this.boardScene.quickComplete()) {
+      this.setPowerUpMessage('当前阶段正在切换，请稍后再试。');
+    }
+    this.renderPowerUps();
+  }
+
   private cancelPowerUpTargeting(): void {
     this.activePowerUp = undefined;
     this.boardScene.setCellSelectionHandler(undefined);
@@ -3508,7 +3757,28 @@ class NumberConnectApp {
     const bucketActive = this.activePowerUp === 'paint-bucket';
     const animationBusy = this.animatingPowerUp !== undefined;
     const undoAvailable = !this.solutionRevealed && this.boardScene.canUndoStep();
+    const artworkRun = this.activeArtworkStageRun();
+    const puzzleRun = this.puzzleStageRun;
+    const stageOffset = artworkRun
+      ? artworkStageProgressOffset(artworkRun.levelId, artworkRun.index)
+      : puzzleRun
+        ? puzzleStageDefinitions(puzzleRun.levelId)[puzzleRun.index]?.numberOffset ?? 0
+        : 0;
+    const stageComplete = !this.currentLevel
+      || this.currentProgress >= stageOffset + this.currentLevel.solutionPath.length;
+    const stageBusy = Boolean(
+      artworkRun?.transitioning
+      || artworkRun?.revealingArtworkStage
+      || puzzleRun?.transitioning
+      || puzzleRun?.revealingStage,
+    );
 
+    this.quickCompleteStageButton.disabled = (
+      stageComplete
+      || stageBusy
+      || animationBusy
+      || this.solutionRevealed
+    );
     this.undoStepButton.disabled = !undoAvailable || animationBusy;
     this.watercolorBrushButton.disabled = noRevealTargets || animationBusy;
     this.paintBucketButton.disabled = noRevealTargets || animationBusy;
@@ -4147,7 +4417,7 @@ class NumberConnectApp {
     this.resultOverlay.hidden = false;
   }
 
-  private showNormalResult(): void {
+  private async showNormalResult(): Promise<void> {
     const artworkRun = this.activeArtworkStageRun();
     const puzzleRun = this.puzzleStageRun;
     const artworkStageCount = artworkRun?.stages.length === 2
@@ -4168,14 +4438,20 @@ class NumberConnectApp {
       : puzzleRun
         ? `四个阶段全部完成，共连接 ${puzzleTotalForLevel(puzzleRun.levelId)} 个数字。`
         : '你已连接棋盘上的所有数字。';
+    this.setCoinRewardChip(this.resultCoinReward, this.currentLevelCoinReward);
     this.resultReward.hidden = true;
     this.restartButton.textContent = '重新挑战';
     this.nextButton.hidden = false;
     this.nextButton.textContent = '下一关';
     this.resultLobbyButton.textContent = '返回大厅';
     this.resultActions.classList.remove('is-single');
-    this.setResultActionsDisabled(false);
+    this.setResultActionsDisabled(this.currentLevelCoinReward > 0);
     this.resultOverlay.hidden = false;
+    if (this.currentLevelCoinReward > 0) {
+      await nextFrame();
+      await this.collectCoinReward(this.resultCoinReward, this.currentLevelCoinReward);
+    }
+    this.setResultActionsDisabled(false);
   }
 
   private completePuzzleStage(run: PuzzleStageRun): void {
@@ -4402,7 +4678,7 @@ class NumberConnectApp {
           filter: landingFilter,
         },
       ], {
-        duration: 720,
+        duration: 360,
         easing: 'cubic-bezier(.2,.78,.22,1)',
         fill: 'forwards',
       });
@@ -4412,7 +4688,7 @@ class NumberConnectApp {
         { opacity: 1, transform: landingTransform, filter: landingFilter },
         { opacity: 0, transform: landingTransform, filter: landingFilter },
       ], {
-        duration: 280,
+        duration: 120,
         easing: 'ease-out',
         fill: 'forwards',
       });
@@ -4424,407 +4700,63 @@ class NumberConnectApp {
     }
   }
 
-  private async playArtworkMosaicParticleFlight(
+  private async playStageArtworkImageFlight(
     overlay: HTMLElement,
-    particles: readonly ArtworkMosaicParticle[],
     target: DOMRect,
-    run: ArtworkStageRun,
-    stageIndex: number,
+    run?: ArtworkStageRun,
   ): Promise<void> {
-    const targetX = target.left + target.width * .5;
-    const targetY = target.top + target.height * .5;
-    overlay.classList.add('is-particle-absorbing');
-    void overlay.offsetWidth;
+    const source = overlay.getBoundingClientRect();
+    if (
+      source.width <= 0
+      || source.height <= 0
+      || target.width <= 0
+      || target.height <= 0
+    ) return;
 
-    const collapseAnimations = particles.map(({ element, pathIndex }) => element.animate([
+    const deltaX = target.left + target.width * .5 - (source.left + source.width * .5);
+    const deltaY = target.top + target.height * .5 - (source.top + source.height * .5);
+    const targetScale = Math.max(.045, Math.min(
+      target.width / source.width,
+      target.height / source.height,
+    ) * .78);
+    const duration = STAGE_ARTWORK_FLIGHT_DURATION_MS;
+    overlay.classList.add('is-collecting');
+    const flight = overlay.animate([
       {
         opacity: 1,
-        transform: 'translate(-50%, -50%) scale(1.025) rotateY(180deg) rotate(0deg)',
-        borderRadius: '1px',
-        filter: 'saturate(1)',
+        transform: 'translate3d(0, 0, 0) scale(1)',
+        filter: 'saturate(1) brightness(1)',
       },
       {
+        offset: .18,
         opacity: 1,
-        transform: `translate(-50%, -50%) scale(.19) rotateY(180deg) rotate(${(pathIndex % 2 === 0 ? 1 : -1) * 8}deg)`,
-        borderRadius: '1.5px',
-        borderColor: 'rgba(255,255,255,.5)',
-        boxShadow: '0 1px 2px rgba(26,48,57,.2)',
-        filter: 'saturate(1.08) brightness(1.02)',
+        transform: 'translate3d(0, -8px, 0) scale(1.018)',
+        filter: 'saturate(1.05) brightness(1.025)',
+      },
+      {
+        opacity: .08,
+        transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale})`,
+        filter: 'saturate(1.1) brightness(1.06)',
       },
     ], {
-      duration: 180,
-      easing: 'cubic-bezier(.3,.05,.2,1)',
+      duration,
+      easing: 'cubic-bezier(.22,.72,.2,1)',
       fill: 'forwards',
-    }));
-    await Promise.allSettled(collapseAnimations.map((animation) => animation.finished));
-
-    const scheduledAnimations = particles.map(({ element, pathIndex, position }) => {
-      const deltaX = targetX - position.x;
-      const deltaY = targetY - position.y;
-      const direction = (pathIndex + stageIndex) % 2 === 0 ? 1 : -1;
-      const arcX = direction * (12 + pathIndex % 4 * 4);
-      const arcY = 18 + pathIndex * 7 % 22;
-      const rotation = direction * (34 + pathIndex * 13 % 42);
-      const delay = pathIndex % 6 * 22 + Math.floor(pathIndex / 6) * 9;
-      const duration = 560 + pathIndex * 17 % 90;
-      const startedAt = performance.now();
-      const animation = element.animate([
-        {
-          opacity: 1,
-          transform: `translate(-50%, -50%) scale(.19) rotateY(180deg) rotate(${direction * 8}deg)`,
-          borderRadius: '1.5px',
-          borderColor: 'rgba(255,255,255,.5)',
-          boxShadow: '0 1px 2px rgba(26,48,57,.2)',
-          filter: 'saturate(1.08) brightness(1.02)',
-        },
-        {
-          offset: .2,
-          opacity: 1,
-          transform: `translate(calc(-50% + ${arcX * .42}px), calc(-50% - ${10 + pathIndex % 9}px)) scale(.14) rotateY(180deg) rotate(${rotation * .28}deg)`,
-          borderRadius: '1.5px',
-          borderColor: 'rgba(255,255,255,.46)',
-          filter: 'saturate(1.1) brightness(1.03)',
-        },
-        {
-          offset: .7,
-          opacity: .94,
-          transform: `translate(calc(-50% + ${deltaX * .72 + arcX}px), calc(-50% + ${deltaY * .72 - arcY}px)) scale(.065) rotateY(180deg) rotate(${rotation}deg)`,
-          borderRadius: '1.5px',
-          boxShadow: '0 1px 2px rgba(26,48,57,.16)',
-          filter: 'saturate(1.16) brightness(1.08)',
-        },
-        {
-          opacity: 0,
-          transform: `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px)) scale(.016) rotateY(180deg) rotate(${rotation * 1.35}deg)`,
-          borderRadius: '1.5px',
-          borderColor: 'rgba(255,255,255,.62)',
-          boxShadow: '0 1px 2px rgba(26,48,57,.1)',
-          filter: 'saturate(1.22) brightness(1.18)',
-        },
-      ], {
-        delay,
-        duration,
-        easing: 'cubic-bezier(.3,.05,.2,1)',
-        fill: 'forwards',
-      });
-      return {
-        animation,
-        arrivalAt: startedAt + delay + duration,
-      };
     });
 
-    const feedbackReferenceTime = performance.now();
-    const paletteFeedback = (
-      run.paletteCellIndex === undefined
+    const paletteFeedback = !run
+      || run.paletteCellIndex === undefined
       || !run.paletteProgressRevealed
-    )
       ? Promise.resolve()
-      : this.playArtworkPaletteAbsorption(
-          run,
-          scheduledAnimations.map(({ arrivalAt }) => arrivalAt - feedbackReferenceTime),
-          particles.length,
-        );
+      : this.playArtworkPaletteAbsorption(run, [duration], 1);
+
     await Promise.all([
-      Promise.allSettled(
-        scheduledAnimations.map(({ animation }) => animation.finished),
-      ),
+      flight.finished.catch(() => undefined),
       paletteFeedback,
     ]);
   }
 
-  private async playAdjustedPaletteAbsorption(
-    run: ArtworkStageRun,
-    arrivalDelays: readonly number[],
-    particleCount: number,
-    target: DOMRect,
-    targetElement: HTMLElement,
-    releaseTarget: ClientPoint,
-  ): Promise<void> {
-    if (
-      this.activeArtworkStageRun() !== run
-      || arrivalDelays.length === 0
-      || particleCount === 0
-      || target.width <= 0
-      || target.height <= 0
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) return;
-
-    const targetX = target.left + target.width * .5;
-    const targetY = target.top + target.height * .5;
-    const orderedArrivals = [...arrivalDelays]
-      .map((delay) => Math.max(0, delay))
-      .sort((left, right) => left - right);
-    const lastArrival = orderedArrivals[orderedArrivals.length - 1] ?? 0;
-    const pulseCount = Math.max(2, Math.min(4, Math.ceil(particleCount / 14)));
-    const feedback = document.createElement('span');
-    const glow = document.createElement('i');
-    const arc = document.createElement('i');
-    const feedbackSize = Math.max(68, Math.min(86, Math.max(target.width, target.height) + 14));
-    feedback.className = 'adjusted-collection-target-feedback';
-    feedback.setAttribute('aria-hidden', 'true');
-    feedback.style.left = `${targetX}px`;
-    feedback.style.top = `${targetY}px`;
-    feedback.style.setProperty('--feedback-size', `${feedbackSize}px`);
-    glow.className = 'adjusted-collection-target-feedback__glow';
-    arc.className = 'adjusted-collection-target-feedback__arc';
-    feedback.append(glow, arc);
-    document.body.append(feedback);
-
-    const icon = targetElement;
-    const feedbackDuration = Math.max(660, lastArrival + 460);
-    const arcAnimation = arc.animate([
-      { opacity: 0, transform: 'rotate(-42deg) scale(.82)' },
-      { offset: .12, opacity: .9, transform: 'rotate(18deg) scale(.96)' },
-      { offset: .78, opacity: 1, transform: 'rotate(310deg) scale(1)' },
-      { opacity: 0, transform: 'rotate(430deg) scale(1.08)' },
-    ], {
-      duration: feedbackDuration,
-      easing: 'cubic-bezier(.2,.62,.24,1)',
-      fill: 'both',
-    });
-    const glowAnimation = glow.animate([
-      { opacity: 0, transform: 'scale(.72)' },
-      { offset: .2, opacity: .34, transform: 'scale(.94)' },
-      { offset: .76, opacity: .58, transform: 'scale(1.05)' },
-      { opacity: 0, transform: 'scale(1.24)' },
-    ], {
-      duration: feedbackDuration,
-      easing: 'cubic-bezier(.22,.68,.24,1)',
-      fill: 'both',
-    });
-
-    let releaseLayer: HTMLElement | undefined;
-    let iconRelease: Animation | undefined;
-    try {
-      const pulseDelays = Array.from({ length: pulseCount }, (_, pulseIndex) => {
-        const arrivalIndex = Math.min(
-          orderedArrivals.length - 1,
-          Math.max(0, Math.ceil((pulseIndex + 1) * orderedArrivals.length / pulseCount) - 1),
-        );
-        return orderedArrivals[arrivalIndex] ?? 0;
-      });
-      const pulses = pulseDelays.map(async (delay, pulseIndex) => {
-        await waitFor(delay);
-        if (!feedback.isConnected || this.activeArtworkStageRun() !== run) return;
-        const ripple = document.createElement('b');
-        ripple.className = 'adjusted-collection-target-ripple';
-        feedback.append(ripple);
-        const rippleAnimation = ripple.animate([
-          { opacity: 0, transform: 'scale(.64)' },
-          { offset: .22, opacity: .68 - pulseIndex * .07, transform: 'scale(.82)' },
-          { opacity: 0, transform: `scale(${1.18 + pulseIndex * .04})` },
-        ], {
-          duration: 280 + pulseIndex * 18,
-          easing: 'cubic-bezier(.18,.72,.2,1)',
-          fill: 'both',
-        });
-        await rippleAnimation.finished.catch(() => undefined);
-        ripple.remove();
-      });
-      await Promise.all([
-        waitFor(lastArrival + 18),
-        ...pulses,
-      ]);
-      if (this.activeArtworkStageRun() !== run) return;
-
-      iconRelease = icon.animate([
-        { transform: 'translateY(0) rotate(0deg) scale(1)', filter: 'brightness(1) saturate(1)' },
-        {
-          offset: .18,
-          transform: 'translateY(2px) rotate(-5deg) scale(.94)',
-          filter: 'brightness(1.04) saturate(1.08)',
-        },
-        {
-          offset: .5,
-          transform: 'translateY(-3px) rotate(6deg) scale(1.09)',
-          filter: 'brightness(1.12) saturate(1.16)',
-        },
-        {
-          offset: .76,
-          transform: 'translateY(1px) rotate(-2deg) scale(.99)',
-          filter: 'brightness(1.04) saturate(1.08)',
-        },
-        { transform: 'translateY(0) rotate(0deg) scale(1)', filter: 'brightness(1) saturate(1)' },
-      ], {
-        duration: 430,
-        easing: 'cubic-bezier(.2,.74,.22,1)',
-        fill: 'both',
-      });
-
-      releaseLayer = document.createElement('span');
-      releaseLayer.className = 'adjusted-collection-target-release';
-      releaseLayer.setAttribute('aria-hidden', 'true');
-      releaseLayer.style.left = `${targetX}px`;
-      releaseLayer.style.top = `${targetY}px`;
-      document.body.append(releaseLayer);
-      const directionX = releaseTarget.x - targetX;
-      const directionY = releaseTarget.y - targetY;
-      const directionLength = Math.max(1, Math.hypot(directionX, directionY));
-      const unitX = directionX / directionLength;
-      const unitY = directionY / directionLength;
-      const perpendicularX = -unitY;
-      const perpendicularY = unitX;
-      const releaseColors = ['#5bc5e7', '#76d9c5', '#ffd36b', '#f39b72', '#8dc7ef', '#b7d97e', '#72d4e8'];
-      const releaseAnimations = releaseColors.map((color, index) => {
-        const drop = document.createElement('i');
-        const fan = index - (releaseColors.length - 1) * .5;
-        const travel = 28 + index % 3 * 9;
-        const sideTravel = fan * 5.5;
-        const endX = unitX * travel + perpendicularX * sideTravel;
-        const endY = unitY * travel + perpendicularY * sideTravel;
-        drop.style.setProperty('--drop-color', color);
-        drop.style.setProperty('--drop-size', `${4.5 + index % 3 * 1.25}px`);
-        releaseLayer!.append(drop);
-        return drop.animate([
-          { opacity: 0, transform: 'translate(-50%, -50%) scale(.36)' },
-          {
-            offset: .2,
-            opacity: .9,
-            transform: `translate(calc(-50% + ${unitX * 5}px), calc(-50% + ${unitY * 5}px)) scale(1)`,
-          },
-          {
-            opacity: 0,
-            transform: `translate(calc(-50% + ${endX}px), calc(-50% + ${endY}px)) scale(.18)`,
-          },
-        ], {
-          delay: index * 18,
-          duration: 350 + index % 3 * 45,
-          easing: 'cubic-bezier(.18,.68,.22,1)',
-          fill: 'both',
-        });
-      });
-      await Promise.allSettled([
-        iconRelease.finished,
-        ...releaseAnimations.map((animation) => animation.finished),
-      ]);
-    } finally {
-      iconRelease?.cancel();
-      arcAnimation.cancel();
-      glowAnimation.cancel();
-      releaseLayer?.remove();
-      feedback.remove();
-    }
-  }
-
-  private async playAdjustedArtworkMosaicParticleFlight(
-    overlay: HTMLElement,
-    particles: readonly ArtworkMosaicParticle[],
-    target: DOMRect,
-    targetElement: HTMLElement,
-    run: ArtworkStageRun,
-    stageIndex: number,
-  ): Promise<void> {
-    const targetX = target.left + target.width * .5;
-    const targetY = target.top + target.height * .5;
-    const sourceBounds = overlay.getBoundingClientRect();
-    const releaseTarget = {
-      x: sourceBounds.left + sourceBounds.width * .5,
-      y: sourceBounds.top + sourceBounds.height * .58,
-    };
-    overlay.classList.add('is-particle-absorbing');
-    void overlay.offsetWidth;
-
-    const pathSpan = Math.max(1, particles.length - 1);
-    const scheduledAnimations = particles.map(({ element, pathIndex, position }) => {
-      const deltaX = targetX - position.x;
-      const deltaY = targetY - position.y;
-      const direction = (pathIndex + stageIndex) % 2 === 0 ? 1 : -1;
-      const wave = pathIndex / pathSpan;
-      const delay = Math.max(0, Math.round(wave * 218 + (pathIndex % 4 - 1.5) * 4));
-      const duration = 760 + pathIndex * 29 % 130;
-      const liftX = direction * (5 + pathIndex % 5 * 2.2);
-      const liftY = 9 + pathIndex % 7 * 1.7;
-      const arcX = direction * (18 + pathIndex % 4 * 5);
-      const arcY = 28 + pathIndex % 5 * 7;
-      const rotation = direction * (26 + pathIndex * 11 % 38);
-      const startedAt = performance.now();
-      const animation = element.animate([
-        {
-          opacity: 1,
-          transform: 'translate(-50%, -50%) scale(1) rotateY(0deg) rotate(0deg)',
-          borderRadius: '50%',
-          borderColor: 'rgba(255,255,255,.68)',
-          boxShadow: '0 3px 8px rgba(36,94,117,.14)',
-          filter: 'saturate(1) brightness(1)',
-          easing: 'cubic-bezier(.22,.68,.24,1)',
-        },
-        {
-          offset: .14,
-          opacity: 1,
-          transform: `translate(calc(-50% + ${liftX * .25}px), calc(-50% - ${liftY * .2}px)) scale(.84) rotate(${direction * 3}deg)`,
-          borderRadius: '50%',
-          borderColor: 'rgba(255,255,255,.66)',
-          boxShadow: '0 3px 8px rgba(36,94,117,.17)',
-          filter: 'saturate(1.03) brightness(1.02)',
-          easing: 'cubic-bezier(.24,.1,.2,1)',
-        },
-        {
-          offset: .29,
-          opacity: 1,
-          transform: `translate(calc(-50% + ${liftX}px), calc(-50% - ${liftY}px)) scale(.18) rotate(${rotation * .18}deg)`,
-          borderRadius: '50%',
-          borderColor: 'rgba(255,255,255,.58)',
-          boxShadow: '0 2px 7px rgba(43,127,157,.24)',
-          filter: 'saturate(1.08) brightness(1.05)',
-          easing: 'cubic-bezier(.2,.5,.22,1)',
-        },
-        {
-          offset: .68,
-          opacity: .96,
-          transform: `translate(calc(-50% + ${deltaX * .64 + arcX}px), calc(-50% + ${deltaY * .64 - arcY}px)) scale(.13) rotate(${rotation}deg)`,
-          borderRadius: '50%',
-          borderColor: 'rgba(255,255,255,.5)',
-          boxShadow: '0 2px 6px rgba(43,127,157,.19)',
-          filter: 'saturate(1.13) brightness(1.08)',
-          easing: 'cubic-bezier(.18,.52,.22,1)',
-        },
-        {
-          offset: .91,
-          opacity: .88,
-          transform: `translate(calc(-50% + ${deltaX * .92 + direction * 4}px), calc(-50% + ${deltaY * .92 - 4}px)) scale(.082) rotate(${rotation * 1.22}deg)`,
-          borderRadius: '50%',
-          borderColor: 'rgba(255,255,255,.54)',
-          boxShadow: '0 1px 4px rgba(43,127,157,.16)',
-          filter: 'saturate(1.18) brightness(1.12)',
-          easing: 'cubic-bezier(.18,.6,.22,1)',
-        },
-        {
-          opacity: 0,
-          transform: `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px)) scale(.022) rotate(${rotation * 1.34}deg)`,
-          borderRadius: '50%',
-          borderColor: 'rgba(255,255,255,.62)',
-          boxShadow: '0 1px 3px rgba(43,127,157,.1)',
-          filter: 'saturate(1.2) brightness(1.15)',
-        },
-      ], {
-        delay,
-        duration,
-        easing: 'linear',
-        fill: 'forwards',
-      });
-      return {
-        animation,
-        arrivalAt: startedAt + delay + duration,
-      };
-    });
-
-    const feedbackReferenceTime = performance.now();
-    await Promise.all([
-      Promise.allSettled(
-        scheduledAnimations.map(({ animation }) => animation.finished),
-      ),
-      this.playAdjustedPaletteAbsorption(
-        run,
-        scheduledAnimations.map(({ arrivalAt }) => arrivalAt - feedbackReferenceTime),
-        particles.length,
-        target,
-        targetElement,
-        releaseTarget,
-      ),
-    ]);
-  }
-
-  private async collectStageMosaic(run: ArtworkStageRun | PuzzleStageRun): Promise<void> {
+  private async collectStageArtwork(run: ArtworkStageRun | PuzzleStageRun): Promise<void> {
     const puzzleRun = this.puzzleStageRun === run ? this.puzzleStageRun : undefined;
     const artworkRun = puzzleRun ? undefined : run as ArtworkStageRun;
     if (puzzleRun) {
@@ -4832,20 +4764,25 @@ class NumberConnectApp {
     } else if (!artworkRun || this.activeArtworkStageRun() !== artworkRun) {
       return;
     }
-    const adjustedCollection = artworkRun !== undefined
-      && this.settings.collectionPresentation === 'adjusted';
     const stage = run.stages[run.index];
     const artworkLevelId = puzzleRun
       ? (puzzleRun.levelId + 3) as ArtworkLevelId
       : artworkRun!.levelId;
-    const definitions = puzzleRun
+    const imagePath = puzzleRun
+      ? puzzleArtworkImagePath(puzzleRun.levelId as PuzzleArtworkLevelId)
+      : artworkImagePath(artworkLevelId);
+    const stageDefinitions = puzzleRun
       ? puzzleStageDefinitions(puzzleRun.levelId)
       : artworkStageDefinitions(artworkRun!.levelId);
-    const numberOffset = definitions[run.index].numberOffset;
+    const numberOffset = stageDefinitions[run.index]?.numberOffset ?? 0;
     const completeStage = (): void => {
       if (puzzleRun) this.completePuzzleStage(puzzleRun);
       else this.completeArtworkStage(artworkRun!);
     };
+    if (!imagePath) {
+      completeStage();
+      return;
+    }
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduceMotion) {
       if (
@@ -4855,7 +4792,7 @@ class NumberConnectApp {
         await this.playArtworkPaletteDiscoveryFlight(artworkRun, true);
       }
       completeStage();
-      await waitFor(120);
+      await waitFor(STAGE_ARTWORK_SETTLE_DURATION_MS);
       return;
     }
 
@@ -4894,39 +4831,46 @@ class NumberConnectApp {
     const xGap = smallestGap(xCoordinates, hostBounds.width / Math.max(1, stage.columns));
     const yGap = smallestGap(yCoordinates, hostBounds.height / Math.max(1, stage.rows));
     const cellGap = Math.min(xGap, yGap);
-    const mosaicSize = Math.max(18, cellGap * 1.035);
-    const mosaicWidth = mosaicSize;
-    const mosaicHeight = mosaicSize;
-    const circleSize = Math.max(22, Math.min(58, cellGap * 0.68));
-    const left = Math.min(...cells.map(({ position }) => position.x)) - mosaicWidth * 0.5;
-    const top = Math.min(...cells.map(({ position }) => position.y)) - mosaicHeight * 0.5;
-    const right = Math.max(...cells.map(({ position }) => position.x)) + mosaicWidth * 0.5;
-    const bottom = Math.max(...cells.map(({ position }) => position.y)) + mosaicHeight * 0.5;
+    // The revealed backs use the full grid cell, with a sub-pixel overlap to
+    // prevent hairline seams while preserving one continuous image crop.
+    const imageCellWidth = Math.max(18, xGap + .8);
+    const imageCellHeight = Math.max(18, yGap + .8);
+    const left = Math.min(...cells.map(({ position }) => position.x)) - imageCellWidth * 0.5;
+    const top = Math.min(...cells.map(({ position }) => position.y)) - imageCellHeight * 0.5;
+    const right = Math.max(...cells.map(({ position }) => position.x)) + imageCellWidth * 0.5;
+    const bottom = Math.max(...cells.map(({ position }) => position.y)) + imageCellHeight * 0.5;
+    const region = artworkStageRegion(run.stages.length, run.index);
+    const overlayWidth = right - left;
+    const overlayHeight = bottom - top;
+    const circleSize = Math.max(18, Math.min(
+      58,
+      cellGap * .68,
+      imageCellWidth - 4,
+      imageCellHeight - 4,
+    ));
+    const diagonalSpan = Math.max(1, stage.columns + stage.rows - 2);
+    const waveStep = STAGE_ARTWORK_WAVE_DURATION_MS / diagonalSpan;
+    let maximumFlipDelay = 0;
     const overlay = document.createElement('div');
-    overlay.className = 'level-three-stage-mosaic-flight';
-    overlay.classList.toggle('is-adjusted-collection', adjustedCollection);
+    overlay.className = 'artwork-stage-image-flight';
     overlay.setAttribute('aria-hidden', 'true');
+    overlay.dataset.stageIndex = String(run.index);
+    overlay.dataset.stageRegion = `${region.column},${region.row}/${region.columns}x${region.rows}`;
     overlay.style.left = `${left}px`;
     overlay.style.top = `${top}px`;
-    overlay.style.width = `${right - left}px`;
-    overlay.style.height = `${bottom - top}px`;
-    let maximumDelay = 0;
-    const artworkParticles: ArtworkMosaicParticle[] = [];
+    overlay.style.width = `${overlayWidth}px`;
+    overlay.style.height = `${overlayHeight}px`;
+    overlay.style.setProperty('--stage-tile-flip-duration', `${STAGE_ARTWORK_FORM_DURATION_MS}ms`);
 
     cells.forEach(({ cell, pathIndex, position }) => {
       const tile = document.createElement('span');
+      const inner = document.createElement('span');
+      const front = document.createElement('span');
+      const back = document.createElement('span');
       const number = document.createElement('b');
-      const spatialIndex = cell.y * stage.columns + cell.x;
-      const delay = adjustedCollection ? pathIndex * 8 : spatialIndex * 15;
-      maximumDelay = Math.max(maximumDelay, delay);
-      tile.className = 'level-three-stage-mosaic-tile';
-      tile.style.setProperty('--tile-x', `${position.x - left}px`);
-      tile.style.setProperty('--tile-y', `${position.y - top}px`);
-      tile.style.setProperty('--circle-size', `${circleSize}px`);
-      tile.style.setProperty('--number-size', `${Math.max(11, circleSize * 0.4)}px`);
-      tile.style.setProperty('--mosaic-width', `${mosaicWidth}px`);
-      tile.style.setProperty('--mosaic-height', `${mosaicHeight}px`);
-      tile.style.setProperty('--tile-delay', `${delay}ms`);
+      const tileLeft = position.x - left - imageCellWidth * .5;
+      const tileTop = position.y - top - imageCellHeight * .5;
+      const flipDelay = Math.round((cell.x + cell.y) * waveStep + cell.y * 2);
       const tileColor = puzzleRun
         ? puzzleArtworkColorForStageCell(
             puzzleRun.levelId as PuzzleArtworkLevelId,
@@ -4942,18 +4886,34 @@ class NumberConnectApp {
             stage.columns,
             stage.rows,
           );
-      tile.style.setProperty('--tile-color', levelThreeArtworkCssColor(tileColor));
+      maximumFlipDelay = Math.max(maximumFlipDelay, flipDelay);
+      tile.className = 'artwork-stage-reveal-tile';
+      inner.className = 'artwork-stage-reveal-tile__inner';
+      front.className = 'artwork-stage-reveal-tile__face artwork-stage-reveal-tile__front';
+      back.className = 'artwork-stage-reveal-tile__face artwork-stage-reveal-tile__back';
+      tile.style.left = `${tileLeft}px`;
+      tile.style.top = `${tileTop}px`;
+      tile.style.width = `${imageCellWidth}px`;
+      tile.style.height = `${imageCellHeight}px`;
+      tile.style.setProperty('--stage-tile-delay', `${flipDelay}ms`);
+      tile.style.setProperty('--stage-tile-expand-delay', `${flipDelay + 175}ms`);
+      tile.style.setProperty('--stage-circle-inset-x', `${(imageCellWidth - circleSize) * .5}px`);
+      tile.style.setProperty('--stage-circle-inset-y', `${(imageCellHeight - circleSize) * .5}px`);
+      tile.style.setProperty('--stage-tile-number-size', `${Math.max(10, circleSize * .38)}px`);
+      tile.dataset.stageCell = `${cell.x},${cell.y}`;
+      front.style.backgroundColor = levelThreeArtworkCssColor(tileColor);
       number.textContent = String(numberOffset + pathIndex + 1);
-      tile.append(number);
+      front.append(number);
+      back.style.backgroundImage = `url("${imagePath}")`;
+      back.style.backgroundSize = `${overlayWidth * region.columns}px ${overlayHeight * region.rows}px`;
+      back.style.backgroundPosition = `${-(region.column * overlayWidth + tileLeft)}px ${-(region.row * overlayHeight + tileTop)}px`;
+      inner.append(front, back);
+      tile.append(inner);
       overlay.append(tile);
-      if (artworkRun) {
-        artworkParticles.push({ element: tile, pathIndex, position });
-      }
     });
 
     document.body.append(overlay);
-    this.gameHost.classList.add('is-stage-mosaic-collecting');
-    this.gameHost.classList.toggle('is-adjusted-collection', adjustedCollection);
+    this.gameHost.classList.add('is-stage-artwork-revealing');
     void overlay.offsetWidth;
     overlay.classList.add('is-forming');
     const companionFlight = (
@@ -4965,9 +4925,12 @@ class NumberConnectApp {
 
     try {
       await Promise.all([
-        waitFor(maximumDelay + (adjustedCollection ? 270 : 470)),
+        waitFor(maximumFlipDelay + STAGE_ARTWORK_FORM_DURATION_MS),
         companionFlight,
       ]);
+      this.gameHost.classList.remove('is-stage-artwork-revealing');
+      this.gameHost.classList.add('is-stage-artwork-collecting');
+      await waitFor(STAGE_ARTWORK_HOLD_DURATION_MS);
       const targetElement = puzzleRun
         ? this.puzzleProgressFramePieces[run.index] ?? this.puzzleProgressFrame
         : !artworkRun!.paletteProgressRevealed
@@ -4977,99 +4940,23 @@ class NumberConnectApp {
             ) ?? this.levelThreeArtworkPaletteProgress;
       const target = targetElement.getBoundingClientRect();
       if (artworkRun) {
-        if (adjustedCollection) {
-          const paletteTargetElement = this.levelThreeArtworkPaletteProgress.querySelector<HTMLElement>(
-            '.level-three-artwork-palette-progress-icon',
-          ) ?? this.levelThreeArtworkPaletteProgress;
-          const paletteTarget = paletteTargetElement.getBoundingClientRect();
-          await this.playAdjustedArtworkMosaicParticleFlight(
-            overlay,
-            artworkParticles,
-            paletteTarget.width > 0 && paletteTarget.height > 0 ? paletteTarget : target,
-            paletteTarget.width > 0 && paletteTarget.height > 0
-              ? paletteTargetElement
-              : targetElement,
-            artworkRun,
-            run.index,
-          );
-        } else {
-          await this.playArtworkMosaicParticleFlight(
-            overlay,
-            artworkParticles,
-            target,
-            artworkRun,
-            run.index,
-          );
-        }
+        await this.playStageArtworkImageFlight(
+          overlay,
+          target,
+          artworkRun,
+        );
       } else {
-        const source = overlay.getBoundingClientRect();
-        const deltaX = target.left + target.width * 0.5 - (source.left + source.width * 0.5);
-        const deltaY = target.top + target.height * 0.5 - (source.top + source.height * 0.5);
-        const targetScale = Math.max(.05, Math.min(
-          target.width / Math.max(1, source.width),
-          target.height / Math.max(1, source.height),
-        ) * 0.72);
-        const flight = overlay.animate([
-          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'saturate(1)' },
-          {
-            offset: .22,
-            opacity: 1,
-            transform: `translate3d(${deltaX * .12}px, ${deltaY * .12 - 16}px, 0) scale(1.025)`,
-            filter: 'saturate(1.12)',
-          },
-          {
-            opacity: .12,
-            transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale}) rotate(-8deg)`,
-            filter: 'saturate(1.2) brightness(1.08)',
-          },
-        ], {
-          duration: 680,
-          easing: 'cubic-bezier(.22,.76,.2,1)',
-          fill: 'forwards',
-        });
-        await flight.finished.catch(() => undefined);
+        await this.playStageArtworkImageFlight(overlay, target);
       }
       completeStage();
-      const skipsPostMosaicHold = artworkRun?.levelId === LEVEL_ONE_ONE_LEVEL_ID
-        && artworkRun.index === 0;
-      await waitFor(puzzleRun ? 30 : skipsPostMosaicHold ? 0 : adjustedCollection ? 150 : 320);
+      await waitFor(STAGE_ARTWORK_SETTLE_DURATION_MS);
     } finally {
       overlay.remove();
-      this.gameHost.classList.remove('is-stage-mosaic-collecting', 'is-adjusted-collection');
+      this.gameHost.classList.remove(
+        'is-stage-artwork-revealing',
+        'is-stage-artwork-collecting',
+      );
     }
-  }
-
-  private renderArtworkMosaic(definition: ArtworkMosaicDefinition): void {
-    const fragment = document.createDocumentFragment();
-    this.artworkMosaicGrid.classList.remove('is-two-halves', 'is-three-thirds');
-    this.artworkMosaicGrid.style.setProperty(
-      '--artwork-columns',
-      String(definition.columns),
-    );
-    this.artworkMosaicGrid.style.setProperty(
-      '--artwork-rows',
-      String(definition.rows),
-    );
-
-    definition.colors.forEach((color, slot) => {
-      const tile = document.createElement('span');
-      const row = Math.floor(slot / definition.columns);
-      const column = slot % definition.columns;
-      const quadrantColumn = (column + 0.5) / definition.columns >= 0.5 ? 1 : 0;
-      const quadrantRow = (row + 0.5) / definition.rows >= 0.5 ? 1 : 0;
-      const quadrant = quadrantRow * 2 + quadrantColumn;
-      const startX = quadrant % 2 === 0 ? '-13px' : '13px';
-      const startY = quadrant < 2 ? '-9px' : '9px';
-      tile.className = `artwork-mosaic-tile artwork-mosaic-tile--quadrant-${quadrant + 1}`;
-      tile.style.setProperty('--tile-color', definition.cssColor(color));
-      tile.style.setProperty('--tile-start-x', startX);
-      tile.style.setProperty('--tile-start-y', startY);
-      tile.style.setProperty('--tile-enter-delay', `${quadrant * 80 + (row + column) * 7}ms`);
-      tile.style.setProperty('--tile-wave-delay', `${(row + column) * 30}ms`);
-      fragment.append(tile);
-    });
-    this.artworkMosaicGrid.replaceChildren(fragment);
-    this.artworkStageClusters.replaceChildren();
   }
 
   private resetArtworkCompletionReveal(): void {
@@ -5077,6 +4964,7 @@ class NumberConnectApp {
     reveal.hidden = true;
     reveal.classList.remove(...ARTWORK_COMPLETION_REVEAL_CLASSES);
     this.artworkCompletionStats.hidden = true;
+    this.artworkCompletionCoinReward.hidden = true;
     this.artworkCompletionContinueButton.disabled = false;
     this.artworkMosaicGrid.classList.remove('is-two-halves', 'is-three-thirds');
     this.artworkMosaicGrid.replaceChildren();
@@ -5101,7 +4989,7 @@ class NumberConnectApp {
     const reveal = this.levelOnePaintingReveal;
     if (reveal.hidden) return;
     reveal.classList.add('is-leaving');
-    await waitFor(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 180);
+    await waitFor(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 140);
     this.resetArtworkCompletionReveal();
   }
 
@@ -5119,11 +5007,12 @@ class NumberConnectApp {
 
   private async showArtworkPaintingReveal(run: ArtworkStageRun): Promise<boolean> {
     const imagePath = artworkImagePath(run.levelId);
-    const mosaicDefinition = artworkMosaicDefinition(run.levelId);
-    if (!imagePath || !mosaicDefinition) return false;
+    if (!imagePath) return false;
     const reveal = this.levelOnePaintingReveal;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resetArtworkCompletionReveal();
+    this.artworkCompletionContinueButton.disabled = true;
+    this.setCoinRewardChip(this.artworkCompletionCoinReward, this.currentLevelCoinReward);
     this.configureArtworkCompletionStats(
       run.levelId === LEVEL_ONE_ONE_LEVEL_ID
         ? undefined
@@ -5133,26 +5022,33 @@ class NumberConnectApp {
     this.puzzleCompletionArtwork.setAttribute('hidden', '');
     this.artworkPaintingRevealBase.src = imagePath;
     this.artworkPaintingRevealColorImage.src = imagePath;
-    this.renderArtworkMosaic(mosaicDefinition);
     reveal.classList.add('is-square-artwork');
     reveal.hidden = false;
     void reveal.offsetWidth;
-    reveal.classList.add('is-active', 'is-artwork-mosaic-reveal');
+    reveal.classList.add('is-active', 'is-artwork-direct-reveal');
     if (reduceMotion) {
       reveal.classList.add(
-        'is-mosaic-forming',
         'is-artwork-revealing',
         'is-reward-ready',
         'is-finished',
       );
+      await this.collectCoinReward(
+        this.artworkCompletionCoinReward,
+        this.currentLevelCoinReward,
+      );
     } else {
-      await waitFor(180);
-      reveal.classList.add('is-mosaic-forming');
-      await waitFor(1050);
+      await waitFor(RESULT_REVEAL_LEAD_IN_DURATION_MS);
       reveal.classList.add('is-artwork-revealing');
-      await waitFor(780);
-      reveal.classList.add('is-reward-ready', 'is-finished');
-      await waitFor(260);
+      await waitFor(ARTWORK_RESULT_REVEAL_DURATION_MS);
+      reveal.classList.add('is-finished');
+      await waitFor(RESULT_TITLE_HOLD_DURATION_MS);
+      reveal.classList.add('is-reward-ready');
+      await nextFrame();
+      await this.collectCoinReward(
+        this.artworkCompletionCoinReward,
+        this.currentLevelCoinReward,
+      );
+      await waitFor(RESULT_REWARD_SETTLE_DURATION_MS);
     }
     this.resultContext = 'normal';
     this.resultActionBusy = false;
@@ -5167,6 +5063,8 @@ class NumberConnectApp {
     const reveal = this.levelOnePaintingReveal;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resetArtworkCompletionReveal();
+    this.artworkCompletionContinueButton.disabled = true;
+    this.setCoinRewardChip(this.artworkCompletionCoinReward, this.currentLevelCoinReward);
     this.configureArtworkCompletionStats(`第 ${run.levelId} 关`);
     this.artworkPaintingRevealTitle.textContent = '完美无瑕！';
     this.puzzleCompletionImages.forEach((image) => image.setAttribute('href', imagePath));
@@ -5183,14 +5081,25 @@ class NumberConnectApp {
         'is-reward-ready',
         'is-finished',
       );
+      await this.collectCoinReward(
+        this.artworkCompletionCoinReward,
+        this.currentLevelCoinReward,
+      );
     } else {
-      await waitFor(180);
+      await waitFor(RESULT_REVEAL_LEAD_IN_DURATION_MS);
       reveal.classList.add('is-puzzle-assembling');
-      await waitFor(1260);
+      await waitFor(PUZZLE_RESULT_ASSEMBLY_DURATION_MS);
       reveal.classList.add('is-artwork-revealing');
-      await waitFor(720);
-      reveal.classList.add('is-reward-ready', 'is-finished');
-      await waitFor(260);
+      await waitFor(PUZZLE_RESULT_REVEAL_DURATION_MS);
+      reveal.classList.add('is-finished');
+      await waitFor(RESULT_TITLE_HOLD_DURATION_MS);
+      reveal.classList.add('is-reward-ready');
+      await nextFrame();
+      await this.collectCoinReward(
+        this.artworkCompletionCoinReward,
+        this.currentLevelCoinReward,
+      );
+      await waitFor(RESULT_REWARD_SETTLE_DURATION_MS);
     }
     this.resultContext = 'normal';
     this.resultActionBusy = false;
@@ -5219,15 +5128,22 @@ class NumberConnectApp {
 
   private showDailyChallengeResult(): void {
     const date = parseDailyDateKey(this.dailyChallengeDateKey);
+    const nextDate = new Date(
+      date?.getFullYear() ?? new Date().getFullYear(),
+      date?.getMonth() ?? new Date().getMonth(),
+      (date?.getDate() ?? new Date().getDate()) + 1,
+      12,
+    );
+    const flower = dailyFlowerForMonth(date?.getMonth() ?? new Date().getMonth());
     this.resultContext = 'daily';
-    this.resultTitle.textContent = '今日打卡完成！';
+    this.resultTitle.textContent = `${flower.name}已收集！`;
     this.resultMessage.textContent = date
-      ? `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日已点亮。`
-      : '这一天的挑战已经点亮。';
+      ? `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日挑战完成，花朵已放进本月花车。`
+      : '这一天的挑战完成，花朵已放进本月花车。';
     this.resultReward.hidden = true;
-    this.restartButton.textContent = '再挑战一次';
+    this.restartButton.textContent = `继续挑战 ${nextDate.getMonth() + 1}月${nextDate.getDate()}日`;
     this.nextButton.hidden = true;
-    this.resultLobbyButton.textContent = '返回每日挑战';
+    this.resultLobbyButton.textContent = '返回';
     this.resultActions.classList.add('is-single');
     this.setResultActionsDisabled(false);
     this.resultOverlay.hidden = false;
@@ -5263,10 +5179,32 @@ class NumberConnectApp {
       this.editorPlaytestErrorCount = 0;
       this.renderLives();
       this.restartCurrent();
+    } else if (this.resultContext === 'daily') {
+      void this.continueToNextDailyChallenge();
     } else {
       this.lives = 3;
       this.renderLives();
       this.restartCurrent();
+    }
+  }
+
+  private async continueToNextDailyChallenge(): Promise<void> {
+    if (this.resultActionBusy || this.resultContext !== 'daily') return;
+    const currentDate = parseDailyDateKey(this.dailyChallengeDateKey) ?? new Date();
+    const nextDate = new Date(
+      currentDate.getFullYear(),
+      currentDate.getMonth(),
+      currentDate.getDate() + 1,
+      12,
+    );
+    this.resultActionBusy = true;
+    this.setResultActionsDisabled(true);
+    this.resultOverlay.hidden = true;
+    try {
+      await this.startDailyChallenge(formatDailyDateKey(nextDate));
+    } finally {
+      this.resultActionBusy = false;
+      this.setResultActionsDisabled(false);
     }
   }
 
@@ -5301,12 +5239,12 @@ class NumberConnectApp {
     this.renderPowerUps();
 
     try {
-      await this.boardScene.transitionTo(this.makeSession(next));
+      this.boardScene.setBoard(this.makeSession(next));
     } finally {
       if (this.puzzleStageRun === run) {
+        run.transitioning = false;
         this.setPowerUpMessage();
         this.renderPowerUps();
-        run.transitioning = false;
       }
     }
   }
@@ -5328,16 +5266,12 @@ class NumberConnectApp {
     this.renderPowerUps();
 
     try {
-      const nextSession = this.makeSession(next);
-      const skipsRepeatedBoardSlide = run.levelId === LEVEL_ONE_ONE_LEVEL_ID
-        && run.index === 1;
-      if (skipsRepeatedBoardSlide) this.boardScene.setBoard(nextSession);
-      else await this.boardScene.transitionTo(nextSession);
+      this.boardScene.setBoard(this.makeSession(next));
     } finally {
       if (this.activeArtworkStageRun() === run) {
+        run.transitioning = false;
         this.setPowerUpMessage();
         this.renderPowerUps();
-        run.transitioning = false;
       }
     }
   }
@@ -5361,7 +5295,7 @@ class NumberConnectApp {
         if (levelOneOnePraiseMessage) {
           this.boardScene.showStagePraise(levelOneOnePraiseMessage);
         }
-        await this.collectStageMosaic(artworkRun);
+        await this.collectStageArtwork(artworkRun);
       } finally {
         artworkRun.revealingArtworkStage = false;
       }
@@ -5372,7 +5306,7 @@ class NumberConnectApp {
       if (puzzleRun.revealingStage) return;
       puzzleRun.revealingStage = true;
       try {
-        await this.collectStageMosaic(puzzleRun);
+        await this.collectStageArtwork(puzzleRun);
       } finally {
         puzzleRun.revealingStage = false;
       }
@@ -5413,10 +5347,23 @@ class NumberConnectApp {
     if (this.playContext === 'daily') {
       await this.boardScene.showCompletion();
       if (this.playContext !== 'daily') return;
+      const completedDate = parseDailyDateKey(this.dailyChallengeDateKey);
+      const wasAlreadyCompleted = this.completedDailyChallenges.has(this.dailyChallengeDateKey);
+      const completedBefore = completedDate
+        ? this.completedDailyChallengeCountForMonth(completedDate.getFullYear(), completedDate.getMonth())
+        : 0;
       this.completedDailyChallenges.add(this.dailyChallengeDateKey);
       saveCompletedDailyChallenges(this.completedDailyChallenges);
       this.renderDailyCalendar();
       this.showDailyChallengeResult();
+      if (completedDate && !wasAlreadyCompleted) {
+        this.showDailyStageRewardIfUnlocked(
+          completedDate.getMonth(),
+          completedBefore,
+          completedBefore + 1,
+          daysInMonth(completedDate.getFullYear(), completedDate.getMonth()),
+        );
+      }
       return;
     }
     if (this.mode === 'endless') {
@@ -5431,6 +5378,7 @@ class NumberConnectApp {
       this.completeCollectionLevel();
       this.showCollectionResult();
     } else {
+      this.currentLevelCoinReward = this.awardCurrentNormalLevelCoins();
       const completedPuzzleRun = this.puzzleStageRun;
       const hasPuzzleArtwork = completedPuzzleRun !== undefined
         && isPuzzleArtworkLevelId(completedPuzzleRun.levelId);
@@ -5442,10 +5390,10 @@ class NumberConnectApp {
         if (showedCompletion) return;
       }
       if (completedPuzzleRun && hasPuzzleArtwork) {
-        await waitFor(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 740);
+        await waitFor(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 260);
         if (await this.showPuzzlePaintingReveal(completedPuzzleRun)) return;
       }
-      this.showNormalResult();
+      await this.showNormalResult();
     }
   }
 
@@ -5634,6 +5582,7 @@ class NumberConnectApp {
   private backToLobby(): void {
     this.playContext = 'normal';
     this.resultOverlay.hidden = true;
+    this.playScreen.classList.remove('is-completion-reward-visible');
     this.cancelPowerUpTargeting();
     this.boardScene.setPaused(true);
     this.showScreen('lobby');
@@ -5641,6 +5590,7 @@ class NumberConnectApp {
 
   private leavePlayScreen(): void {
     this.resultOverlay.hidden = true;
+    this.playScreen.classList.remove('is-completion-reward-visible');
     this.cancelPowerUpTargeting();
     this.boardScene.setPaused(true);
     if (this.playContext === 'bead') {
@@ -5750,7 +5700,6 @@ class NumberConnectApp {
       : String(selectedLevelId);
     this.settingsSelectedLevel.textContent = `关卡 ${selectedLabel} ›`;
     this.setGameplayModeControl(this.settings.gameplayMode);
-    this.setCollectionPresentationControl(this.settings.collectionPresentation);
     this.setInputModeControl(this.settings.inputMode);
     query<HTMLInputElement>('#settings-next').checked = this.settings.showNextNumber;
     query<HTMLInputElement>('#settings-difficulty-score').checked = this.settings.showDifficultyScore;
@@ -5813,7 +5762,6 @@ class NumberConnectApp {
   private applySettingsChange(): void {
     const previousGameplayMode = this.settings.gameplayMode;
     this.settings.gameplayMode = this.selectedGameplayMode();
-    this.settings.collectionPresentation = this.selectedCollectionPresentation();
     this.settings.inputMode = this.selectedInputMode();
     this.settings.showNextNumber = query<HTMLInputElement>('#settings-next').checked;
     this.settings.showDifficultyScore = query<HTMLInputElement>('#settings-difficulty-score').checked;
@@ -5888,22 +5836,140 @@ class NumberConnectApp {
     this.renderDailyCalendar();
   }
 
+  private completeCurrentDailyRewardStage(): void {
+    const year = this.dailyCalendarMonth.getFullYear();
+    const month = this.dailyCalendarMonth.getMonth();
+    const monthDayCount = daysInMonth(year, month);
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+    const completedThisMonth = [...this.completedDailyChallenges]
+      .filter((dateKey) => dateKey.startsWith(monthPrefix)).length;
+    const nextMilestone = month === 6
+      ? julyGrowthProgressForCompleted(completedThisMonth).nextMilestone
+      : flowerCartProgressForCompleted(completedThisMonth, monthDayCount).nextMilestone;
+    if (!nextMilestone) return;
+
+    let completedCount = completedThisMonth;
+    for (let day = 1; day <= monthDayCount && completedCount < nextMilestone.days; day += 1) {
+      const dateKey = formatDailyDateKey(new Date(year, month, day, 12));
+      if (this.completedDailyChallenges.has(dateKey)) continue;
+      this.completedDailyChallenges.add(dateKey);
+      completedCount += 1;
+    }
+    if (completedCount === completedThisMonth) return;
+    saveCompletedDailyChallenges(this.completedDailyChallenges);
+    this.renderDailyCalendar();
+    this.showDailyStageRewardIfUnlocked(month, completedThisMonth, completedCount, monthDayCount);
+  }
+
+  private showDailyStageRewardIfUnlocked(
+    month: number,
+    completedBefore: number,
+    completedAfter: number,
+    monthDayCount: number,
+  ): void {
+    const flower = dailyFlowerForMonth(month);
+    if (month === 6) {
+      const before = julyGrowthProgressForCompleted(completedBefore);
+      const after = julyGrowthProgressForCompleted(completedAfter);
+      if (after.unlockedMilestones <= before.unlockedMilestones) return;
+      this.dailyRewardVisual.classList.remove('daily-flower-icon', 'is-classic-flower-emoji');
+      delete this.dailyRewardVisual.dataset.flowerShape;
+      this.dailyRewardVisual.dataset.rewardStage = after.stage;
+      this.dailyRewardVisual.textContent = julyGrowthCollectibleSymbol(after.stage);
+      this.dailyRewardTitle.textContent = after.stage === 'flower'
+        ? `得到了一朵${flower.name}`
+        : after.stage === 'basket'
+          ? `得到了装满${flower.name}的花篮`
+          : `得到了${flower.name}的${after.label}`;
+      this.dailyRewardDetail.textContent = `完成 ${completedAfter} 天挑战，七月成长奖励已收入图鉴。`;
+    } else {
+      const before = flowerCartProgressForCompleted(completedBefore, monthDayCount);
+      const after = flowerCartProgressForCompleted(completedAfter, monthDayCount);
+      if (after.unlockedMilestones <= before.unlockedMilestones) return;
+      this.dailyRewardVisual.classList.add('daily-flower-icon');
+      this.dailyRewardVisual.dataset.rewardStage = 'monthly-flower';
+      renderDailyFlowerIcon(this.dailyRewardVisual, flower);
+      this.dailyRewardTitle.textContent = `得到了一束${flower.name}`;
+      this.dailyRewardDetail.textContent = `完成 ${completedAfter} 天挑战，鲜花已经放进奖励推车。`;
+    }
+    this.dailyRewardDialog.style.setProperty('--daily-flower-petal', flower.petal);
+    this.dailyRewardDialog.style.setProperty('--daily-flower-accent', flower.accent);
+    this.dailyRewardDialog.style.setProperty('--daily-flower-center', flower.center);
+    this.dailyRewardDialog.style.setProperty('--daily-flower-leaf', flower.leaf);
+    if (this.dailyRewardDialog.open) this.dailyRewardDialog.close();
+    this.dailyRewardDialog.showModal();
+  }
+
   private renderDailyCalendar(): void {
     const year = this.dailyCalendarMonth.getFullYear();
     const month = this.dailyCalendarMonth.getMonth();
+    const flower = dailyFlowerForMonth(month);
     const today = new Date();
     const todayKey = formatDailyDateKey(today);
     const currentMonth = new Date(today.getFullYear(), today.getMonth(), 1, 12);
     const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
     const completedThisMonth = [...this.completedDailyChallenges].filter((key) => key.startsWith(monthPrefix)).length;
     const monthDayCount = daysInMonth(year, month);
+    const isJulyGrowthReward = month === 6;
+    const julyGrowth = julyGrowthProgressForCompleted(completedThisMonth);
+    const cartProgress = flowerCartProgressForCompleted(completedThisMonth, monthDayCount);
     const completedCount = this.dailyCompleteCount.querySelector<HTMLElement>('b');
     if (completedCount) completedCount.textContent = String(completedThisMonth);
     this.dailyCompleteCount.setAttribute('aria-label', `本月已完成 ${completedThisMonth} 天`);
     this.dailyMonthTotal.textContent = String(monthDayCount);
-    this.dailyProgressFill.style.width = `${(completedThisMonth / monthDayCount) * 100}%`;
+    this.dailyFlowerName.textContent = isJulyGrowthReward
+      ? `7月荷花 · ${julyGrowth.label}`
+      : `${month + 1}月花 · ${flower.name}`;
+    this.dailyFlowerCart.setAttribute('aria-label', isJulyGrowthReward
+      ? `${year}年7月成长奖励，当前阶段：${julyGrowth.label}`
+      : `${year}年${month + 1}月奖励：${cartProgress.label}，本月花为${flower.name}`);
+    const visibleCartFlowers = new Set<number>(FLOWER_CART_REVEAL_ORDER.slice(0, cartProgress.visibleFlowers));
+    this.dailyFlowerCart.querySelectorAll<HTMLElement>('.daily-flower-icon').forEach((icon, index) => {
+      renderDailyFlowerIcon(icon, flower);
+      icon.setAttribute('aria-hidden', 'true');
+      icon.classList.toggle('is-visible', !isJulyGrowthReward && visibleCartFlowers.has(index));
+    });
+    this.dailyScreen.dataset.flowerShape = flower.shape;
+    this.dailyScreen.dataset.rewardMode = isJulyGrowthReward ? 'growth' : 'flowers';
+    if (isJulyGrowthReward) {
+      this.dailyScreen.dataset.growthStage = julyGrowth.stage;
+      delete this.dailyScreen.dataset.cartFill;
+    } else {
+      delete this.dailyScreen.dataset.growthStage;
+      this.dailyScreen.dataset.cartFill = cartProgress.stage;
+    }
+    this.dailyScreen.style.setProperty('--daily-flower-petal', flower.petal);
+    this.dailyScreen.style.setProperty('--daily-flower-accent', flower.accent);
+    this.dailyScreen.style.setProperty('--daily-flower-center', flower.center);
+    this.dailyScreen.style.setProperty('--daily-flower-leaf', flower.leaf);
+    this.dailyGrowthMilestones.hidden = !isJulyGrowthReward;
+    this.dailyGrowthMilestones.querySelectorAll<HTMLElement>('[data-growth-milestone]').forEach((milestone, index) => {
+      milestone.classList.toggle('is-unlocked', isJulyGrowthReward && index < julyGrowth.unlockedMilestones);
+      milestone.classList.toggle('is-current', isJulyGrowthReward && index === julyGrowth.unlockedMilestones - 1);
+      milestone.classList.toggle('is-next', isJulyGrowthReward && index === julyGrowth.unlockedMilestones);
+    });
+    this.dailyProgressFill.style.width = isJulyGrowthReward
+      ? `${julyGrowth.unlockedMilestones * 20}%`
+      : `${(completedThisMonth / monthDayCount) * 100}%`;
     this.dailyProgressTrack.setAttribute('aria-valuemax', String(monthDayCount));
     this.dailyProgressTrack.setAttribute('aria-valuenow', String(completedThisMonth));
+    this.dailyProgressTrack.setAttribute('aria-valuetext', isJulyGrowthReward
+      ? `已完成 ${completedThisMonth} / ${monthDayCount} 天，当前成长阶段：${julyGrowth.label}`
+      : `已收集 ${completedThisMonth} / ${monthDayCount} 朵${flower.name}`);
+    const nextMilestone = isJulyGrowthReward ? julyGrowth.nextMilestone : cartProgress.nextMilestone;
+    this.dailyCompleteStageButton.hidden = false;
+    this.dailyCompleteStageButton.disabled = nextMilestone === undefined;
+    this.dailyCompleteStageLabel.textContent = nextMilestone ? '快速完成该阶段' : '本月阶段已全部完成';
+    this.dailyCompleteStageTarget.textContent = nextMilestone
+      ? isJulyGrowthReward
+        ? `补齐至 ${nextMilestone.days} 天 · ${nextMilestone.label}`
+        : `补齐至 ${nextMilestone.days} 天 · 增加${flower.name}`
+      : isJulyGrowthReward
+        ? '花篮已收入图鉴'
+        : '鲜花推车已经装满';
+    this.dailyCompleteStageButton.setAttribute('aria-label', nextMilestone
+      ? `快速完成本月当前阶段，补齐至${nextMilestone.days}天`
+      : '本月所有奖励阶段均已完成');
 
     this.dailyMonthLabel.textContent = new Intl.DateTimeFormat('zh-CN', {
       year: 'numeric',
@@ -5938,16 +6004,18 @@ class NumberConnectApp {
       if (isToday) button.setAttribute('aria-current', 'date');
       button.setAttribute(
         'aria-label',
-        `${year}年${month + 1}月${day}日${isFuture ? '，尚未开放' : isCompleted ? '，已完成' : '，开始挑战'}`,
+        `${year}年${month + 1}月${day}日${isFuture ? '，尚未开放' : isCompleted ? `，已完成，已收集${flower.name}` : '，开始挑战'}`,
       );
       const number = document.createElement('span');
+      number.className = 'daily-calendar-number';
       number.textContent = String(day);
       button.append(number);
       if (isCompleted) {
-        const check = document.createElement('i');
-        check.textContent = '✓';
-        check.setAttribute('aria-hidden', 'true');
-        button.append(check);
+        const flowerIcon = document.createElement('i');
+        flowerIcon.className = 'daily-calendar-flower daily-flower-icon';
+        renderDailyFlowerIcon(flowerIcon, flower);
+        flowerIcon.setAttribute('aria-hidden', 'true');
+        button.append(flowerIcon);
       }
       if (!isFuture) button.addEventListener('click', () => {
         this.dailyChallengeDateKey = dateKey;
@@ -5971,6 +6039,181 @@ class NumberConnectApp {
     this.renderEndlessHub();
   }
 
+  private openGarden(): void {
+    this.boardScene.setPaused(true);
+    this.showScreen('garden');
+    this.renderGarden();
+    this.gardenScreen.querySelector<HTMLElement>('.garden-stage')?.scrollTo({ top: 0 });
+  }
+
+  private completedDailyChallengeCountForFlowerMonth(month: number): number {
+    return [...this.completedDailyChallenges].reduce((total, dateKey) => {
+      const date = parseDailyDateKey(dateKey);
+      return date?.getMonth() === month ? total + 1 : total;
+    }, 0);
+  }
+
+  private createGardenFlowerPlant(
+    flower: DailyFlowerTheme,
+    month: number,
+    plantIndex: number,
+  ): HTMLElement {
+    const plant = document.createElement('span');
+    plant.className = 'garden-plant';
+    plant.dataset.flowerShape = flower.shape;
+    plant.setAttribute('aria-hidden', 'true');
+    applyDailyFlowerPalette(plant, flower);
+    const height = flower.shape === 'lotus'
+      ? 54
+      : flower.shape === 'bell'
+        ? 68 + ((month * 5 + plantIndex * 7) % 11)
+        : 63 + ((month * 7 + plantIndex * 11) % 23);
+    const lean = flower.shape === 'bell'
+      ? ((month * 3 + plantIndex * 5) % 5) - 2
+      : ((month * 5 + plantIndex * 7) % 11) - 5;
+    const bloomRotation = flower.shape === 'bell'
+      ? ((month + plantIndex * 3) % 5) - 2
+      : ((month * 3 + plantIndex * 9) % 13) - 6;
+    plant.style.setProperty('--garden-plant-height', `${height}px`);
+    plant.style.setProperty('--garden-lean', `${lean}deg`);
+    plant.style.setProperty('--garden-bloom-rotation', `${bloomRotation}deg`);
+    plant.style.setProperty('--garden-delay', `${month * 24 + plantIndex * 52}ms`);
+
+    const stem = document.createElement('i');
+    stem.className = 'garden-plant__stem';
+    const leftLeaf = document.createElement('i');
+    leftLeaf.className = 'garden-plant__leaf garden-plant__leaf--left';
+    const rightLeaf = document.createElement('i');
+    rightLeaf.className = 'garden-plant__leaf garden-plant__leaf--right';
+    const bloom = document.createElement('span');
+    if (flower.shape === 'bell') {
+      bloom.className = 'garden-plant__bloom garden-lily-sprig';
+      for (const name of ['one', 'two', 'three']) {
+        const bell = document.createElement('i');
+        bell.className = `garden-lily-bell garden-lily-bell--${name}`;
+        bloom.append(bell);
+      }
+    } else {
+      bloom.className = 'garden-plant__bloom daily-flower-icon';
+      renderDailyFlowerIcon(bloom, flower);
+    }
+    plant.append(stem, leftLeaf, rightLeaf, bloom);
+    return plant;
+  }
+
+  private createGardenYoungPlant(
+    stage: JulyGrowthStage,
+    flower: DailyFlowerTheme,
+  ): HTMLElement {
+    const plant = document.createElement('span');
+    plant.className = 'garden-young-plant';
+    plant.dataset.growthStage = stage;
+    plant.setAttribute('aria-hidden', 'true');
+    applyDailyFlowerPalette(plant, flower);
+    const seed = document.createElement('i');
+    seed.className = 'garden-young-plant__seed';
+    const stem = document.createElement('i');
+    stem.className = 'garden-young-plant__stem';
+    const leftLeaf = document.createElement('i');
+    leftLeaf.className = 'garden-young-plant__leaf garden-young-plant__leaf--left';
+    const rightLeaf = document.createElement('i');
+    rightLeaf.className = 'garden-young-plant__leaf garden-young-plant__leaf--right';
+    const bud = document.createElement('i');
+    bud.className = 'garden-young-plant__bud';
+    plant.append(seed, stem, leftLeaf, rightLeaf, bud);
+    return plant;
+  }
+
+  private renderGarden(): void {
+    const currentYear = new Date().getFullYear();
+    const monthRecords = DAILY_FLOWER_THEMES.map((flower, month) => ({
+      flower,
+      month,
+      completedDays: this.completedDailyChallengeCountForFlowerMonth(month),
+    }));
+    const plantedRecords = monthRecords.filter(({ completedDays }) => completedDays > 0);
+    const totalCompletedDays = monthRecords.reduce(
+      (total, { completedDays }) => total + completedDays,
+      0,
+    );
+    const speciesLabel = `${plantedRecords.length}/${DAILY_FLOWER_THEMES.length}`;
+    this.gardenSpeciesCount.textContent = speciesLabel;
+    this.gardenSpeciesCount.setAttribute(
+      'aria-label',
+      `已收集花种 ${plantedRecords.length} / ${DAILY_FLOWER_THEMES.length}`,
+    );
+    this.gardenTotalDays.textContent = `${totalCompletedDays} 天`;
+    this.gardenOverviewCopy.textContent = plantedRecords.length > 0
+      ? `已种下 ${plantedRecords.length} 种花，继续挑战让花圃更茂盛`
+      : '完成每日挑战，把每个月的花种进花园';
+
+    if (plantedRecords.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'garden-empty';
+      empty.setAttribute('role', 'listitem');
+      const plot = document.createElement('span');
+      plot.className = 'garden-empty__plot';
+      plot.setAttribute('aria-hidden', 'true');
+      const title = document.createElement('strong');
+      title.textContent = '花园正在等待第一颗种子';
+      const detail = document.createElement('p');
+      detail.textContent = '完成任意一天的每日挑战，对应月份的花就会在这里生长。';
+      empty.append(plot, title, detail);
+      this.gardenFlowerBed.replaceChildren(empty);
+      return;
+    }
+
+    const patches = plantedRecords.map(({ flower, month, completedDays }) => {
+      const patch = document.createElement('article');
+      patch.className = 'garden-patch';
+      patch.dataset.flowerShape = flower.shape;
+      patch.setAttribute('role', 'listitem');
+      applyDailyFlowerPalette(patch, flower);
+      patch.style.setProperty('--garden-soil', month % 2 === 0 ? '#9c6847' : '#8f6243');
+
+      const plants = document.createElement('span');
+      plants.className = 'garden-patch__plants';
+      let progressLabel: string;
+      if (month === 6) {
+        const growth = julyGrowthProgressForCompleted(completedDays);
+        progressLabel = `${growth.label} · 累计 ${completedDays} 天`;
+        if (growth.stage === 'seed' || growth.stage === 'seedling' || growth.stage === 'bud') {
+          plants.append(this.createGardenYoungPlant(growth.stage, flower));
+        } else {
+          const lotusCount = growth.stage === 'basket' ? 5 : 1;
+          for (let index = 0; index < lotusCount; index += 1) {
+            plants.append(this.createGardenFlowerPlant(flower, month, index));
+          }
+        }
+      } else {
+        const cart = flowerCartProgressForCompleted(
+          completedDays,
+          daysInMonth(currentYear, month),
+        );
+        const plantCount = Math.max(1, Math.min(5, cart.unlockedMilestones));
+        progressLabel = `已种 ${plantCount} 株 · 累计 ${completedDays} 天`;
+        for (let index = 0; index < plantCount; index += 1) {
+          plants.append(this.createGardenFlowerPlant(flower, month, index));
+        }
+      }
+
+      patch.setAttribute(
+        'aria-label',
+        `${month + 1}月${flower.name}，${progressLabel}`,
+      );
+      const sign = document.createElement('span');
+      sign.className = 'garden-patch__sign';
+      const name = document.createElement('strong');
+      name.textContent = `${month + 1}月 · ${flower.name}`;
+      const progress = document.createElement('small');
+      progress.textContent = progressLabel;
+      sign.append(name, progress);
+      patch.append(plants, sign);
+      return patch;
+    });
+    this.gardenFlowerBed.replaceChildren(...patches);
+  }
+
   private openFavorites(): void {
     this.boardScene.setPaused(true);
     this.showScreen('favorites');
@@ -5980,6 +6223,11 @@ class NumberConnectApp {
   private setFavoritesTab(tab: FavoritesTab): void {
     this.favoritesTab = tab;
     this.renderFavoritesScreen();
+  }
+
+  private completedDailyChallengeCountForMonth(year: number, month: number): number {
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+    return [...this.completedDailyChallenges].filter((dateKey) => dateKey.startsWith(monthPrefix)).length;
   }
 
   private renderFavoritesScreen(): void {
@@ -6004,17 +6252,21 @@ class NumberConnectApp {
     const albumTotal = collectionTotal + COMPENDIUM_ARTWORK_LEVEL_IDS.length;
     const albumCompleted = collectionCompleted + levelArtworkCompleted;
     const beadCompleted = this.beadPatterns.filter((pattern) => this.completedBeadPatternIds.has(pattern.id)).length;
+    const dailyRewardYear = this.dailyCalendarMonth.getFullYear();
+    const dailyRewardCompleted = DAILY_FLOWER_THEMES.filter((_, month) => (
+      this.completedDailyChallengeCountForMonth(dailyRewardYear, month) > 0
+    )).length;
     const current = albumActive
       ? { completed: albumCompleted, total: albumTotal, title: '画作图鉴' }
       : beadActive
         ? { completed: beadCompleted, total: this.beadPatterns.length, title: '拼豆图鉴' }
-        : { completed: 0, total: CHALLENGE_TROPHIES.length, title: '挑战奖杯' };
+        : { completed: dailyRewardCompleted, total: DAILY_FLOWER_THEMES.length, title: '每日挑战' };
     const count = `${current.completed} / ${current.total}`;
     this.favoritesSummaryCount.textContent = count;
     this.favoritesSummaryTitle.textContent = current.title;
     this.renderFavoriteAlbumGrid(collectionTotal, collectionCompleted);
     this.renderFavoriteBeadGrid();
-    this.renderFavoriteTrophyGrid();
+    this.renderFavoriteDailyChallengeGrid();
   }
 
   private renderFavoriteAlbumGrid(total: number, completed: number): void {
@@ -6167,36 +6419,95 @@ class NumberConnectApp {
     this.favoritesBeadGrid.replaceChildren(...cards);
   }
 
-  private renderFavoriteTrophyGrid(): void {
-    const cards = CHALLENGE_TROPHIES.map((trophy) => {
+  private renderFavoriteDailyChallengeGrid(): void {
+    const year = this.dailyCalendarMonth.getFullYear();
+    const cards = DAILY_FLOWER_THEMES.map((flower, month) => {
+      const completedDays = this.completedDailyChallengeCountForMonth(year, month);
+      const monthDayCount = daysInMonth(year, month);
+      const collected = completedDays > 0;
+      const julyGrowth = month === 6 ? julyGrowthProgressForCompleted(completedDays) : undefined;
+      const cartProgress = flowerCartProgressForCompleted(completedDays, monthDayCount);
+      const rewardLabel = julyGrowth?.label ?? cartProgress.label;
+      const title = `${month + 1}月 · ${flower.name}`;
+      const detail = month === 6
+        ? collected
+          ? `完成 ${completedDays} / 31 天 · ${rewardLabel}`
+          : '完成 1 天解锁种子'
+        : collected
+          ? `完成 ${completedDays} 天挑战`
+          : `完成 1 天解锁${flower.name}`;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'favorite-card favorite-card--trophy is-locked';
+      card.className = 'favorite-card favorite-card--trophy favorite-card--daily-reward';
+      card.classList.toggle('is-locked', !collected);
       card.disabled = true;
       card.setAttribute('role', 'listitem');
-      card.setAttribute('aria-label', `${trophy.title}，未解锁，${trophy.requirement}`);
+      card.setAttribute('aria-label', collected
+        ? `${year}年${title}，已收集${rewardLabel}`
+        : `${year}年${title}，未解锁，${detail}`);
 
       const art = document.createElement('span');
       art.className = 'favorite-card__art';
-      const trophyIcon = document.createElement('span');
-      trophyIcon.className = 'favorite-card__trophy';
-      trophyIcon.setAttribute('aria-hidden', 'true');
-      trophyIcon.textContent = '🏆';
-      const lock = document.createElement('b');
-      lock.className = 'favorite-card__lock';
-      lock.textContent = '锁';
-      art.append(trophyIcon, lock);
+      if (julyGrowth) {
+        const rewardIcon = document.createElement('span');
+        rewardIcon.className = 'favorite-card__daily-reward';
+        rewardIcon.dataset.rewardStage = julyGrowth.stage;
+        rewardIcon.setAttribute('aria-hidden', 'true');
+        rewardIcon.style.setProperty('--daily-flower-petal', flower.petal);
+        rewardIcon.style.setProperty('--daily-flower-accent', flower.accent);
+        rewardIcon.style.setProperty('--daily-flower-center', flower.center);
+        rewardIcon.style.setProperty('--daily-flower-leaf', flower.leaf);
+        rewardIcon.textContent = julyGrowthCollectibleSymbol(julyGrowth.stage);
+        art.append(rewardIcon);
+      } else {
+        const cart = document.createElement('span');
+        cart.className = 'daily-flower-cart favorite-card__flower-cart';
+        cart.dataset.cartFill = cartProgress.stage;
+        cart.setAttribute('aria-hidden', 'true');
+        cart.style.setProperty('--daily-flower-petal', flower.petal);
+        cart.style.setProperty('--daily-flower-accent', flower.accent);
+        cart.style.setProperty('--daily-flower-center', flower.center);
+        cart.style.setProperty('--daily-flower-leaf', flower.leaf);
+
+        const flowers = document.createElement('span');
+        flowers.className = 'daily-flower-cart__flowers';
+        const visibleFlowers = new Set<number>(
+          FLOWER_CART_REVEAL_ORDER.slice(0, cartProgress.visibleFlowers),
+        );
+        for (let index = 0; index < FLOWER_CART_REVEAL_ORDER.length; index += 1) {
+          const icon = document.createElement('i');
+          icon.className = 'daily-flower-icon';
+          icon.classList.toggle('is-visible', visibleFlowers.has(index));
+          renderDailyFlowerIcon(icon, flower);
+          flowers.append(icon);
+        }
+
+        const basket = document.createElement('span');
+        basket.className = 'daily-flower-cart__basket';
+        const frame = document.createElement('span');
+        frame.className = 'daily-flower-cart__frame';
+        const wheel = document.createElement('span');
+        wheel.className = 'daily-flower-cart__wheel';
+        cart.append(flowers, basket, frame, wheel);
+        art.append(cart);
+      }
+      if (!collected) {
+        const lock = document.createElement('b');
+        lock.className = 'favorite-card__lock';
+        lock.textContent = '锁';
+        art.append(lock);
+      }
 
       const copy = document.createElement('span');
       copy.className = 'favorite-card__copy';
       const labels = document.createElement('span');
       const name = document.createElement('strong');
-      name.textContent = trophy.title;
+      name.textContent = title;
       const requirement = document.createElement('small');
-      requirement.textContent = trophy.requirement;
+      requirement.textContent = detail;
       labels.append(name, requirement);
       const status = document.createElement('i');
-      status.textContent = '未解锁';
+      status.textContent = collected ? '已收集' : '未解锁';
       copy.append(labels, status);
       card.append(art, copy);
       return card;

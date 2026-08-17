@@ -13,6 +13,18 @@ import {
   maximumStepForExtent,
   numberFontSizeForBoard,
 } from './boardSizing';
+import {
+  BOARD_BASE_DROP_DURATION_MS,
+  BOARD_BASE_DROP_MAX_STAGGER_MS,
+  BOARD_BASE_DROP_WINDOW_MS,
+  BOARD_NUMBER_PHASE_GAP_MS,
+  BOARD_NUMBER_REVEAL_DURATION_MS,
+  BOARD_NUMBER_REVEAL_MAX_STAGGER_MS,
+  BOARD_NUMBER_REVEAL_WINDOW_MS,
+  boardEntranceStagger,
+  orderBoardBasesForEntrance,
+  orderBoardNumbersForEntrance,
+} from './boardEntrance';
 import { calculateBoardViewportLayout } from './boardViewport';
 import { ConnectionProgress, type ConnectionAction, type ConnectionFailure } from './connectionProgress';
 import {
@@ -21,6 +33,10 @@ import {
   shouldShowDragQuestion,
 } from './dragJudgment';
 import { findSwappableHiddenPairs } from './hiddenSwap';
+import {
+  advanceLongConnectionCharge,
+  rollbackLongConnectionCharge,
+} from './longConnectionCharge';
 import { PathCompletionSolver } from './pathCompletionSolver';
 import { projectCell } from './topology';
 import {
@@ -32,6 +48,7 @@ import {
   type BoardCollectibleReward,
   type BoardSessionInput,
   type Cell,
+  type PuzzleBallMaterial,
 } from './types';
 import { levelBallColor } from './levelTheme';
 
@@ -43,7 +60,9 @@ interface CellView {
   x: number;
   y: number;
   liquidRing: CellShape;
+  depthSurface: Phaser.GameObjects.Graphics;
   circle: CellShape;
+  materialSurface?: Phaser.GameObjects.Graphics;
   hollowRing: CellShape;
   glow: CellShape;
   label: Phaser.GameObjects.Text;
@@ -138,9 +157,9 @@ const hexagonPoints = (radius: number): Phaser.Geom.Point[] => Array.from({ leng
 const METABALL_BLEND = 0.5;
 const METABALL_HANDLE_LENGTH_RATE = 2.4;
 const METABALL_CURVE_SAMPLES = 12;
-const HIDDEN_CELL_RING_WIDTH_SCALE = 0.2;
 const BOARD_HORIZONTAL_PADDING = 5;
 const BOARD_VERTICAL_PADDING = 10;
+const BOARD_CONTENT_SCALE = 0.94;
 const AUTO_CLICK_STEP_DELAY_MS = 400;
 const BOARD_ZOOM_SCALE = 1.5;
 const BOARD_ZOOM_EDGE_INSET = 16;
@@ -166,8 +185,6 @@ const readableTextColor = (color: number): string => {
 };
 
 const liquidBallRadius = (radius: number): number => radius + Math.max(1.5, radius * 0.055);
-
-const hiddenCellRingWidth = (radius: number): number => Math.max(1.5, radius * HIDDEN_CELL_RING_WIDTH_SCALE);
 
 const clampUnit = (value: number): number => Math.max(-1, Math.min(1, value));
 
@@ -315,6 +332,634 @@ const metaballBridgePoints = (
   return points;
 };
 
+const mixRgbColor = (source: number, target: number, amount: number): number => {
+  const ratio = Phaser.Math.Clamp(amount, 0, 1);
+  const sourceRed = (source >> 16) & 0xff;
+  const sourceGreen = (source >> 8) & 0xff;
+  const sourceBlue = source & 0xff;
+  const targetRed = (target >> 16) & 0xff;
+  const targetGreen = (target >> 8) & 0xff;
+  const targetBlue = target & 0xff;
+  const red = Math.round(sourceRed + (targetRed - sourceRed) * ratio);
+  const green = Math.round(sourceGreen + (targetGreen - sourceGreen) * ratio);
+  const blue = Math.round(sourceBlue + (targetBlue - sourceBlue) * ratio);
+  return (red << 16) | (green << 8) | blue;
+};
+
+const lightenedColor = (color: number, amount: number): number => (
+  mixRgbColor(color, 0xffffff, amount)
+);
+
+const darkenedColor = (color: number, amount: number): number => (
+  mixRgbColor(color, 0x071626, amount)
+);
+
+const POM_POM_IDLE_COLOR = 0xf8f7f2;
+const WATER_DROP_IDLE_COLOR = 0x72d9ff;
+const JELLY_COLORS = [
+  0xff629f,
+  0x55c8f5,
+  0x9a7cf2,
+  0xffad4f,
+  0x57d5a1,
+  0xff746d,
+  0x5fa2ff,
+  0xd86ee8,
+] as const;
+
+const puzzleMaterialCellColor = (
+  material: PuzzleBallMaterial | undefined,
+  cellIndex: number,
+  fallbackColor: number,
+): number => {
+  if (material === 'pom-pom') return POM_POM_IDLE_COLOR;
+  if (material === 'water-drop') return WATER_DROP_IDLE_COLOR;
+  if (material === 'jelly') return JELLY_COLORS[cellIndex % JELLY_COLORS.length];
+  return fallbackColor;
+};
+
+const puzzleMaterialOutlineColor = (
+  material: PuzzleBallMaterial | undefined,
+  color: number,
+): number => {
+  if (material === 'pom-pom') return darkenedColor(color, 0.32);
+  if (material === 'water-drop') return darkenedColor(color, 0.2);
+  return color;
+};
+
+const puzzleMaterialBaseAlpha = (material?: PuzzleBallMaterial): number => {
+  if (material === 'water-drop') return 0.42;
+  if (material === 'glass-bead') return 0.3;
+  if (material === 'jelly') return 0.5;
+  if (material === 'pom-pom') return 0.92;
+  return 1;
+};
+
+const puzzleMaterialRingAlpha = (material?: PuzzleBallMaterial): number => {
+  if (material === 'water-drop') return 0.62;
+  if (material === 'glass-bead') return 0.46;
+  if (material === 'jelly') return 0.68;
+  return 1;
+};
+
+const drawCellDepthSurface = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  material?: PuzzleBallMaterial,
+): void => {
+  graphics.clear();
+  const shadow = darkenedColor(color, material === 'pom-pom' ? 0.28 : 0.5);
+
+  if (material === 'pom-pom') {
+    // Plush fibres need only a soft contact shadow. A pale rim reads as the
+    // unwanted white stitching that connected wool deliberately avoids.
+    graphics.fillStyle(shadow, 0.13);
+    graphics.fillEllipse(0, radius * 0.15, radius * 2.34, radius * 2.2);
+    return;
+  }
+
+  // Two slightly offset silhouettes create a short contact edge instead of a
+  // detached drop shadow: light catches the upper lip while the lower edge
+  // settles into the pale board surface.
+  graphics.fillStyle(shadow, material ? 0.17 : 0.14);
+  graphics.fillEllipse(0, radius * 0.1, radius * 2.16, radius * 2.1);
+  graphics.fillStyle(0xffffff, material ? 0.42 : 0.5);
+  graphics.fillEllipse(0, -radius * 0.055, radius * 2.05, radius * 2.03);
+};
+
+const drawEmptyCellDepthSurface = (
+  graphics: Phaser.GameObjects.Graphics,
+  radius: number,
+): void => {
+  graphics.clear();
+
+  // Hidden cells use a pearl-like dome: a cool perimeter gradually rolls into
+  // a broad white highlight. Many close layers keep the Canvas renderer from
+  // showing the flat concentric ledges of the previous socket treatment.
+  graphics.fillStyle(0x8090a0, 0.055);
+  graphics.fillEllipse(0, radius * 0.045, radius * 2.02, radius * 2.02);
+
+  const layerCount = 24;
+  const edgeColor = 0xd5dde3;
+  for (let layer = 0; layer < layerCount; layer += 1) {
+    const progress = layer / (layerCount - 1);
+    const layerRadius = radius * (1 - progress * 0.76);
+    const highlightProgress = Math.pow(progress, 0.68);
+    const layerColor = mixRgbColor(edgeColor, 0xffffff, highlightProgress);
+    const highlightShift = radius * progress;
+    graphics.fillStyle(layerColor, 1);
+    graphics.fillCircle(
+      highlightShift * 0.085,
+      highlightShift * 0.07,
+      layerRadius,
+    );
+  }
+
+  graphics.fillStyle(0xffffff, 0.36);
+  graphics.fillEllipse(
+    radius * 0.12,
+    radius * 0.1,
+    radius * 0.54,
+    radius * 0.46,
+  );
+};
+
+const drawStandardOrbSurface = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  centerX = 0,
+  centerY = 0,
+): void => {
+  // The bridge stays flat so adjoining colors remain clean, while each node
+  // receives its own softly rolled face. This restores the rounded beads after
+  // artwork colors replace the idle first-level color.
+  const layerCount = 24;
+  const edgeColor = darkenedColor(color, 0.16);
+  const highlightColor = lightenedColor(color, 0.24);
+  for (let layer = 0; layer < layerCount; layer += 1) {
+    const progress = layer / (layerCount - 1);
+    const layerRadius = radius * 0.96 * (1 - progress * 0.76);
+    const highlightProgress = Math.pow(progress, 0.7);
+    const layerColor = mixRgbColor(edgeColor, highlightColor, highlightProgress);
+    const lightShift = radius * progress;
+    graphics.fillStyle(layerColor, 1);
+    graphics.fillCircle(
+      centerX - lightShift * 0.055,
+      centerY - lightShift * 0.075,
+      layerRadius,
+    );
+  }
+
+  graphics.fillStyle(0xffffff, 0.16);
+  graphics.fillEllipse(
+    centerX - radius * 0.2,
+    centerY - radius * 0.29,
+    radius * 0.7,
+    radius * 0.3,
+  );
+};
+
+const drawMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  material: PuzzleBallMaterial,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX = 0,
+  centerY = 0,
+): void => {
+  const light = lightenedColor(color, 0.38);
+  const highlight = lightenedColor(color, 0.72);
+  const dark = darkenedColor(color, 0.38);
+  const deep = darkenedColor(color, 0.62);
+
+  if (material === 'pom-pom') {
+    // A clean short-pile centre surrounded by longer irregular fibres reads as
+    // soft plush without bringing back the old muddy patches.
+    const idleWool = color === POM_POM_IDLE_COLOR;
+    const softWool = lightenedColor(color, idleWool ? 0.34 : 0.08);
+    const paleWool = lightenedColor(color, idleWool ? 0.88 : 0.24);
+    const furTip = idleWool ? 0xffffff : lightenedColor(color, 0.3);
+    const underFur = idleWool
+      ? darkenedColor(paleWool, 0.14)
+      : darkenedColor(color, 0.08);
+
+    graphics.fillStyle(0x718396, 0.08);
+    graphics.fillEllipse(
+      centerX,
+      centerY + radius * 0.1,
+      radius * 2.09,
+      radius * 2.03,
+    );
+    const plushEdge: Phaser.Geom.Point[] = [];
+    const plushEdgeCount = radius < 28 ? 40 : 44;
+    for (let edge = 0; edge < plushEdgeCount; edge += 1) {
+      const angle = (edge / plushEdgeCount) * Math.PI * 2
+        + seed * 0.119
+        + (((edge * 13 + seed * 5) % 9) - 4) * 0.01;
+      const lowerFringe = Math.max(0, Math.sin(angle)) * 0.035;
+      const edgeRadius = radius * (
+        0.95
+        + ((edge * 7 + seed) % 5) * 0.02
+        + (edge % 4 === 0 ? 0.1 : 0.025)
+        + lowerFringe * 1.5
+      );
+      plushEdge.push(new Phaser.Geom.Point(
+        centerX + Math.cos(angle) * edgeRadius,
+        centerY + Math.sin(angle) * edgeRadius,
+      ));
+    }
+    graphics.fillStyle(paleWool, 0.92);
+    graphics.fillPoints(plushEdge, true, true);
+
+    graphics.fillStyle(softWool, 0.98);
+    graphics.fillCircle(centerX, centerY, radius * 0.78);
+
+    // The idle white ball keeps individual flyaway fibres. Once connected and
+    // coloured, the irregular silhouette carries the plush read without a
+    // ring of pale stitches around every node.
+    if (idleWool) {
+      const fiberCount = radius < 28 ? 64 : 72;
+      for (const pass of [0, 1]) {
+        graphics.lineStyle(
+          Math.max(1, radius * (pass === 0 ? 0.045 : 0.025)),
+          pass === 0 ? underFur : furTip,
+          pass === 0 ? 0.54 : 0.72,
+        );
+        graphics.beginPath();
+        for (let fiber = 0; fiber < fiberCount; fiber += 1) {
+          if (pass === 0 && fiber % 2 !== 0) continue;
+          const jitter = (((fiber * 17 + seed * 13) % 13) - 6) * 0.012;
+          const angle = (fiber / fiberCount) * Math.PI * 2 + seed * 0.137 + jitter;
+          const lowerFringe = Math.max(0, Math.sin(angle)) * 0.045;
+          const startRadius = radius * (
+            (pass === 0 ? 0.91 : 0.96) + ((fiber * 5 + seed) % 4) * 0.009
+          );
+          const endRadius = radius * (
+            (pass === 0 ? 1.08 : 1.11)
+            + ((fiber * 7 + seed) % 6) * 0.019
+            + lowerFringe
+          );
+          const bend = (((fiber * 11 + seed * 3) % 7) - 3) * radius * 0.012;
+          const middleRadius = (startRadius + endRadius) * 0.5;
+          graphics.moveTo(
+            centerX + Math.cos(angle) * startRadius,
+            centerY + Math.sin(angle) * startRadius,
+          );
+          graphics.lineTo(
+            centerX + Math.cos(angle) * middleRadius - Math.sin(angle) * bend,
+            centerY + Math.sin(angle) * middleRadius + Math.cos(angle) * bend,
+          );
+          graphics.lineTo(
+            centerX + Math.cos(angle) * endRadius,
+            centerY + Math.sin(angle) * endRadius,
+          );
+        }
+        graphics.strokePath();
+      }
+    }
+
+    graphics.fillStyle(
+      idleWool ? 0xffffff : lightenedColor(color, 0.46),
+      idleWool ? 0.38 : 0.14,
+    );
+    graphics.fillEllipse(
+      centerX - radius * 0.26,
+      centerY - radius * 0.31,
+      radius * 0.5,
+      radius * 0.24,
+    );
+    return;
+  }
+
+  if (material === 'water-drop') {
+    graphics.fillStyle(deep, 0.12);
+    graphics.fillEllipse(
+      centerX + radius * 0.04,
+      centerY + radius * 0.15,
+      radius * 1.95,
+      radius * 1.9,
+    );
+    graphics.fillStyle(lightenedColor(color, 0.18), 0.34);
+    graphics.fillCircle(centerX, centerY, radius * 0.96);
+    graphics.lineStyle(Math.max(1.5, radius * 0.075), dark, 0.35);
+    graphics.strokeCircle(centerX, centerY, radius * 0.94);
+    graphics.lineStyle(Math.max(1, radius * 0.045), highlight, 0.76);
+    graphics.strokeCircle(centerX - radius * 0.035, centerY - radius * 0.045, radius * 0.84);
+    graphics.fillStyle(0xffffff, 0.6);
+    graphics.fillEllipse(
+      centerX - radius * 0.29,
+      centerY - radius * 0.34,
+      radius * 0.5,
+      radius * 0.26,
+    );
+    graphics.fillStyle(0xffffff, 0.72);
+    graphics.fillCircle(centerX - radius * 0.43, centerY - radius * 0.13, radius * 0.075);
+    graphics.fillStyle(dark, 0.16);
+    graphics.fillEllipse(
+      centerX + radius * 0.17,
+      centerY + radius * 0.47,
+      radius * 0.92,
+      radius * 0.22,
+    );
+    return;
+  }
+
+  if (material === 'glass-bead') {
+    graphics.fillStyle(deep, 0.2);
+    graphics.fillCircle(centerX + radius * 0.055, centerY + radius * 0.12, radius * 1.01);
+    graphics.fillStyle(lightenedColor(color, 0.52), 0.22);
+    graphics.fillCircle(centerX, centerY, radius * 0.96);
+    graphics.lineStyle(Math.max(2, radius * 0.09), dark, 0.52);
+    graphics.strokeCircle(centerX, centerY, radius * 0.95);
+    graphics.lineStyle(Math.max(1.2, radius * 0.048), 0xffffff, 0.82);
+    graphics.strokeCircle(centerX - radius * 0.025, centerY - radius * 0.035, radius * 0.84);
+    graphics.fillStyle(highlight, 0.22);
+    graphics.fillEllipse(
+      centerX - radius * 0.12,
+      centerY - radius * 0.18,
+      radius * 1.28,
+      radius * 0.82,
+    );
+    graphics.fillStyle(dark, 0.18);
+    graphics.fillEllipse(
+      centerX + radius * 0.18,
+      centerY + radius * 0.42,
+      radius * 1.02,
+      radius * 0.27,
+    );
+    graphics.lineStyle(Math.max(1.2, radius * 0.06), 0xffffff, 0.9);
+    graphics.beginPath();
+    graphics.moveTo(centerX - radius * 0.5, centerY - radius * 0.23);
+    graphics.lineTo(centerX - radius * 0.37, centerY - radius * 0.43);
+    graphics.lineTo(centerX - radius * 0.11, centerY - radius * 0.54);
+    graphics.strokePath();
+    graphics.fillStyle(0xffffff, 0.94);
+    graphics.fillCircle(centerX - radius * 0.45, centerY - radius * 0.05, radius * 0.07);
+    return;
+  }
+
+  graphics.fillStyle(deep, 0.15);
+  graphics.fillEllipse(
+    centerX + radius * 0.035,
+    centerY + radius * 0.15,
+    radius * 1.98,
+    radius * 1.9,
+  );
+  graphics.fillStyle(lightenedColor(color, 0.12), 0.38);
+  graphics.fillEllipse(centerX, centerY - radius * 0.015, radius * 1.9, radius * 1.84);
+  graphics.fillStyle(light, 0.24);
+  graphics.fillEllipse(
+    centerX - radius * 0.04,
+    centerY - radius * 0.22,
+    radius * 1.55,
+    radius * 1.15,
+  );
+  graphics.fillStyle(dark, 0.16);
+  graphics.fillEllipse(
+    centerX + radius * 0.02,
+    centerY + radius * 0.53,
+    radius * 1.25,
+    radius * 0.24,
+  );
+  graphics.lineStyle(Math.max(1.5, radius * 0.065), dark, 0.34);
+  graphics.strokeEllipse(centerX, centerY - radius * 0.015, radius * 1.88, radius * 1.82);
+  graphics.fillStyle(0xffffff, 0.57);
+  graphics.fillEllipse(
+    centerX - radius * 0.27,
+    centerY - radius * 0.38,
+    radius * 0.64,
+    radius * 0.24,
+  );
+  graphics.fillStyle(0xffffff, 0.24);
+  graphics.fillCircle(centerX + radius * 0.37, centerY - radius * 0.16, radius * 0.09);
+  graphics.fillCircle(centerX + radius * 0.23, centerY + radius * 0.23, radius * 0.055);
+};
+
+const fillMaterialBridgeLayer = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  alpha: number,
+  fromX: number,
+  fromY: number,
+  fromRadius: number,
+  toX: number,
+  toY: number,
+  toRadius: number,
+  radiusScale = 1,
+  offsetX = 0,
+  offsetY = 0,
+): void => {
+  const bridge = metaballBridgePoints(
+    fromX + offsetX,
+    fromY + offsetY,
+    fromRadius * radiusScale,
+    toX + offsetX,
+    toY + offsetY,
+    toRadius * radiusScale,
+  );
+  if (bridge.length === 0) return;
+  graphics.fillStyle(color, alpha);
+  graphics.fillPoints(bridge, true, true);
+};
+
+const drawMaterialBridge = (
+  graphics: Phaser.GameObjects.Graphics,
+  material: PuzzleBallMaterial | undefined,
+  color: number,
+  fromX: number,
+  fromY: number,
+  fromRadius: number,
+  toX: number,
+  toY: number,
+  toRadius: number,
+): void => {
+  if (!material) {
+    fillMaterialBridgeLayer(
+      graphics,
+      color,
+      1,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+    );
+    return;
+  }
+
+  const light = lightenedColor(color, 0.48);
+  const highlight = lightenedColor(color, 0.8);
+  const dark = darkenedColor(color, 0.48);
+  const averageRadius = (fromRadius + toRadius) * 0.5;
+
+  if (material === 'pom-pom') {
+    const cleanWool = lightenedColor(color, 0.08);
+    const paleWool = lightenedColor(color, 0.24);
+    fillMaterialBridgeLayer(
+      graphics,
+      paleWool,
+      0.78,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.035,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      cleanWool,
+      0.96,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.86,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      lightenedColor(color, 0.2),
+      0.12,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.58,
+      -averageRadius * 0.05,
+      -averageRadius * 0.08,
+    );
+    // Connected wool uses soft tonal layers only. Individual fringe strokes
+    // read as white seams once several balls are joined into a path.
+    return;
+  }
+
+  if (material === 'water-drop') {
+    fillMaterialBridgeLayer(
+      graphics,
+      dark,
+      0.12,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.04,
+      0,
+      averageRadius * 0.08,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      lightenedColor(color, 0.15),
+      0.62,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      highlight,
+      0.28,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.5,
+      -averageRadius * 0.08,
+      -averageRadius * 0.12,
+    );
+    return;
+  }
+
+  if (material === 'glass-bead') {
+    fillMaterialBridgeLayer(
+      graphics,
+      0xffffff,
+      0.34,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.08,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      dark,
+      0.28,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.99,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      light,
+      0.4,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.9,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      0xffffff,
+      0.2,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.43,
+      -averageRadius * 0.09,
+      -averageRadius * 0.11,
+    );
+    return;
+  }
+
+  fillMaterialBridgeLayer(
+    graphics,
+    dark,
+    0.18,
+    fromX,
+    fromY,
+    fromRadius,
+    toX,
+    toY,
+    toRadius,
+    1.06,
+    0,
+    averageRadius * 0.1,
+  );
+  fillMaterialBridgeLayer(
+    graphics,
+    lightenedColor(color, 0.1),
+    0.7,
+    fromX,
+    fromY,
+    fromRadius,
+    toX,
+    toY,
+    toRadius,
+  );
+  fillMaterialBridgeLayer(
+    graphics,
+    highlight,
+    0.3,
+    fromX,
+    fromY,
+    fromRadius,
+    toX,
+    toY,
+    toRadius,
+    0.56,
+    -averageRadius * 0.06,
+    -averageRadius * 0.11,
+  );
+};
+
 export class BoardScene extends Phaser.Scene {
   private resolveReady?: () => void;
   private readonly readyPromise = new Promise<void>((resolve) => {
@@ -327,6 +972,8 @@ export class BoardScene extends Phaser.Scene {
   private drawingPointerId?: number;
   private drawingNativePointerId?: number;
   private wrongFeedbackActive = false;
+  private longConnectionChargeValue = 0;
+  private longConnectionChargeColor = 0x70d7ff;
   private locked = true;
   private transitioning = false;
   private solutionRevealed = false;
@@ -463,6 +1110,7 @@ export class BoardScene extends Phaser.Scene {
     this.transitioning = false;
     this.boardViewportScroll = { x: 0.5, y: 0.5 };
     this.view = this.buildView(session, 0);
+    this.resetLongConnectionCharge(session);
     this.applyBoardViewport();
     this.refreshView();
     this.playBoardEntrance(this.view);
@@ -493,6 +1141,7 @@ export class BoardScene extends Phaser.Scene {
         && !this.connection.complete
       ) {
         this.connection = this.createConnectionProgress(this.session);
+        this.resetLongConnectionCharge(this.session);
         this.session.onProgress(0, this.session.level.solutionPath.length);
       }
       this.wrongFeedbackActive = false;
@@ -568,6 +1217,7 @@ export class BoardScene extends Phaser.Scene {
     this.paused = false;
     this.locked = false;
     this.connection = this.createConnectionProgress(this.session);
+    this.resetLongConnectionCharge(this.session);
     this.session.onProgress(0, this.session.level.solutionPath.length);
     this.handleConnectionAction(this.connection.begin(0, true), false);
     for (let nextIndex = 1; nextIndex < this.session.level.solutionPath.length; nextIndex += 1) {
@@ -702,49 +1352,86 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
-  private playBoardEntrance(view: BoardView): void {
+  private cellBaseEntranceTargets(
+    cell: CellView,
+  ): Array<CellShape | Phaser.GameObjects.Graphics> {
+    return [
+      cell.liquidRing,
+      cell.depthSurface,
+      cell.circle,
+      ...(cell.materialSurface ? [cell.materialSurface] : []),
+      cell.hollowRing,
+      cell.glow,
+    ];
+  }
+
+  private cellMarkerEntranceTargets(cell: CellView): Phaser.GameObjects.Container[] {
+    return [
+      cell.paletteMarker,
+      cell.boardMarker,
+      cell.brushMarker,
+      cell.extraMarker,
+      cell.bonusMarker,
+    ].filter((marker): marker is Phaser.GameObjects.Container => marker !== undefined);
+  }
+
+  private prepareBoardEntrance(view: BoardView): void {
+    const dropDistance = Math.max(34, Math.min(64, view.radius * 1.28));
+    view.cells.forEach((cell) => {
+      this.cellBaseEntranceTargets(cell).forEach((target) => {
+        target
+          .setAlpha(0)
+          .setScale(0.92)
+          .setY(cell.y - dropDistance);
+      });
+      cell.label.setVisible(false).setAlpha(0).setScale(0.76);
+      this.cellMarkerEntranceTargets(cell).forEach((marker) => {
+        marker.setAlpha(0).setScale(0.68);
+      });
+      cell.questionMark.setVisible(false).setAlpha(0);
+    });
+  }
+
+  private playBoardEntrance(view: BoardView, prepared = false): void {
     const token = this.entranceAnimationToken;
     const cells = [...view.cells.values()];
-    const outlineOrder = [...cells].sort((left, right) => {
-      const diagonalOffset = (left.x + left.y) - (right.x + right.y);
-      return Math.abs(diagonalOffset) > 0.5 ? diagonalOffset : left.y - right.y || left.x - right.x;
-    });
-    const visibleCells = cells
+    const baseOrder = orderBoardBasesForEntrance(cells);
+    const visibleCells = orderBoardNumbersForEntrance(cells
       .filter((cell) => this.solutionRevealed || this.connection?.isVisible(cell.index) === true)
-      .sort((left, right) => left.index - right.index);
+    );
 
     this.entranceAnimating = true;
     this.locked = true;
     this.stopHintPulse();
-    cells.forEach((cell) => {
-      cell.liquidRing.setAlpha(0).setScale(1);
-      cell.circle.setAlpha(0).setScale(0.16);
-      cell.hollowRing.setVisible(true).setAlpha(0).setScale(0.72);
-      cell.glow.setAlpha(0).setScale(1);
-      cell.label.setVisible(false).setAlpha(0).setScale(0.16);
-      cell.paletteMarker?.setAlpha(0).setScale(0.62);
-      cell.boardMarker?.setAlpha(0).setScale(0.62);
-      cell.brushMarker?.setAlpha(0).setScale(0.62);
-      cell.extraMarker?.setAlpha(0).setScale(0.62);
-    });
+    if (!prepared) this.prepareBoardEntrance(view);
 
     if (cells.length === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.finishBoardEntrance(view, token);
       return;
     }
 
-    const outlineStagger = Math.min(28, Math.max(7, 520 / outlineOrder.length));
-    const outlineTween = this.tweens.add({
-      targets: outlineOrder.map((cell) => cell.hollowRing),
-      alpha: 1,
-      scaleX: 1,
-      scaleY: 1,
-      delay: this.tweens.stagger(outlineStagger, {}),
-      duration: 120,
-      ease: 'Cubic.easeOut',
-      onComplete: () => this.playNumberEntrance(view, visibleCells, token),
+    const baseStagger = boardEntranceStagger(
+      baseOrder.length,
+      BOARD_BASE_DROP_WINDOW_MS,
+      BOARD_BASE_DROP_MAX_STAGGER_MS,
+    );
+    baseOrder.forEach((cell, orderIndex) => {
+      const baseTween = this.tweens.add({
+        targets: this.cellBaseEntranceTargets(cell),
+        alpha: 1,
+        y: cell.y,
+        scaleX: 1,
+        scaleY: 1,
+        delay: orderIndex * baseStagger,
+        duration: BOARD_BASE_DROP_DURATION_MS,
+        ease: 'Back.easeOut',
+        easeParams: [1.28],
+        onComplete: orderIndex === baseOrder.length - 1
+          ? () => this.playNumberEntrance(view, visibleCells, token)
+          : undefined,
+      });
+      this.entranceTweens.push(baseTween);
     });
-    this.entranceTweens.push(outlineTween);
   }
 
   private playNumberEntrance(view: BoardView, visibleCells: CellView[], token: number): void {
@@ -755,34 +1442,21 @@ export class BoardScene extends Phaser.Scene {
     }
 
     visibleCells.forEach((cell) => cell.label.setVisible(true));
-    const numberStagger = Math.min(64, Math.max(22, 380 / visibleCells.length));
-    const delay = this.tweens.stagger(numberStagger, {});
-    const ringTween = this.tweens.add({
-      targets: visibleCells.map((cell) => cell.hollowRing),
-      alpha: 0,
-      delay,
-      duration: 105,
-      ease: 'Sine.easeOut',
-    });
+    const numberStagger = boardEntranceStagger(
+      visibleCells.length,
+      BOARD_NUMBER_REVEAL_WINDOW_MS,
+      BOARD_NUMBER_REVEAL_MAX_STAGGER_MS,
+    );
+    const delay = this.tweens.stagger(numberStagger, { start: BOARD_NUMBER_PHASE_GAP_MS });
     const labelTween = this.tweens.add({
       targets: visibleCells.map((cell) => cell.label),
       alpha: 1,
       scaleX: 1,
       scaleY: 1,
       delay,
-      duration: 240,
+      duration: BOARD_NUMBER_REVEAL_DURATION_MS,
       ease: 'Back.easeOut',
-      easeParams: [2.35],
-    });
-    const circleTween = this.tweens.add({
-      targets: visibleCells.map((cell) => cell.circle),
-      alpha: 1,
-      scaleX: 1,
-      scaleY: 1,
-      delay,
-      duration: 270,
-      ease: 'Back.easeOut',
-      easeParams: [2.35],
+      easeParams: [1.7],
       onComplete: () => this.finishBoardEntrance(view, token),
     });
     const collectibleMarkers: Phaser.GameObjects.Container[] = [];
@@ -797,16 +1471,14 @@ export class BoardScene extends Phaser.Scene {
           alpha: 1,
           scaleX: 1,
           scaleY: 1,
-          delay: 90,
-          duration: 260,
+          delay,
+          duration: BOARD_NUMBER_REVEAL_DURATION_MS,
           ease: 'Back.easeOut',
-          easeParams: [2.1],
+          easeParams: [1.55],
         })
       : undefined;
     this.entranceTweens.push(
-      ringTween,
       labelTween,
-      circleTween,
       ...(markerTween ? [markerTween] : []),
     );
   }
@@ -815,15 +1487,11 @@ export class BoardScene extends Phaser.Scene {
     if (token !== this.entranceAnimationToken || this.view !== view) return;
     this.entranceTweens = [];
     view.cells.forEach((cell) => {
-      cell.liquidRing.setAlpha(1).setScale(1);
-      cell.circle.setAlpha(1).setScale(1);
-      cell.hollowRing.setAlpha(1).setScale(1);
-      cell.glow.setAlpha(1).setScale(1);
+      this.cellBaseEntranceTargets(cell).forEach((target) => {
+        target.setAlpha(1).setScale(1).setY(cell.y);
+      });
       cell.label.setAlpha(1).setScale(1);
-      cell.paletteMarker?.setAlpha(1).setScale(1);
-      cell.boardMarker?.setAlpha(1).setScale(1);
-      cell.brushMarker?.setAlpha(1).setScale(1);
-      cell.extraMarker?.setAlpha(1).setScale(1);
+      this.cellMarkerEntranceTargets(cell).forEach((marker) => marker.setAlpha(1).setScale(1));
     });
     this.entranceAnimating = false;
     this.locked = this.paused
@@ -846,7 +1514,10 @@ export class BoardScene extends Phaser.Scene {
     this.entranceAnimating = false;
   }
 
-  public async transitionTo(session: BoardSessionInput): Promise<void> {
+  public async transitionTo(
+    session: BoardSessionInput,
+    duration = 720,
+  ): Promise<void> {
     if (!this.view) {
       this.setBoard(session);
       return;
@@ -869,6 +1540,7 @@ export class BoardScene extends Phaser.Scene {
     const oldView = this.view;
 
     this.session = session;
+    this.resetLongConnectionCharge(session);
     this.tutorialTraceCompleted = false;
     this.passiveTutorialIdleHintActive = false;
     this.passiveTutorialSegmentCelebrated = false;
@@ -898,12 +1570,13 @@ export class BoardScene extends Phaser.Scene {
     this.view = newView;
     this.applyBoardViewport(newView, distance);
     this.refreshView();
+    this.prepareBoardEntrance(newView);
 
     await new Promise<void>((resolve) => {
       this.tweens.add({
         targets: [oldView.root, newView.root],
         y: `-=${distance}`,
-        duration: 720,
+        duration: Math.max(1, Math.round(duration)),
         ease: 'Sine.easeInOut',
         onComplete: () => resolve(),
       });
@@ -913,15 +1586,7 @@ export class BoardScene extends Phaser.Scene {
     oldView.root.destroy(true);
     this.applyBoardViewport(newView);
     this.transitioning = false;
-    this.locked = this.paused
-      || this.tutorialCompletionAnimating
-      || this.connection?.complete === true;
-    this.refreshView();
-    if (!this.locked) {
-      this.startTutorialTraceGuide(newView);
-      this.scheduleTutorialCompletionIdleHint(newView);
-      this.schedulePassiveTutorialIdleHint(newView);
-    }
+    this.playBoardEntrance(newView, true);
   }
 
   private stopStagePraise(): void {
@@ -1061,7 +1726,15 @@ export class BoardScene extends Phaser.Scene {
       view.root.add(piece);
       pieces.push(piece);
 
-      const front = [cellView.liquidRing, cellView.circle, cellView.hollowRing, cellView.glow, cellView.label];
+      const front = [
+        cellView.liquidRing,
+        cellView.depthSurface,
+        cellView.circle,
+        ...(cellView.materialSurface ? [cellView.materialSurface] : []),
+        cellView.hollowRing,
+        cellView.glow,
+        cellView.label,
+      ];
       return new Promise<void>((resolve) => {
         this.tweens.add({
           targets: front,
@@ -1131,7 +1804,15 @@ export class BoardScene extends Phaser.Scene {
     const unusedCellObjects: Phaser.GameObjects.GameObject[] = [];
     view.cells.forEach((cellView, key) => {
       if (!rewardCells.has(key)) {
-        unusedCellObjects.push(cellView.liquidRing, cellView.circle, cellView.hollowRing, cellView.glow, cellView.label);
+        unusedCellObjects.push(
+          cellView.liquidRing,
+          cellView.depthSurface,
+          cellView.circle,
+          ...(cellView.materialSurface ? [cellView.materialSurface] : []),
+          cellView.hollowRing,
+          cellView.glow,
+          cellView.label,
+        );
       }
     });
     if (unusedCellObjects.length > 0) {
@@ -1162,13 +1843,23 @@ export class BoardScene extends Phaser.Scene {
 
       return new Promise<void>((resolve) => {
         this.tweens.add({
-          targets: [cellView.liquidRing, cellView.circle, cellView.hollowRing, cellView.glow, cellView.label],
+          targets: [
+            cellView.liquidRing,
+            cellView.depthSurface,
+            cellView.circle,
+            ...(cellView.materialSurface ? [cellView.materialSurface] : []),
+            cellView.hollowRing,
+            cellView.glow,
+            cellView.label,
+          ],
           scaleX: 0,
           delay: index * stagger,
           duration: reducedMotion ? 1 : 90,
           ease: 'Sine.easeIn',
           onComplete: () => {
+            cellView.depthSurface.setAlpha(0);
             cellView.circle.setAlpha(0);
+            cellView.materialSurface?.setAlpha(0);
             cellView.hollowRing.setAlpha(0);
             cellView.glow.setAlpha(0);
             cellView.liquidRing.setAlpha(0);
@@ -1626,7 +2317,7 @@ export class BoardScene extends Phaser.Scene {
       Math.max(1, height - BOARD_VERTICAL_PADDING * 2),
       isHex,
     );
-    const step = Math.min(horizontalStep, verticalStep);
+    const step = Math.min(horizontalStep, verticalStep) * BOARD_CONTENT_SCALE;
     const baseRadius = baseCellRadiusForStep(step, isHex);
     const radius = baseRadius * CELL_RADIUS_SCALE;
     const numberFontSize = numberFontSizeForBoard(
@@ -1675,13 +2366,30 @@ export class BoardScene extends Phaser.Scene {
       const glowRadius = radius + CELL_GLOW_RADIUS_MARGIN;
       const glow = createCellShape(glowRadius, COLORS.hint, 0);
       glow.setStrokeStyle(CELL_GLOW_STROKE_WIDTH, COLORS.hint, 0);
+      const initialCellColor = puzzleMaterialCellColor(
+        session.puzzleBallMaterial,
+        index,
+        ballColor,
+      );
       const liquidRingRadius = liquidBallRadius(radius);
-      const liquidRing = createCellShape(liquidRingRadius, ballColor, 0);
-      const circle = createCellShape(radius, ballColor, 1);
-      const hollowRingWidth = hiddenCellRingWidth(radius);
-      const hollowRingRadius = Math.max(1, radius - hollowRingWidth * 0.5);
-      const hollowRing = createCellShape(hollowRingRadius, ballColor, 0);
-      hollowRing.setStrokeStyle(hollowRingWidth, ballColor, 1);
+      const liquidRing = createCellShape(liquidRingRadius, initialCellColor, 0);
+      const depthSurface = this.add.graphics().setPosition(position.x, position.y);
+      drawCellDepthSurface(
+        depthSurface,
+        initialCellColor,
+        radius,
+        session.puzzleBallMaterial,
+      );
+      const circle = createCellShape(radius, initialCellColor, 1);
+      const materialSurface = this.add.graphics().setPosition(position.x, position.y);
+      const hollowRingWidth = Math.max(1, radius * 0.035);
+      const hollowRingRadius = Math.max(1, radius * 0.96);
+      const hollowRing = createCellShape(hollowRingRadius, initialCellColor, 0);
+      hollowRing.setStrokeStyle(
+        hollowRingWidth,
+        0xd5dee6,
+        0,
+      );
       hollowRing.setVisible(false);
       if (isHex) {
         circle.setInteractive((circle as Phaser.GameObjects.Polygon).geom, Phaser.Geom.Polygon.Contains);
@@ -1699,10 +2407,17 @@ export class BoardScene extends Phaser.Scene {
           fontFamily: 'Nunito Sans, sans-serif',
           fontStyle: '900',
           fontSize: `${numberFontSize}px`,
-          color: COLORS.text,
+          color: session.puzzleBallMaterial
+            ? readableTextColor(initialCellColor)
+            : COLORS.text,
           align: 'center',
         },
       ).setOrigin(0.5);
+      if (session.puzzleBallMaterial) {
+        label.setShadow(0, Math.max(1, radius * 0.045), 'rgba(8,22,38,.5)', Math.max(1, radius * 0.055));
+      } else {
+        label.setShadow(0, Math.max(1, radius * 0.04), 'rgba(8,22,38,.3)', Math.max(1, radius * 0.045));
+      }
       const levelThreeCollectible = session.collectiblePresentation === 'level-three';
       const paletteMarker = session.paletteCollectibleIndex === index
         ? levelThreeCollectible
@@ -1766,7 +2481,10 @@ export class BoardScene extends Phaser.Scene {
         fontFamily: 'Nunito Sans, sans-serif',
         fontStyle: '700',
         fontSize: `${numberFontSize}px`,
-        color: colorHex(ballColor),
+        color: colorHex(puzzleMaterialOutlineColor(
+          session.puzzleBallMaterial,
+          initialCellColor,
+        )),
         align: 'center',
       }).setOrigin(0.5);
       const questionTextHeight = questionMark.height;
@@ -1785,7 +2503,9 @@ export class BoardScene extends Phaser.Scene {
       root.add([
         glow,
         liquidRing,
+        depthSurface,
         circle,
+        ...(materialSurface ? [materialSurface] : []),
         hollowRing,
         ...(paletteMarker ? [paletteMarker] : []),
         ...(boardMarker ? [boardMarker] : []),
@@ -1801,7 +2521,9 @@ export class BoardScene extends Phaser.Scene {
         x: position.x,
         y: position.y,
         liquidRing,
+        depthSurface,
         circle,
+        materialSurface,
         hollowRing,
         glow,
         label,
@@ -2078,26 +2800,80 @@ export class BoardScene extends Phaser.Scene {
       const artworkColor = selected
         ? this.session!.artworkCellColors?.[cellView.index]
         : undefined;
-      const cellColor = artworkColor ?? this.view!.ballColor;
+      const idleCellColor = puzzleMaterialCellColor(
+        this.session!.puzzleBallMaterial,
+        cellView.index,
+        this.view!.ballColor,
+      );
+      const cellColor = artworkColor ?? idleCellColor;
+      const faceColor = tutorialEmphasized ? COLORS.tutorialEmphasis : cellColor;
+      const outlineColor = puzzleMaterialOutlineColor(
+        this.session!.puzzleBallMaterial,
+        idleCellColor,
+      );
       cellView.label.setText(String(
         (this.connection?.displayNumber(cellView.index) ?? cellView.index + 1)
         + (this.session?.numberOffset ?? 0),
       ));
-      cellView.liquidRing.setFillStyle(cellColor, selected ? 1 : 0);
-      cellView.circle.setFillStyle(
-        tutorialEmphasized ? COLORS.tutorialEmphasis : cellColor,
-        concealed && !tutorialEmphasized ? 0 : 1,
+      cellView.liquidRing.setFillStyle(
+        cellColor,
+        selected ? puzzleMaterialRingAlpha(this.session!.puzzleBallMaterial) : 0,
       );
+      cellView.circle.setFillStyle(
+        faceColor,
+        concealed && !tutorialEmphasized
+          ? 0
+          : puzzleMaterialBaseAlpha(this.session!.puzzleBallMaterial),
+      );
+      cellView.circle.setStrokeStyle(
+        Math.max(1.2, this.view!.radius * 0.055),
+        darkenedColor(faceColor, 0.42),
+        concealed && !tutorialEmphasized
+          ? 0
+          : this.session!.puzzleBallMaterial
+            ? 0.08
+            : 0.24,
+      );
+      if (concealed && !tutorialEmphasized) {
+        drawEmptyCellDepthSurface(cellView.depthSurface, this.view!.radius);
+      } else {
+        drawCellDepthSurface(
+          cellView.depthSurface,
+          faceColor,
+          this.view!.radius,
+          this.session!.puzzleBallMaterial,
+        );
+      }
+      cellView.depthSurface.setVisible(true);
+      if (cellView.materialSurface) {
+        cellView.materialSurface.clear();
+        if (this.session!.puzzleBallMaterial) {
+          drawMaterialOrb(
+            cellView.materialSurface,
+            this.session!.puzzleBallMaterial,
+            faceColor,
+            this.view!.radius,
+            cellView.index,
+          );
+        } else {
+          drawStandardOrbSurface(
+            cellView.materialSurface,
+            faceColor,
+            this.view!.radius,
+          );
+        }
+        cellView.materialSurface.setVisible(!concealed || tutorialEmphasized);
+      }
       cellView.hollowRing.setStrokeStyle(
-        hiddenCellRingWidth(this.view!.radius),
-        this.view!.ballColor,
-        1,
+        Math.max(1, this.view!.radius * 0.035),
+        0xd5dee6,
+        0,
       );
       cellView.hollowRing.setVisible(concealed && !tutorialEmphasized);
       cellView.label.setVisible(numberVisible);
       cellView.label.setAlpha(1);
       cellView.label.setColor(
-        selected
+        selected || this.session!.puzzleBallMaterial
           ? readableTextColor(cellColor)
           : revealedHidden
             ? COLORS.revealedHiddenText
@@ -2116,7 +2892,7 @@ export class BoardScene extends Phaser.Scene {
           .setScale(1.04);
       } else {
         cellView.questionMark
-          .setColor(colorHex(this.view!.ballColor))
+          .setColor(colorHex(outlineColor))
           .setStroke('#000000', 0);
         this.setQuestionMarkVisible(cellView, showQuestion);
       }
@@ -2126,7 +2902,7 @@ export class BoardScene extends Phaser.Scene {
       const glowColor = selectingCell
         ? COLORS.powerUpTarget
         : clickCurrent
-          ? this.view!.ballColor
+          ? cellColor
           : hintColor;
       cellView.glow.setFillStyle(
         glowColor,
@@ -2193,8 +2969,8 @@ export class BoardScene extends Phaser.Scene {
   ): Promise<void> {
     if (!cell.collectibleFlipEnabled || !cell.collectibleMarker) return;
     const marker = cell.collectibleMarker;
-    const frontTargets = [cell.liquidRing, cell.circle, cell.label];
-    const backTargets = [cell.liquidRing, cell.circle, marker];
+    const frontTargets = [cell.liquidRing, cell.depthSurface, cell.circle, cell.label];
+    const backTargets = [cell.liquidRing, cell.depthSurface, cell.circle, marker];
     const allTargets = [...frontTargets, ...backTargets];
     this.tweens.killTweensOf(allTargets);
 
@@ -2397,7 +3173,19 @@ export class BoardScene extends Phaser.Scene {
         0.01,
         (Math.abs(to.liquidRing.scaleX) + Math.abs(to.liquidRing.scaleY)) * 0.5,
       );
-      const bridge = metaballBridgePoints(
+      // A connection inherits the color of the circle it leaves. The color
+      // changes only after reaching the next circle, matching the visual rule
+      // "7 -> 8 uses 7's color; the next segment starts with 8's color".
+      const segmentColor = this.session.artworkCellColors?.[fromIndex]
+        ?? puzzleMaterialCellColor(
+          this.session.puzzleBallMaterial,
+          fromIndex,
+          this.view.ballColor,
+        );
+      drawMaterialBridge(
+        this.view.lines,
+        this.session.puzzleBallMaterial,
+        segmentColor,
         from.x,
         from.y,
         baseRadius * fromScale,
@@ -2405,12 +3193,6 @@ export class BoardScene extends Phaser.Scene {
         to.y,
         baseRadius * toScale,
       );
-      // A connection inherits the color of the circle it leaves. The color
-      // changes only after reaching the next circle, matching the visual rule
-      // "7 -> 8 uses 7's color; the next segment starts with 8's color".
-      const segmentColor = this.session.artworkCellColors?.[fromIndex] ?? this.view.ballColor;
-      this.view.lines.fillStyle(segmentColor, 1);
-      if (bridge.length > 0) this.view.lines.fillPoints(bridge, true, true);
     }
   }
 
@@ -3185,6 +3967,7 @@ export class BoardScene extends Phaser.Scene {
     this.clearNeighborhoodPreview();
     if (resetTutorialTrace && this.session) {
       this.connection = this.createConnectionProgress(this.session);
+      this.resetLongConnectionCharge(this.session);
       this.session.onProgress(0, this.session.level.solutionPath.length);
       this.refreshView();
       this.startTutorialTraceGuide();
@@ -3392,7 +4175,16 @@ export class BoardScene extends Phaser.Scene {
       0.01,
       (Math.abs(from.liquidRing.scaleX) + Math.abs(from.liquidRing.scaleY)) * 0.5,
     );
-    const bridge = metaballBridgePoints(
+    const pointerColor = this.session.artworkCellColors?.[activeIndex]
+      ?? puzzleMaterialCellColor(
+        this.session.puzzleBallMaterial,
+        activeIndex,
+        this.view.ballColor,
+      );
+    drawMaterialBridge(
+      pointerLine,
+      this.session.puzzleBallMaterial,
+      pointerColor,
       from.x,
       from.y,
       liquidBallRadius(this.view.radius) * activeScale,
@@ -3400,10 +4192,25 @@ export class BoardScene extends Phaser.Scene {
       localY,
       pointerRadius,
     );
-    const pointerColor = this.session.artworkCellColors?.[activeIndex] ?? this.view.ballColor;
-    pointerLine.fillStyle(pointerColor, 1);
-    if (bridge.length > 0) pointerLine.fillPoints(bridge, true, true);
-    pointerLine.fillCircle(localX, localY, pointerRadius);
+    if (this.session.puzzleBallMaterial) {
+      drawMaterialOrb(
+        pointerLine,
+        this.session.puzzleBallMaterial,
+        pointerColor,
+        pointerRadius,
+        activeIndex + 37,
+        localX,
+        localY,
+      );
+    } else {
+      drawStandardOrbSurface(
+        pointerLine,
+        pointerColor,
+        pointerRadius,
+        localX,
+        localY,
+      );
+    }
   }
 
   private collectibleKindAtIndex(
@@ -3443,6 +4250,46 @@ export class BoardScene extends Phaser.Scene {
     return [{ kind, cell: { ...cell }, view: cellView }];
   }
 
+  private resetLongConnectionCharge(session: BoardSessionInput): void {
+    this.longConnectionChargeValue = 0;
+    this.longConnectionChargeColor = session.ballColor ?? levelBallColor(session.level.levelId);
+    session.onLongConnectionCharge?.({
+      value: 0,
+      color: this.longConnectionChargeColor,
+      rolledBack: false,
+    });
+  }
+
+  private connectionColorAt(index: number): number {
+    if (!this.session) return this.longConnectionChargeColor;
+    const baseColor = this.view?.ballColor
+      ?? this.session.ballColor
+      ?? levelBallColor(this.session.level.levelId);
+    return this.session.artworkCellColors?.[index]
+      ?? puzzleMaterialCellColor(this.session.puzzleBallMaterial, index, baseColor);
+  }
+
+  private advanceLongConnectionChargeAt(index: number): void {
+    if (!this.session) return;
+    this.longConnectionChargeValue = advanceLongConnectionCharge(this.longConnectionChargeValue);
+    this.longConnectionChargeColor = this.connectionColorAt(index);
+    this.session.onLongConnectionCharge?.({
+      value: this.longConnectionChargeValue,
+      color: this.longConnectionChargeColor,
+      rolledBack: false,
+    });
+  }
+
+  private rollbackLongConnectionCharge(): void {
+    if (!this.session || this.longConnectionChargeValue <= 0) return;
+    this.longConnectionChargeValue = rollbackLongConnectionCharge(this.longConnectionChargeValue);
+    this.session.onLongConnectionCharge?.({
+      value: this.longConnectionChargeValue,
+      color: this.longConnectionChargeColor,
+      rolledBack: true,
+    });
+  }
+
   private handleConnectionAction(action: ConnectionAction, playFeedback = true): void {
     if (!this.session || !this.view) return;
     if (action.type === 'ignored') {
@@ -3457,7 +4304,10 @@ export class BoardScene extends Phaser.Scene {
       this.wrongFeedbackActive = true;
       this.flashWrong(action.index);
       this.playSound('wrong');
-      this.session.onWrong(this.connectionFailureMessage(action.reason));
+      if (this.connection?.claimWrongCellPenalty(action.index) !== false) {
+        this.rollbackLongConnectionCharge();
+        this.session.onWrong(this.connectionFailureMessage(action.reason));
+      }
       this.scheduleTutorialIdleHints();
       return;
     }
@@ -3472,10 +4322,16 @@ export class BoardScene extends Phaser.Scene {
     );
 
     this.refreshView();
-    if (action.type === 'started' || !action.added) {
+    if (action.type === 'started') {
       this.scheduleTutorialIdleHints();
       return;
     }
+    if (!action.added) {
+      this.scheduleTutorialIdleHints();
+      return;
+    }
+
+    this.advanceLongConnectionChargeAt(action.index);
 
     if (playFeedback) {
       if (!animateRewards) this.playConnectedCellBounce(action.index);
@@ -3648,7 +4504,9 @@ export class BoardScene extends Phaser.Scene {
 
     const targets = [
       cell.liquidRing,
+      cell.depthSurface,
       cell.circle,
+      ...(cell.materialSurface ? [cell.materialSurface] : []),
       cell.hollowRing,
       cell.label,
       ...(cell.paletteMarker ? [cell.paletteMarker] : []),
@@ -3698,7 +4556,12 @@ export class BoardScene extends Phaser.Scene {
     const revealed = indexes
       .map((index) => this.view!.cells.get(cellKey(this.session!.level.solutionPath[index])))
       .filter((cell): cell is CellView => cell !== undefined);
-    const targets = revealed.flatMap((cell) => [cell.circle, cell.label]);
+    const targets = revealed.flatMap((cell) => [
+      cell.depthSurface,
+      cell.circle,
+      ...(cell.materialSurface ? [cell.materialSurface] : []),
+      cell.label,
+    ]);
     this.tweens.killTweensOf(targets);
     targets.forEach((target) => target.setAlpha(0.2).setScale(0.68));
     revealed.forEach((cell, index) => {
@@ -3706,7 +4569,12 @@ export class BoardScene extends Phaser.Scene {
       cell.glow.setStrokeStyle(4, COLORS.powerUpReveal, 0.92);
       cell.glow.setScale(0.82);
       this.tweens.add({
-        targets: [cell.circle, cell.label],
+        targets: [
+          cell.depthSurface,
+          cell.circle,
+          ...(cell.materialSurface ? [cell.materialSurface] : []),
+          cell.label,
+        ],
         alpha: 1,
         scaleX: 1,
         scaleY: 1,
@@ -3743,6 +4611,30 @@ export class BoardScene extends Phaser.Scene {
     const cell = this.view.cells.get(cellKey(this.session.level.solutionPath[index]));
     if (!cell) return;
     cell.circle.setFillStyle(COLORS.wrong, 1);
+    drawCellDepthSurface(
+      cell.depthSurface,
+      COLORS.wrong,
+      this.view.radius,
+      this.session.puzzleBallMaterial,
+    );
+    if (cell.materialSurface) {
+      cell.materialSurface.clear();
+      if (this.session.puzzleBallMaterial) {
+        drawMaterialOrb(
+          cell.materialSurface,
+          this.session.puzzleBallMaterial,
+          COLORS.wrong,
+          this.view.radius,
+          cell.index,
+        );
+      } else {
+        drawStandardOrbSurface(
+          cell.materialSurface,
+          COLORS.wrong,
+          this.view.radius,
+        );
+      }
+    }
 
     const finish = (): void => {
       this.refreshView();
@@ -3753,10 +4645,15 @@ export class BoardScene extends Phaser.Scene {
     }
 
     const targets: Array<
-      CellShape | Phaser.GameObjects.Text | Phaser.GameObjects.Container
+      CellShape
+      | Phaser.GameObjects.Graphics
+      | Phaser.GameObjects.Text
+      | Phaser.GameObjects.Container
     > = [
       cell.liquidRing,
+      cell.depthSurface,
       cell.circle,
+      ...(cell.materialSurface ? [cell.materialSurface] : []),
       cell.hollowRing,
       cell.glow,
       cell.label,

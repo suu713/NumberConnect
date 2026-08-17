@@ -56,10 +56,17 @@
       </div>
 
       <section id="lobby-screen" class="screen lobby-screen" aria-label="Number Connect 大厅">
+        <div id="lobby-coin-balance" class="coin-balance lobby-coin-balance" role="status" aria-live="polite" aria-label="金币 0">
+          <img src="./ui/currency/star-coin.png" alt="" draggable="false" />
+          <strong data-coin-balance>0</strong>
+        </div>
         <div class="lobby-theme-panel lobby-theme-panel--default">
           <div class="default-lobby-tools" aria-label="大厅快捷入口">
+            <button id="default-garden-button" class="default-garden-button" type="button" aria-label="打开花园">
+              <span class="lobby-garden-flower daily-flower-icon" data-flower-shape="blossom" aria-hidden="true"></span>
+            </button>
             <button id="default-compendium-button" class="default-compendium-button" type="button" aria-label="打开图鉴">
-              <svg viewBox="0 0 50 50" aria-hidden="true">
+              <svg viewBox="10 8 33 34" aria-hidden="true">
                 <path class="default-compendium-book" d="M12.5 9.5h22.8a4.2 4.2 0 0 1 4.2 4.2v27.1H17a4.5 4.5 0 0 1-4.5-4.5V9.5Z" />
                 <path class="default-compendium-spine" d="M18.5 10v30.3" />
                 <path class="default-compendium-pages" d="M39.5 14.5h2v23.8h-2" />
@@ -67,7 +74,10 @@
               </svg>
             </button>
             <button id="default-lobby-settings-button" class="default-settings-button" type="button" aria-label="打开设置">
-              <img src="./theme-default/settings.png" alt="" />
+              <svg viewBox="1 1 22 22" aria-hidden="true">
+                <path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.42 7.42 0 0 0-1.68-.98l-.38-2.65A.5.5 0 0 0 14 2h-4a.5.5 0 0 0-.5.42l-.38 2.65c-.61.25-1.17.58-1.68.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65a7.2 7.2 0 0 0 0 1.96l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46a.5.5 0 0 0 .61.22l2.49-1c.51.4 1.07.73 1.68.98l.38 2.65A.5.5 0 0 0 10 22h4a.5.5 0 0 0 .5-.42l.38-2.65a7.42 7.42 0 0 0 1.68-.98l2.49 1a.5.5 0 0 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65Z" />
+                <circle cx="12" cy="12" r="3.35" />
+              </svg>
             </button>
           </div>
 
@@ -148,7 +158,17 @@
       </section>
 
       <section id="play-screen" class="screen play-screen" hidden aria-label="游戏界面">
+        <div id="long-connection-charge" class="long-connection-charge" aria-hidden="true">
+          <i class="long-connection-charge-edge long-connection-charge-edge--top"></i>
+          <i class="long-connection-charge-edge long-connection-charge-edge--right"></i>
+          <i class="long-connection-charge-edge long-connection-charge-edge--bottom"></i>
+          <i class="long-connection-charge-edge long-connection-charge-edge--left"></i>
+        </div>
         <header class="game-header">
+          <div id="play-coin-balance" class="coin-balance play-coin-balance" role="status" aria-live="polite" aria-label="金币 0">
+            <img src="./ui/currency/star-coin.png" alt="" draggable="false" />
+            <strong data-coin-balance>0</strong>
+          </div>
           <div id="level-one-collectible-toast" class="level-one-collectible-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
             <span class="level-one-collectible-toast-tool" aria-hidden="true">
               <span class="level-one-collectible-toast-board"><i></i></span>
@@ -305,39 +325,24 @@
             </div>
             <div class="level-one-painting-board" aria-label="完成后的画板作品">
               <div class="level-one-painting-reveal-canvas">
-                <svg id="puzzle-completion-artwork" class="puzzle-completion-artwork" viewBox="0 0 150 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" hidden>
+                <svg id="puzzle-completion-artwork" class="puzzle-completion-artwork" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" hidden>
                   <defs>
-                    <clipPath id="puzzle-piece-clip-1" clipPathUnits="userSpaceOnUse"><path d="M0 0H75V18C66 18 66 32 75 32V50H52C52 43 38 43 38 50H0Z" /></clipPath>
-                    <clipPath id="puzzle-piece-clip-2" clipPathUnits="userSpaceOnUse"><path d="M75 0H150V50H112C112 57 98 57 98 50H75V32C66 32 66 18 75 18Z" /></clipPath>
-                    <clipPath id="puzzle-piece-clip-3" clipPathUnits="userSpaceOnUse"><path d="M0 50H38C38 43 52 43 52 50H75V68C84 68 84 82 75 82V100H0Z" /></clipPath>
-                    <clipPath id="puzzle-piece-clip-4" clipPathUnits="userSpaceOnUse"><path d="M75 50H98C98 57 112 57 112 50H150V100H75V82C84 82 84 68 75 68Z" /></clipPath>
+                    <clipPath id="puzzle-piece-clip-1" clipPathUnits="userSpaceOnUse"><path d="M0 0H50V18C41 18 41 32 50 32V50H34C34 43 26 43 26 50H0Z" /></clipPath>
+                    <clipPath id="puzzle-piece-clip-2" clipPathUnits="userSpaceOnUse"><path d="M50 0H100V50H74C74 57 66 57 66 50H50V32C41 32 41 18 50 18Z" /></clipPath>
+                    <clipPath id="puzzle-piece-clip-3" clipPathUnits="userSpaceOnUse"><path d="M0 50H26C26 43 34 43 34 50H50V68C59 68 59 82 50 82V100H0Z" /></clipPath>
+                    <clipPath id="puzzle-piece-clip-4" clipPathUnits="userSpaceOnUse"><path d="M50 50H66C66 57 74 57 74 50H100V100H50V82C59 82 59 68 50 68Z" /></clipPath>
                   </defs>
-                  <g class="puzzle-completion-piece puzzle-completion-piece--1"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-1)" /></g>
-                  <g class="puzzle-completion-piece puzzle-completion-piece--2"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-2)" /></g>
-                  <g class="puzzle-completion-piece puzzle-completion-piece--3"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-3)" /></g>
-                  <g class="puzzle-completion-piece puzzle-completion-piece--4"><image href="./level-four-forest-village.png" width="150" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-4)" /></g>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--1"><image href="./风景/罗马-斗兽场/1.png" width="100" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-1)" /></g>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--2"><image href="./风景/罗马-斗兽场/1.png" width="100" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-2)" /></g>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--3"><image href="./风景/罗马-斗兽场/1.png" width="100" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-3)" /></g>
+                  <g class="puzzle-completion-piece puzzle-completion-piece--4"><image href="./风景/罗马-斗兽场/1.png" width="100" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#puzzle-piece-clip-4)" /></g>
                 </svg>
                 <span id="artwork-stage-clusters" class="artwork-stage-clusters" aria-hidden="true"></span>
                 <span id="artwork-mosaic-grid" class="artwork-mosaic-grid" aria-hidden="true"></span>
-                <img class="level-one-painting-reveal-base" src="./level-one-pink-landscape.png" alt="" draggable="false" />
-                <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./level-one-pink-landscape.png" alt="" draggable="false" /></span>
-                <span class="level-eight-new-collectibles" aria-hidden="true">
-                  <i class="level-eight-new-collectible level-eight-new-collectible--chameleon"><img src="./ui/collectibles/tropical-chameleon-cutout.png" alt="" draggable="false" /></i>
-                  <i class="level-eight-new-collectible level-eight-new-collectible--frog"><img src="./ui/collectibles/tropical-frog-cutout.png" alt="" draggable="false" /></i>
-                  <i class="level-eight-new-collectible level-eight-new-collectible--bird"><img src="./ui/collectibles/tropical-white-bird-cutout.png" alt="" draggable="false" /></i>
-                  <i class="level-eight-new-collectible level-eight-new-collectible--rabbit"><img src="./ui/collectibles/tropical-shy-rabbit-cutout.png" alt="" draggable="false" /></i>
-                </span>
+                <img class="level-one-painting-reveal-base" src="./风景/威尼斯-大运河/1.png" alt="" draggable="false" />
+                <span class="level-one-painting-reveal-color" aria-hidden="true"><img src="./风景/威尼斯-大运河/1.png" alt="" draggable="false" /></span>
                 <span class="level-one-painting-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
               </div>
-              <span class="level-eight-cloud-dispersal" aria-hidden="true">
-                <i class="level-eight-cloud-layer level-eight-cloud-layer--veil"></i>
-                <i class="level-eight-cloud-layer level-eight-cloud-layer--left"></i>
-                <i class="level-eight-cloud-layer level-eight-cloud-layer--center"></i>
-                <i class="level-eight-cloud-layer level-eight-cloud-layer--right"></i>
-                <i class="level-eight-cloud-layer level-eight-cloud-layer--wisp-left"></i>
-                <i class="level-eight-cloud-layer level-eight-cloud-layer--wisp-right"></i>
-              </span>
-              <img class="level-seven-fog-artwork-overlay" src="./level-seven-tropical-friends-fog-overlay.png" alt="" aria-hidden="true" draggable="false" />
             </div>
             <dl id="artwork-completion-stats" class="artwork-completion-stats" aria-label="本关统计" hidden>
               <div>
@@ -353,12 +358,19 @@
                 <dd id="artwork-completion-level">第 1 关</dd>
               </div>
             </dl>
+            <span id="artwork-completion-coin-reward" class="coin-reward-anchor artwork-completion-coin-reward" aria-hidden="true" hidden></span>
             <button id="artwork-completion-continue-button" class="artwork-completion-continue-button" type="button">继续游戏</button>
           </section>
         </div>
         <div id="game-host" class="game-host" aria-label="数字连接棋盘"></div>
         <footer id="power-up-bar" class="power-up-bar" aria-label="关卡道具">
           <p id="power-up-status" class="power-up-status" role="status" aria-live="polite">道具可重复使用</p>
+          <button id="quick-complete-stage-button" class="quick-complete-stage-button" type="button" aria-label="快速完成当前阶段">
+            <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path d="M5 7.5 15.5 16 5 24.5V7.5Zm11.5 0L27 16l-10.5 8.5V7.5Z" />
+            </svg>
+            <span><small>快速完成</small><strong>当前阶段</strong></span>
+          </button>
           <div class="power-up-actions">
             <button id="undo-step-button" class="power-up-button power-up-button--undo" type="button" aria-describedby="power-up-status" disabled>
               <span class="power-up-icon" aria-hidden="true"><img src="./ui/powerups/undo.svg" alt="" draggable="false" /></span>
@@ -387,6 +399,7 @@
           <div class="result-card">
             <h2 id="result-title">漂亮的一笔！</h2>
             <p id="result-message">你已连接棋盘上的所有数字。</p>
+            <span id="result-coin-reward" class="coin-reward-anchor result-coin-reward" aria-hidden="true" hidden></span>
             <div id="result-reward" class="result-reward" hidden>♥ +1</div>
             <div id="result-actions" class="result-actions">
               <button id="restart-button" class="button button--secondary">重新挑战</button>
@@ -423,29 +436,53 @@
 
       <section id="daily-screen" class="screen daily-screen" hidden aria-labelledby="daily-screen-title">
         <header class="daily-screen-header">
-          <button id="daily-today-button" class="daily-today-button" type="button">今天</button>
-          <div>
+          <button id="daily-back-button" class="icon-button daily-back-button" type="button" aria-label="返回大厅">←</button>
+          <div class="daily-screen-heading">
             <h2 id="daily-screen-title">每日挑战</h2>
+            <button id="daily-today-button" class="daily-today-button" type="button">今天</button>
           </div>
           <button id="daily-settings-button" class="header-settings-image-button" type="button" aria-label="打开设置"><img src="./theme-default/settings.png" alt="" draggable="false" /></button>
         </header>
 
         <div class="daily-screen-stage">
           <section class="daily-flat-hero" aria-label="本月挑战进度">
-            <div class="daily-trophy" aria-hidden="true">
-              <svg viewBox="0 0 240 170" role="presentation">
-                <path class="daily-trophy-handle" d="M75 45H40l16 43 25-19M165 45h35l-16 43-25-19" />
-                <path class="daily-trophy-cup" d="M72 31h96v40c0 34-21 55-48 55S72 105 72 71V31Z" />
-                <ellipse class="daily-trophy-rim" cx="120" cy="31" rx="48" ry="10" />
-                <path class="daily-trophy-stem" d="M108 120h24l11 27h-46l11-27Z" />
-                <ellipse class="daily-trophy-base" cx="120" cy="148" rx="43" ry="13" />
-                <path class="daily-trophy-shine" d="M92 45c1 28 7 47 22 61-23-3-33-20-33-43V43l11 2Z" />
-              </svg>
+            <div id="daily-flower-cart" class="daily-flower-cart" role="img" aria-label="本月鲜花奖励推车">
+              <span class="daily-flower-cart__flowers" aria-hidden="true">
+                <i class="daily-flower-icon"></i><i class="daily-flower-icon"></i><i class="daily-flower-icon"></i>
+                <i class="daily-flower-icon"></i><i class="daily-flower-icon"></i><i class="daily-flower-icon"></i>
+                <i class="daily-flower-icon"></i><i class="daily-flower-icon"></i><i class="daily-flower-icon"></i>
+              </span>
+              <span class="daily-flower-cart__basket" aria-hidden="true"></span>
+              <span class="daily-flower-cart__frame" aria-hidden="true"></span>
+              <span class="daily-flower-cart__wheel" aria-hidden="true"></span>
+              <span class="daily-growth-scene" aria-hidden="true">
+                <span class="daily-growth-plant">
+                  <i class="daily-growth-plant__seed"></i>
+                  <i class="daily-growth-plant__stem"></i>
+                  <i class="daily-growth-plant__leaf daily-growth-plant__leaf--left"></i>
+                  <i class="daily-growth-plant__leaf daily-growth-plant__leaf--right"></i>
+                  <i class="daily-growth-plant__bud"></i>
+                  <i class="daily-growth-plant__bloom">🪷</i>
+                </span>
+                <span class="daily-growth-pot"><i class="daily-growth-pot__soil"></i></span>
+                <span class="daily-growth-basket">
+                  <i>🪷</i><i>🪷</i><i>🪷</i>
+                </span>
+              </span>
             </div>
             <div class="daily-month-progress">
-              <strong id="daily-complete-count" aria-label="本月已完成 0 天"><b>0</b></strong>
+              <div class="daily-month-progress__copy">
+                <span id="daily-flower-name">本月花 · 向日葵</span>
+                <strong id="daily-complete-count" aria-label="本月已完成 0 天"><b>0</b>/<span id="daily-month-total">31</span></strong>
+              </div>
               <span id="daily-progress-track" class="daily-progress-track" role="progressbar" aria-label="本月挑战进度" aria-valuemin="0" aria-valuemax="31" aria-valuenow="0"><i id="daily-progress-fill"></i></span>
-              <strong id="daily-month-total">31</strong>
+              <div id="daily-growth-milestones" class="daily-growth-milestones" aria-label="七月成长奖励阶段" hidden>
+                <span data-growth-milestone="seed"><b>种子</b><small>1天</small></span>
+                <span data-growth-milestone="seedling"><b>幼苗</b><small>5天</small></span>
+                <span data-growth-milestone="bud"><b>花苞</b><small>10天</small></span>
+                <span data-growth-milestone="flower"><b>鲜花</b><small>20天</small></span>
+                <span data-growth-milestone="basket"><b>花篮</b><small>全部</small></span>
+              </div>
             </div>
           </section>
 
@@ -461,6 +498,10 @@
 
           <button id="daily-play-button" class="daily-play-button" type="button">开始挑战</button>
         </div>
+        <button id="daily-complete-stage-button" class="daily-complete-stage-button" type="button" hidden>
+          <span id="daily-complete-stage-label">快速完成该阶段</span>
+          <small id="daily-complete-stage-target">补齐至 1 天 · 种子</small>
+        </button>
       </section>
 
       <section id="endless-screen" class="screen endless-hub-screen" hidden aria-labelledby="endless-screen-title">
@@ -482,18 +523,42 @@
 
       <section id="favorites-screen" class="screen favorites-screen" hidden aria-labelledby="favorites-screen-title">
         <header class="hub-screen-header favorites-screen-header">
+          <button id="favorites-back-button" class="icon-button favorites-back-button" type="button" aria-label="返回大厅">←</button>
           <div><h2 id="favorites-screen-title">图鉴</h2></div>
         </header>
         <div class="favorites-stage">
           <div class="favorites-tabs" role="tablist" aria-label="图鉴分类">
             <button id="favorites-album-tab" class="is-active" type="button" role="tab" aria-selected="true" aria-controls="favorites-album-panel">画作图鉴</button>
             <button id="favorites-bead-tab" type="button" role="tab" aria-selected="false" aria-controls="favorites-bead-panel">拼豆图鉴</button>
-            <button id="favorites-trophy-tab" type="button" role="tab" aria-selected="false" aria-controls="favorites-trophy-panel">挑战奖杯</button>
+            <button id="favorites-trophy-tab" type="button" role="tab" aria-selected="false" aria-controls="favorites-trophy-panel">每日挑战</button>
           </div>
           <div class="favorites-summary"><div><h3 id="favorites-summary-title">画作图鉴</h3></div><strong id="favorites-summary-count">0 / 0</strong></div>
           <div id="favorites-album-panel" class="favorites-panel" role="tabpanel" aria-labelledby="favorites-album-tab"><div id="favorites-album-grid" class="favorites-grid" role="list"></div></div>
           <div id="favorites-bead-panel" class="favorites-panel" role="tabpanel" aria-labelledby="favorites-bead-tab" hidden><div id="favorites-bead-grid" class="favorites-grid" role="list"></div></div>
           <div id="favorites-trophy-panel" class="favorites-panel" role="tabpanel" aria-labelledby="favorites-trophy-tab" hidden><div id="favorites-trophy-grid" class="favorites-grid" role="list"></div></div>
+        </div>
+      </section>
+
+      <section id="garden-screen" class="screen garden-screen" hidden aria-labelledby="garden-screen-title">
+        <header class="hub-screen-header garden-screen-header">
+          <button id="garden-back-button" class="icon-button garden-back-button" type="button" aria-label="返回大厅">←</button>
+          <div><small>每日挑战花园</small><h2 id="garden-screen-title">我的花园</h2></div>
+          <strong id="garden-species-count" class="garden-species-count" aria-label="已收集花种 0 / 12">0/12</strong>
+        </header>
+        <div class="garden-stage">
+          <section class="garden-overview" aria-label="花园收集进度">
+            <span class="garden-overview-icon" aria-hidden="true">✿</span>
+            <div><small>花园成长记录</small><strong id="garden-overview-copy">完成每日挑战，把每个月的花种进花园</strong></div>
+            <b id="garden-total-days">0 天</b>
+          </section>
+          <section class="garden-landscape" aria-label="已种植的每日挑战花朵">
+            <span class="garden-sun" aria-hidden="true"></span>
+            <span class="garden-cloud garden-cloud--one" aria-hidden="true"></span>
+            <span class="garden-cloud garden-cloud--two" aria-hidden="true"></span>
+            <span class="garden-hill garden-hill--back" aria-hidden="true"></span>
+            <span class="garden-hill garden-hill--front" aria-hidden="true"></span>
+            <div id="garden-flower-bed" class="garden-flower-bed" role="list"></div>
+          </section>
         </div>
       </section>
 
@@ -537,20 +602,6 @@
         <span id="primary-action-label">第 6 关</span>
       </button>
 
-      <nav id="primary-tab-bar" class="primary-tab-bar" aria-label="主页面导航">
-        <button id="tab-lobby-button" class="primary-tab-button is-active" type="button" data-tab="lobby" aria-current="page">
-          <img src="./theme-default/dock-icons/dock-home.png" alt="" aria-hidden="true" draggable="false" /><span>大厅</span><i aria-hidden="true"></i>
-        </button>
-        <button id="tab-challenge-button" class="primary-tab-button" type="button" data-tab="challenge">
-          <img src="./theme-default/dock-icons/dock-challenge.png" alt="" aria-hidden="true" draggable="false" /><span>挑战</span><i aria-hidden="true"></i>
-        </button>
-        <button id="tab-endless-button" class="primary-tab-button" type="button" data-tab="endless">
-          <img src="./theme-default/dock-icons/dock-endless.png" alt="" aria-hidden="true" draggable="false" /><span>无尽</span><i aria-hidden="true"></i>
-        </button>
-        <button id="tab-favorites-button" class="primary-tab-button" type="button" data-tab="favorites">
-          <img src="./theme-default/dock-icons/dock-favorites.png" alt="" aria-hidden="true" draggable="false" /><span>图鉴</span><i aria-hidden="true"></i>
-        </button>
-      </nav>
     </main>
 
     <dialog id="compendium-artwork-dialog" class="compendium-artwork-dialog" aria-labelledby="compendium-artwork-title">
@@ -565,6 +616,16 @@
       </section>
     </dialog>
 
+    <dialog id="daily-reward-dialog" class="daily-reward-dialog" aria-labelledby="daily-reward-title" aria-describedby="daily-reward-detail">
+      <section class="daily-reward-card">
+        <small class="daily-reward-kicker">阶段奖励</small>
+        <span id="daily-reward-visual" class="daily-reward-visual favorite-card__daily-reward" data-reward-stage="monthly-flower" aria-hidden="true">🌸</span>
+        <h2 id="daily-reward-title">得到了一束鲜花</h2>
+        <p id="daily-reward-detail">每日挑战奖励已收入图鉴。</p>
+        <button id="daily-reward-close" type="button">收下</button>
+      </section>
+    </dialog>
+
     <dialog id="level-one-mission-dialog" class="level-one-mission-dialog" aria-labelledby="level-one-mission-title" aria-describedby="level-one-mission-description">
       <form method="dialog" class="level-one-mission-card">
         <button class="level-one-mission-close" type="submit" value="cancel" aria-label="关闭关卡任务">×</button>
@@ -575,7 +636,7 @@
         </div>
         <figure class="level-one-mission-artwork">
           <span class="level-one-mission-artwork-preview">
-            <img id="artwork-mission-preview-image" src="./level-one-pink-landscape.png" alt="结算画作的模糊预览" draggable="false" />
+            <img id="artwork-mission-preview-image" src="./风景/威尼斯-大运河/1.png" alt="结算画作的模糊预览" draggable="false" />
             <i class="level-one-mission-preview-haze" aria-hidden="true"></i>
           </span>
           <figcaption><strong>结算画作预览</strong><small>通关后清晰呈现</small></figcaption>
@@ -629,7 +690,6 @@
         <header><div><h2>游戏设置</h2></div><button id="settings-close-button" class="icon-button" value="cancel" aria-label="关闭">×</button></header>
         <div class="settings-list">
           <div class="setting-row setting-row--gameplay-mode"><span><b>游戏模式</b><small>切换绘画关卡或四阶段拼图关卡</small></span><div id="settings-gameplay-mode" class="setting-segmented setting-gameplay-mode-control" role="radiogroup" aria-label="游戏模式"><label><input type="radio" name="gameplay-mode" value="drawing" checked /><span>绘画</span></label><label><input type="radio" name="gameplay-mode" value="puzzle" /><span>拼图</span></label></div></div>
-          <div class="setting-row setting-row--collection-presentation"><span><b>收集表现</b><small>切换原版转场或轻盈的颜料盘收集动效</small></span><div id="settings-collection-presentation" class="setting-segmented setting-collection-presentation-control" role="radiogroup" aria-label="收集表现"><label><input type="radio" name="collection-presentation" value="normal" checked /><span>普通</span></label><label><input type="radio" name="collection-presentation" value="adjusted" /><span>调整</span></label></div></div>
           <button id="settings-level-list-row" class="setting-row setting-row--button" type="button"><span><b>关卡列表</b><small>随时选择想进入的关卡</small></span><strong id="settings-selected-level">关卡 6 ›</strong></button>
           <div class="setting-row setting-row--input-mode"><span><b>操作方式</b><small>逐格点击、自动连接连续显示数字，或拖动连线</small></span><div id="settings-input-mode" class="setting-segmented setting-input-mode-control" role="radiogroup" aria-label="操作方式"><label><input type="radio" name="input-mode" value="click" /><span>点击</span></label><label><input type="radio" name="input-mode" value="auto-click" /><span>自动点击</span></label><label><input type="radio" name="input-mode" value="drag" checked /><span>拖动</span></label></div></div>
           <label class="setting-row"><span><b>下一个数字提示</b><small>高亮下一处可见数字</small></span><input id="settings-next" class="switch" type="checkbox" checked /></label>

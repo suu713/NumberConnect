@@ -58,6 +58,7 @@ export class ConnectionProgress {
   private readonly persistentVisibleIndices: Set<number>;
   private readonly swapSegments: SwapSegment[];
   private readonly stepHistory: ConnectionStepSnapshot[] = [];
+  private readonly penalizedWrongCells = new Set<number>();
   private active?: number;
   private previous?: number;
   private direction?: Direction;
@@ -99,6 +100,12 @@ export class ConnectionProgress {
     const orderedIndices = this.orderedIndices();
     this.syncClickAnchor(orderedIndices);
     return this.clickAnchor ?? orderedIndices[0];
+  }
+
+  public claimWrongCellPenalty(index: number): boolean {
+    if (!this.inBounds(index) || this.penalizedWrongCells.has(index)) return false;
+    this.penalizedWrongCells.add(index);
+    return true;
   }
 
   public begin(index: number, allowHidden = false): ConnectionAction {

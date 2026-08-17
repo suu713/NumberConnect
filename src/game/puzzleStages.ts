@@ -1,8 +1,10 @@
 import { BoardShape, type Cell, type LevelData } from './types';
 
 export const PUZZLE_LEVEL_COUNT = 5;
-export const PUZZLE_ARTWORK_LEVEL_COUNT = 3;
+export const PUZZLE_ARTWORK_LEVEL_COUNT = 5;
 export const PUZZLE_TOTAL = 66;
+
+const PUZZLE_COMPACT_STAGE_LEVEL_COUNT = 3;
 
 export const PUZZLE_STAGE_DEFINITIONS = [
   { columns: 3, rows: 3, numberOffset: 0 },
@@ -126,7 +128,7 @@ const normalizedPuzzleLevelId = (levelId: number): number => (
 );
 
 export const puzzleStageDefinitions = (levelIdValue: number) => (
-  normalizedPuzzleLevelId(levelIdValue) <= PUZZLE_ARTWORK_LEVEL_COUNT
+  normalizedPuzzleLevelId(levelIdValue) <= PUZZLE_COMPACT_STAGE_LEVEL_COUNT
     ? PUZZLE_STAGE_DEFINITIONS
     : PUZZLE_LATER_STAGE_DEFINITIONS
 );

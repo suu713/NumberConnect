@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   loadBuiltInLevels,
+  loadCoinWallet,
   loadCompletedArtworkLevelIds,
   loadLevelCollection,
   loadSettings,
   saveCompletedArtworkLevelIds,
+  saveCoinWallet,
   saveLevelCollection,
 } from '../game/storage';
 import { BoardShape, DEFAULT_SETTINGS, type LevelData } from '../game/types';
@@ -44,7 +46,6 @@ describe('game settings migration', () => {
         targetCrossings: DEFAULT_SETTINGS.targetCrossings,
         selectedLevelId: 4,
         gameplayMode: DEFAULT_SETTINGS.gameplayMode,
-        collectionPresentation: DEFAULT_SETTINGS.collectionPresentation,
         selectedPuzzleLevelId: DEFAULT_SETTINGS.selectedPuzzleLevelId,
         showNextNumber: false,
         showDifficultyScore: false,
@@ -135,17 +136,12 @@ describe('game settings migration', () => {
     }
   });
 
-  it('loads a valid collection presentation and keeps legacy saves on normal', () => {
-    const getItem = vi.fn()
-      .mockReturnValueOnce(JSON.stringify({ collectionPresentation: 'adjusted' }))
-      .mockReturnValueOnce(JSON.stringify({ collectionPresentation: 'cinematic' }))
-      .mockReturnValueOnce('{}');
+  it('drops the removed collection presentation preference from legacy saves', () => {
+    const getItem = vi.fn(() => JSON.stringify({ collectionPresentation: 'adjusted' }));
     vi.stubGlobal('window', { localStorage: { getItem } });
 
     try {
-      expect(loadSettings().collectionPresentation).toBe('adjusted');
-      expect(loadSettings().collectionPresentation).toBe('normal');
-      expect(loadSettings().collectionPresentation).toBe('normal');
+      expect(loadSettings()).not.toHaveProperty('collectionPresentation');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -242,6 +238,61 @@ describe('storybook artwork progress', () => {
       expect(setItem).toHaveBeenCalledWith(
         'number-connect.storybook-artworks.v1',
         JSON.stringify([4, 5, 6]),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('coin wallet', () => {
+  it('loads a normalized balance and unique campaign reward keys', () => {
+    const getItem = vi.fn(() => JSON.stringify({
+      balance: 57.8,
+      rewardedLevelKeys: [
+        'puzzle:2',
+        'drawing:0',
+        'puzzle:2',
+        'daily:2026-07-01',
+        'drawing:-1',
+        'drawing:9007199254740992',
+      ],
+    }));
+    vi.stubGlobal('window', { localStorage: { getItem } });
+
+    try {
+      expect(loadCoinWallet()).toEqual({
+        balance: 57,
+        rewardedLevelKeys: ['drawing:0', 'puzzle:2'],
+      });
+      expect(getItem).toHaveBeenCalledWith('number-connect.coin-wallet.v1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('falls back to an empty wallet when saved data is invalid', () => {
+    vi.stubGlobal('window', { localStorage: { getItem: vi.fn(() => '{broken') } });
+
+    try {
+      expect(loadCoinWallet()).toEqual({ balance: 0, rewardedLevelKeys: [] });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('saves a stable, sanitized wallet', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('window', { localStorage: { setItem } });
+
+    try {
+      saveCoinWallet({
+        balance: 41.9,
+        rewardedLevelKeys: ['puzzle:5', 'drawing:1', 'puzzle:5', 'invalid'],
+      });
+      expect(setItem).toHaveBeenCalledWith(
+        'number-connect.coin-wallet.v1',
+        JSON.stringify({ balance: 41, rewardedLevelKeys: ['drawing:1', 'puzzle:5'] }),
       );
     } finally {
       vi.unstubAllGlobals();
