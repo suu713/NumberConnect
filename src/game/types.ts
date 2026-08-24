@@ -15,8 +15,10 @@ export type UiTheme = typeof UI_THEMES[number];
 export const INPUT_MODES = ['drag', 'click', 'auto-click'] as const;
 export type InputMode = typeof INPUT_MODES[number];
 
-export const GAMEPLAY_MODES = ['drawing', 'puzzle'] as const;
+export const GAMEPLAY_MODES = ['drawing', 'puzzle', 'puzzle2'] as const;
 export type GameplayMode = typeof GAMEPLAY_MODES[number];
+
+export type LongConnectionChargeBehavior = 'legacy' | 'stage-progress-persistent';
 
 export const isTouchPreviewSize = (value: unknown): value is TouchPreviewSize => (
   typeof value === 'string' && (TOUCH_PREVIEW_SIZES as readonly string[]).includes(value)
@@ -69,6 +71,7 @@ export interface GameSettings {
   rectangleSizeIndex: number;
   selectedLevelId: number;
   selectedPuzzleLevelId: number;
+  selectedPuzzle2LevelId: number;
   gameplayMode: GameplayMode;
   hiddenPercent: number;
   maxHiddenRun: number;
@@ -188,6 +191,8 @@ export interface LongConnectionChargeState {
   value: number;
   color: number;
   rolledBack: boolean;
+  visible?: boolean;
+  stageCompleted?: boolean;
 }
 
 export interface BoardSessionInput {
@@ -215,6 +220,10 @@ export interface BoardSessionInput {
   boardZoomEnabled: boolean;
   collectiblePresentation?: 'standard' | 'level-three';
   tutorialTrace?: BoardTutorialTrace;
+  showMinimumNumberHalo?: boolean;
+  emphasizeEndpointCells?: boolean;
+  ambiguousStepQuestionDelayMs?: number;
+  longConnectionChargeBehavior?: LongConnectionChargeBehavior;
   mode: GameMode;
   onProgress: (current: number, total: number) => void;
   onLongConnectionCharge?: (state: LongConnectionChargeState) => void;
@@ -242,6 +251,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   rectangleSizeIndex: 1,
   selectedLevelId: 1,
   selectedPuzzleLevelId: 1,
+  selectedPuzzle2LevelId: 1,
   gameplayMode: 'drawing',
   hiddenPercent: 35,
   maxHiddenRun: 3,

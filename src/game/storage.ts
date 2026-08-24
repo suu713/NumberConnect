@@ -173,7 +173,7 @@ const normalizeCoinBalance = (value: unknown): number => {
 
 const isRewardedLevelKey = (value: unknown): value is string => (
   typeof value === 'string'
-  && /^(drawing|puzzle):(0|[1-9]\d*)$/.test(value)
+  && /^(drawing|puzzle|puzzle2):(0|[1-9]\d*)$/.test(value)
   && Number.isSafeInteger(Number(value.slice(value.indexOf(':') + 1)))
 );
 

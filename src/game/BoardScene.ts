@@ -38,6 +38,12 @@ import {
   rollbackLongConnectionCharge,
 } from './longConnectionCharge';
 import { PathCompletionSolver } from './pathCompletionSolver';
+import {
+  createPuzzle2ChargeState,
+  isPuzzle2ChargeVisible,
+  updatePuzzle2Charge,
+  type Puzzle2ChargeState,
+} from './puzzle2Charge';
 import { projectCell } from './topology';
 import {
   BoardShape,
@@ -143,6 +149,7 @@ const COLORS = {
   selectedText: '#ffffff',
   hint: 0x6bb6ff,
   consecutiveHint: 0x57d88b,
+  minimumNumberHalo: 0xffe8ad,
   powerUpTarget: 0xf0a23a,
   powerUpReveal: 0x55c7ef,
   tutorialEmphasis: 0xffcb52,
@@ -164,6 +171,7 @@ const AUTO_CLICK_STEP_DELAY_MS = 400;
 const BOARD_ZOOM_SCALE = 1.5;
 const BOARD_ZOOM_EDGE_INSET = 16;
 const HIDDEN_QUESTION_ALPHA = 0.28;
+const PUZZLE2_QUESTION_HINT_ALPHA = 0.58;
 const HIDDEN_QUESTION_MIN_SCALE = 0.55;
 const HIDDEN_QUESTION_SHOW_DURATION_MS = 170;
 const HIDDEN_QUESTION_HIDE_DURATION_MS = 120;
@@ -376,6 +384,25 @@ const puzzleMaterialCellColor = (
   if (material === 'water-drop') return WATER_DROP_IDLE_COLOR;
   if (material === 'jelly') return JELLY_COLORS[cellIndex % JELLY_COLORS.length];
   return fallbackColor;
+};
+
+const puzzleIdleCellColor = (
+  session: BoardSessionInput,
+  cellIndex: number,
+  fallbackColor: number,
+): number => {
+  const materialColor = puzzleMaterialCellColor(
+    session.puzzleBallMaterial,
+    cellIndex,
+    fallbackColor,
+  );
+  if (session.emphasizeEndpointCells !== true) return materialColor;
+
+  const lastIndex = session.level.solutionPath.length - 1;
+  if (cellIndex === 0 || cellIndex === lastIndex) {
+    return mixRgbColor(materialColor, 0x000000, 0.46);
+  }
+  return lightenedColor(materialColor, 0.52);
 };
 
 const puzzleMaterialOutlineColor = (
@@ -974,11 +1001,14 @@ export class BoardScene extends Phaser.Scene {
   private wrongFeedbackActive = false;
   private longConnectionChargeValue = 0;
   private longConnectionChargeColor = 0x70d7ff;
+  private puzzle2ChargeState: Puzzle2ChargeState = createPuzzle2ChargeState();
   private locked = true;
   private transitioning = false;
   private solutionRevealed = false;
   private hintTween?: Phaser.Tweens.Tween;
   private hintCell?: CellView;
+  private puzzle2QuestionHintDelayTimer?: Phaser.Time.TimerEvent;
+  private puzzle2QuestionHintActive = false;
   private neighborhoodPreviewIndex?: number;
   private pointerLineTarget?: { x: number; y: number };
   private paused = true;
@@ -1063,6 +1093,7 @@ export class BoardScene extends Phaser.Scene {
   private readonly captureBoardPointer = (event: PointerEvent): void => {
     this.stopTutorialCompletionIdleHint();
     this.stopPassiveTutorialIdleHint();
+    this.stopPuzzle2QuestionHint(true);
     const canvas = this.sys.game.canvas;
     this.drawingNativePointerId = event.pointerId;
     if (!canvas.hasPointerCapture(event.pointerId)) {
@@ -1084,6 +1115,7 @@ export class BoardScene extends Phaser.Scene {
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
     this.stopPassiveTutorialIdleHint();
+    this.stopPuzzle2QuestionHint(false);
     this.clearNeighborhoodPreview();
     this.stopHintPulse();
     this.stopTutorialFocusPulse(this.view);
@@ -1124,9 +1156,11 @@ export class BoardScene extends Phaser.Scene {
       || this.tutorialCompletionAnimating
       || this.connection?.complete === true;
     if (paused) {
+      this.setLongConnectionChargeInteractionActive(false);
       this.stopTutorialTraceGuide();
       this.stopTutorialCompletionIdleHint();
       this.stopPassiveTutorialIdleHint();
+      this.stopPuzzle2QuestionHint(false);
       this.cancelAutoClickSequence();
       this.clearNeighborhoodPreview();
       this.isDrawing = false;
@@ -1181,6 +1215,8 @@ export class BoardScene extends Phaser.Scene {
     const progress = this.connection.undoLastStep();
     if (progress === undefined) return false;
 
+    this.updatePuzzle2ChargeForProgress(progress);
+
     this.wrongFeedbackActive = false;
     this.stopHintPulse();
     this.hideDragQuestions();
@@ -1208,6 +1244,7 @@ export class BoardScene extends Phaser.Scene {
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
     this.stopPassiveTutorialIdleHint();
+    this.stopPuzzle2QuestionHint(false);
     const entranceWasAnimating = this.entranceAnimating;
     this.cancelBoardEntrance();
     if (entranceWasAnimating) this.finishBoardEntrance(this.view, this.entranceAnimationToken);
@@ -1532,6 +1569,7 @@ export class BoardScene extends Phaser.Scene {
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
     this.stopPassiveTutorialIdleHint();
+    this.stopPuzzle2QuestionHint(false);
     this.locked = true;
     this.transitioning = true;
     this.clearNeighborhoodPreview();
@@ -2366,8 +2404,8 @@ export class BoardScene extends Phaser.Scene {
       const glowRadius = radius + CELL_GLOW_RADIUS_MARGIN;
       const glow = createCellShape(glowRadius, COLORS.hint, 0);
       glow.setStrokeStyle(CELL_GLOW_STROKE_WIDTH, COLORS.hint, 0);
-      const initialCellColor = puzzleMaterialCellColor(
-        session.puzzleBallMaterial,
+      const initialCellColor = puzzleIdleCellColor(
+        session,
         index,
         ballColor,
       );
@@ -2407,7 +2445,10 @@ export class BoardScene extends Phaser.Scene {
           fontFamily: 'Nunito Sans, sans-serif',
           fontStyle: '900',
           fontSize: `${numberFontSize}px`,
-          color: session.puzzleBallMaterial
+          color: session.puzzleBallMaterial || (
+            session.emphasizeEndpointCells === true
+            && (index === 0 || index === session.level.solutionPath.length - 1)
+          )
             ? readableTextColor(initialCellColor)
             : COLORS.text,
           align: 'center',
@@ -2762,15 +2803,40 @@ export class BoardScene extends Phaser.Scene {
     if (!this.isDrawing) this.view.pointerLine.clear();
 
     const clickInput = usesClickInput(this.session.inputMode);
-    const nextHint = this.session.showNextNumber && !clickInput && !selectingCell
+    const suggestedNextHint = this.session.showNextNumber && !clickInput && !selectingCell
       ? this.connection?.suggestedNextHint()
       : undefined;
+    const usesPuzzle2QuestionHints = this.session.ambiguousStepQuestionDelayMs !== undefined;
+    const puzzle2QuestionAnchorIndex = usesPuzzle2QuestionHints
+      ? this.connection?.suggestedAmbiguousStepAnchor()
+      : undefined;
+    const showPuzzle2QuestionHints = usesPuzzle2QuestionHints
+      && puzzle2QuestionAnchorIndex !== undefined
+      && this.isDrawing
+      && this.session.showNextNumber
+      && !clickInput
+      && !selectingCell
+      && (
+        this.session.ambiguousStepQuestionDelayMs === 0
+        || this.puzzle2QuestionHintActive
+      )
+      && !this.paused
+      && !this.locked
+      && !this.transitioning
+      && !this.entranceAnimating;
+    const nextHint = usesPuzzle2QuestionHints && suggestedNextHint?.consecutive === false
+      ? undefined
+      : suggestedNextHint;
     const currentClickIndex = clickInput && !selectingCell
       ? this.connection?.currentClickIndex
       : undefined;
-    const dragQuestionCenter = this.isDrawing && this.connection?.activeIndex !== undefined
-      ? path[this.connection.activeIndex]
-      : undefined;
+    const dragQuestionCenter = usesPuzzle2QuestionHints
+      ? showPuzzle2QuestionHints && puzzle2QuestionAnchorIndex !== undefined
+        ? path[puzzle2QuestionAnchorIndex]
+        : undefined
+      : this.isDrawing && this.connection?.activeIndex !== undefined
+        ? path[this.connection.activeIndex]
+        : undefined;
     let activeHintCell: CellView | undefined;
 
     this.view.cells.forEach((cellView, key) => {
@@ -2792,24 +2858,34 @@ export class BoardScene extends Phaser.Scene {
           tutorialConfig.passiveHintDelayMs === undefined
           || this.passiveTutorialIdleHintActive
         );
-      const showQuestion = passiveTutorialQuestion || shouldShowDragQuestion(
+      const adjacentConcealedQuestion = shouldShowDragQuestion(
         dragQuestionCenter,
         cellView.cell,
         concealed,
       );
+      const puzzle2StepQuestion = showPuzzle2QuestionHints && adjacentConcealedQuestion;
+      const showQuestion = passiveTutorialQuestion || (
+        usesPuzzle2QuestionHints ? puzzle2StepQuestion : adjacentConcealedQuestion
+      );
       const artworkColor = selected
         ? this.session!.artworkCellColors?.[cellView.index]
         : undefined;
-      const idleCellColor = puzzleMaterialCellColor(
-        this.session!.puzzleBallMaterial,
+      const idleCellColor = puzzleIdleCellColor(
+        this.session!,
         cellView.index,
         this.view!.ballColor,
       );
       const cellColor = artworkColor ?? idleCellColor;
       const faceColor = tutorialEmphasized ? COLORS.tutorialEmphasis : cellColor;
+      const emphasizedEndpoint = this.session!.emphasizeEndpointCells === true
+        && !selected
+        && (
+          cellView.index === 0
+          || cellView.index === path.length - 1
+        );
       const outlineColor = puzzleMaterialOutlineColor(
         this.session!.puzzleBallMaterial,
-        idleCellColor,
+        this.session!.emphasizeEndpointCells === true ? cellColor : idleCellColor,
       );
       cellView.label.setText(String(
         (this.connection?.displayNumber(cellView.index) ?? cellView.index + 1)
@@ -2873,7 +2949,7 @@ export class BoardScene extends Phaser.Scene {
       cellView.label.setVisible(numberVisible);
       cellView.label.setAlpha(1);
       cellView.label.setColor(
-        selected || this.session!.puzzleBallMaterial
+        selected || emphasizedEndpoint || this.session!.puzzleBallMaterial
           ? readableTextColor(cellColor)
           : revealedHidden
             ? COLORS.revealedHiddenText
@@ -2892,26 +2968,51 @@ export class BoardScene extends Phaser.Scene {
           .setScale(1.04);
       } else {
         cellView.questionMark
-          .setColor(colorHex(outlineColor))
-          .setStroke('#000000', 0);
-        this.setQuestionMarkVisible(cellView, showQuestion);
+          .setColor(puzzle2StepQuestion ? '#d99118' : colorHex(outlineColor))
+          .setStroke(puzzle2StepQuestion ? '#fff8d8' : '#000000', puzzle2StepQuestion ? 2 : 0);
+        this.setQuestionMarkVisible(
+          cellView,
+          showQuestion,
+          puzzle2StepQuestion ? PUZZLE2_QUESTION_HINT_ALPHA : HIDDEN_QUESTION_ALPHA,
+        );
       }
       const hint = cellView.index === nextHint?.index;
       const clickCurrent = cellView.index === currentClickIndex;
+      const minimumNumberHalo = this.session!.showMinimumNumberHalo === true
+        && cellView.index === 0
+        && this.connection?.isNodeConnected(cellView.index) !== true;
       const hintColor = nextHint?.consecutive ? COLORS.consecutiveHint : COLORS.hint;
       const glowColor = selectingCell
         ? COLORS.powerUpTarget
-        : clickCurrent
-          ? cellColor
-          : hintColor;
+        : minimumNumberHalo
+          ? COLORS.minimumNumberHalo
+          : clickCurrent
+            ? cellColor
+            : hintColor;
       cellView.glow.setFillStyle(
         glowColor,
-        selectingCell ? 0.13 : clickCurrent ? 0.12 : hint ? 0.2 : 0,
+        selectingCell
+          ? 0.13
+          : minimumNumberHalo
+            ? 0.12
+            : clickCurrent
+              ? 0.12
+              : hint
+                ? 0.2
+                : 0,
       );
       cellView.glow.setStrokeStyle(
         CELL_GLOW_STROKE_WIDTH,
         glowColor,
-        selectingCell ? 0.72 : clickCurrent ? 0.92 : hint ? 0.9 : 0,
+        selectingCell
+          ? 0.72
+          : minimumNumberHalo
+            ? 0.78
+            : clickCurrent
+              ? 0.92
+              : hint
+                ? 0.9
+                : 0,
       );
       if (hint || clickCurrent) activeHintCell = cellView;
     });
@@ -3101,7 +3202,11 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
-  private setQuestionMarkVisible(cell: CellView, visible: boolean): void {
+  private setQuestionMarkVisible(
+    cell: CellView,
+    visible: boolean,
+    targetAlpha = HIDDEN_QUESTION_ALPHA,
+  ): void {
     if (cell.questionShown === visible) return;
     cell.questionShown = visible;
     this.tweens.killTweensOf(cell.questionMark);
@@ -3109,7 +3214,7 @@ export class BoardScene extends Phaser.Scene {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       cell.questionMark
         .setVisible(visible)
-        .setAlpha(visible ? HIDDEN_QUESTION_ALPHA : 0)
+        .setAlpha(visible ? targetAlpha : 0)
         .setScale(visible ? 1 : HIDDEN_QUESTION_MIN_SCALE);
       return;
     }
@@ -3123,7 +3228,7 @@ export class BoardScene extends Phaser.Scene {
       cell.questionMark.setVisible(true);
       this.tweens.add({
         targets: cell.questionMark,
-        alpha: HIDDEN_QUESTION_ALPHA,
+        alpha: targetAlpha,
         scaleX: 1,
         scaleY: 1,
         duration: HIDDEN_QUESTION_SHOW_DURATION_MS,
@@ -3234,6 +3339,45 @@ export class BoardScene extends Phaser.Scene {
     this.hintTween = undefined;
     this.hintCell?.glow.setScale(1).setAlpha(1);
     this.hintCell = undefined;
+  }
+
+  private stopPuzzle2QuestionHint(refresh: boolean): void {
+    this.puzzle2QuestionHintDelayTimer?.remove(false);
+    this.puzzle2QuestionHintDelayTimer = undefined;
+    if (!this.puzzle2QuestionHintActive) return;
+    this.puzzle2QuestionHintActive = false;
+    if (refresh && !this.entranceAnimating) this.refreshView();
+  }
+
+  private canSchedulePuzzle2QuestionHint(): boolean {
+    return Boolean(
+      this.session
+      && (this.session.ambiguousStepQuestionDelayMs ?? 0) > 0
+      && this.isDrawing
+      && this.session.showNextNumber
+      && !usesClickInput(this.session.inputMode)
+      && this.connection?.suggestedAmbiguousStepAnchor() !== undefined
+      && !this.solutionRevealed
+      && !this.paused
+      && !this.locked
+      && !this.transitioning
+      && !this.entranceAnimating
+      && !this.cellSelectionHandler,
+    );
+  }
+
+  private schedulePuzzle2QuestionHint(): void {
+    this.stopPuzzle2QuestionHint(true);
+    if (!this.canSchedulePuzzle2QuestionHint() || !this.session || !this.view) return;
+    const session = this.session;
+    const view = this.view;
+    const delay = Math.max(0, session.ambiguousStepQuestionDelayMs ?? 0);
+    this.puzzle2QuestionHintDelayTimer = this.time.delayedCall(delay, () => {
+      this.puzzle2QuestionHintDelayTimer = undefined;
+      if (this.session !== session || this.view !== view || !this.canSchedulePuzzle2QuestionHint()) return;
+      this.puzzle2QuestionHintActive = true;
+      this.refreshView();
+    });
   }
 
   private stopTutorialTraceTweens(): void {
@@ -3548,6 +3692,7 @@ export class BoardScene extends Phaser.Scene {
   private scheduleTutorialIdleHints(): void {
     this.scheduleTutorialCompletionIdleHint();
     this.schedulePassiveTutorialIdleHint();
+    this.schedulePuzzle2QuestionHint();
   }
 
   private passiveTutorialSegmentIsConnected(
@@ -3827,11 +3972,13 @@ export class BoardScene extends Phaser.Scene {
     if (this.drawingPointerId !== undefined && this.drawingPointerId !== pointer.id) return;
     this.stopTutorialCompletionIdleHint();
     this.stopPassiveTutorialIdleHint();
+    this.stopPuzzle2QuestionHint(true);
     if (this.cellSelectionHandler && this.session) {
       const cell = this.session.level.solutionPath[index];
       if (cell) this.cellSelectionHandler({ ...cell });
       return;
     }
+    this.setLongConnectionChargeInteractionActive(true);
     const tutorialTrace = this.activeTutorialTrace();
     if (tutorialTrace) {
       if (index !== tutorialTrace.startIndex || this.connection.progress !== 0) return;
@@ -3887,6 +4034,7 @@ export class BoardScene extends Phaser.Scene {
       || !this.connection
       || !this.session
     ) return;
+    this.stopPuzzle2QuestionHint(true);
     const localX = (
       (pointer.x - this.view.root.x) / Math.max(0.01, Math.abs(this.view.root.scaleX))
     );
@@ -3941,6 +4089,7 @@ export class BoardScene extends Phaser.Scene {
       this.showHeldCellChoiceScore(previewIndex);
     }
     this.drawPointerLine(localX, localY);
+    this.schedulePuzzle2QuestionHint();
   }
 
   private handlePointerUp(pointer: Phaser.Input.Pointer): void {
@@ -3956,11 +4105,13 @@ export class BoardScene extends Phaser.Scene {
       && this.connection
       && !this.connection.complete
     );
+    this.stopPuzzle2QuestionHint(false);
     this.isDrawing = false;
     this.drawingPointerId = undefined;
     this.drawingNativePointerId = undefined;
     this.pointerLineTarget = undefined;
     this.wrongFeedbackActive = false;
+    this.setLongConnectionChargeInteractionActive(false);
     if (!this.session || !usesClickInput(this.session.inputMode)) this.connection?.endStroke();
     this.view?.pointerLine.clear();
     if (wasDrawing) this.refreshView();
@@ -4253,11 +4404,50 @@ export class BoardScene extends Phaser.Scene {
   private resetLongConnectionCharge(session: BoardSessionInput): void {
     this.longConnectionChargeValue = 0;
     this.longConnectionChargeColor = session.ballColor ?? levelBallColor(session.level.levelId);
+    this.puzzle2ChargeState = createPuzzle2ChargeState();
+    this.emitLongConnectionCharge(session, false);
+  }
+
+  private usesPuzzle2Charge(session = this.session): boolean {
+    return session?.longConnectionChargeBehavior === 'stage-progress-persistent';
+  }
+
+  private emitLongConnectionCharge(
+    session = this.session,
+    rolledBack = false,
+  ): void {
+    if (!session) return;
     session.onLongConnectionCharge?.({
-      value: 0,
+      value: this.longConnectionChargeValue,
       color: this.longConnectionChargeColor,
-      rolledBack: false,
+      rolledBack,
+      visible: this.usesPuzzle2Charge(session)
+        ? isPuzzle2ChargeVisible(this.puzzle2ChargeState)
+        : undefined,
+      stageCompleted: this.usesPuzzle2Charge(session)
+        ? this.puzzle2ChargeState.stageCompleted
+        : undefined,
     });
+  }
+
+  private setLongConnectionChargeInteractionActive(active: boolean): void {
+    if (!this.usesPuzzle2Charge()) return;
+    this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, {
+      type: active ? 'interaction-start' : 'interaction-stop',
+    });
+    this.longConnectionChargeValue = this.puzzle2ChargeState.value;
+    this.emitLongConnectionCharge(this.session, false);
+  }
+
+  private updatePuzzle2ChargeForProgress(progress: number): void {
+    if (!this.session || !this.usesPuzzle2Charge(this.session)) return;
+    this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, {
+      type: 'progress',
+      progress,
+      total: this.session.level.solutionPath.length,
+    });
+    this.longConnectionChargeValue = this.puzzle2ChargeState.value;
+    this.emitLongConnectionCharge(this.session, false);
   }
 
   private connectionColorAt(index: number): number {
@@ -4269,25 +4459,32 @@ export class BoardScene extends Phaser.Scene {
       ?? puzzleMaterialCellColor(this.session.puzzleBallMaterial, index, baseColor);
   }
 
-  private advanceLongConnectionChargeAt(index: number): void {
+  private advanceLongConnectionChargeAt(index: number, progress: number): void {
     if (!this.session) return;
-    this.longConnectionChargeValue = advanceLongConnectionCharge(this.longConnectionChargeValue);
+    if (this.usesPuzzle2Charge(this.session)) {
+      this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, {
+        type: 'progress',
+        progress,
+        total: this.session.level.solutionPath.length,
+      });
+      this.longConnectionChargeValue = this.puzzle2ChargeState.value;
+    } else {
+      this.longConnectionChargeValue = advanceLongConnectionCharge(this.longConnectionChargeValue);
+    }
     this.longConnectionChargeColor = this.connectionColorAt(index);
-    this.session.onLongConnectionCharge?.({
-      value: this.longConnectionChargeValue,
-      color: this.longConnectionChargeColor,
-      rolledBack: false,
-    });
+    this.emitLongConnectionCharge(this.session, false);
   }
 
   private rollbackLongConnectionCharge(): void {
     if (!this.session || this.longConnectionChargeValue <= 0) return;
+    if (this.usesPuzzle2Charge(this.session)) {
+      this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, { type: 'wrong' });
+      this.longConnectionChargeValue = this.puzzle2ChargeState.value;
+      this.emitLongConnectionCharge(this.session, false);
+      return;
+    }
     this.longConnectionChargeValue = rollbackLongConnectionCharge(this.longConnectionChargeValue);
-    this.session.onLongConnectionCharge?.({
-      value: this.longConnectionChargeValue,
-      color: this.longConnectionChargeColor,
-      rolledBack: true,
-    });
+    this.emitLongConnectionCharge(this.session, true);
   }
 
   private handleConnectionAction(action: ConnectionAction, playFeedback = true): void {
@@ -4331,7 +4528,7 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
 
-    this.advanceLongConnectionChargeAt(action.index);
+    this.advanceLongConnectionChargeAt(action.index, action.progress);
 
     if (playFeedback) {
       if (!animateRewards) this.playConnectedCellBounce(action.index);
@@ -4463,6 +4660,7 @@ export class BoardScene extends Phaser.Scene {
   private requestConnectedPathCompletion(session: BoardSessionInput): void {
     if (this.session !== session) return;
     this.stopTutorialCompletionIdleHint();
+    this.stopPuzzle2QuestionHint(false);
     this.locked = true;
     this.isDrawing = false;
     this.connection?.endStroke();
@@ -4487,6 +4685,7 @@ export class BoardScene extends Phaser.Scene {
     this.locked = true;
     this.isDrawing = false;
     this.connection?.endStroke();
+    this.stopPuzzle2QuestionHint(false);
     this.hideDragQuestions();
     this.clearNeighborhoodPreview();
     session.onComplete();
@@ -4705,6 +4904,7 @@ export class BoardScene extends Phaser.Scene {
     this.stopTutorialTraceGuide();
     this.stopTutorialCompletionIdleHint();
     this.stopPassiveTutorialIdleHint();
+    this.stopPuzzle2QuestionHint(false);
     this.stopHintPulse();
     this.stopTutorialFocusPulse(this.view);
     this.view?.root.destroy(true);

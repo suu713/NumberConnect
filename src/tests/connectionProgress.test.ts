@@ -433,6 +433,20 @@ describe('connection progress', () => {
     expect(progress.suggestedNextHint()).toEqual({ index: 4, consecutive: true });
   });
 
+  it('identifies the endpoint that needs a concealed next-step choice only while held', () => {
+    const progress = new ConnectionProgress(7, [0, 2, 4, 6]);
+
+    expect(progress.suggestedAmbiguousStepAnchor()).toBeUndefined();
+    progress.begin(0);
+    expect(progress.suggestedAmbiguousStepAnchor()).toBe(0);
+    progress.extend(1);
+    expect(progress.suggestedAmbiguousStepAnchor()).toBeUndefined();
+    progress.extend(2);
+    expect(progress.suggestedAmbiguousStepAnchor()).toBe(2);
+    progress.endStroke();
+    expect(progress.suggestedAmbiguousStepAnchor()).toBeUndefined();
+  });
+
   it('suggests the earliest missing correct connection across separate sections', () => {
     const progress = new ConnectionProgress(5, [0, 2, 4]);
 

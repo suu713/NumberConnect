@@ -338,6 +338,13 @@ export class ConnectionProgress {
     return this.suggestedNextHint()?.index;
   }
 
+  public suggestedAmbiguousStepAnchor(): number | undefined {
+    if (this.active === undefined) return undefined;
+    return this.suggestedNextHint()?.consecutive === false
+      ? this.active
+      : undefined;
+  }
+
   public suggestedConnectionStep(): ConnectionStepHint | undefined {
     const orderedIndices = this.orderedIndices();
     for (let position = 0; position < orderedIndices.length - 1; position += 1) {
