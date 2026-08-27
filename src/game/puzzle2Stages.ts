@@ -1,7 +1,7 @@
 import { BoardShape, type Cell, type LevelData } from './types';
 
-export const PUZZLE2_LEVEL_COUNT = 8;
-export const PUZZLE2_ARTWORK_LEVEL_COUNT = 8;
+export const PUZZLE2_LEVEL_COUNT = 12;
+export const PUZZLE2_ARTWORK_LEVEL_COUNT = 12;
 export const PUZZLE2_TOTAL = 66;
 
 const PUZZLE2_COMPACT_STAGE_LEVEL_COUNT = 3;
@@ -38,7 +38,54 @@ const PUZZLE2_LEVEL_EIGHT_STAGE_DEFINITIONS = [
   { columns: 5, rows: 5, numberOffset: 0, progressOffset: 41 },
 ] as const;
 
-const PUZZLE2_QUESTION_HINT_DELAYS_MS = [0, 0, 1000, 2000, 3000, 2000, 0, 0] as const;
+// Levels 9 and 10 deliberately own their board-size arrays. Their charge
+// effects and paths can now be tuned without changing any earlier campaign.
+const PUZZLE2_LEVEL_NINE_STAGE_DEFINITIONS = [
+  { columns: 3, rows: 3, numberOffset: 0, progressOffset: 0 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 9 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 25 },
+  { columns: 5, rows: 5, numberOffset: 0, progressOffset: 41 },
+] as const;
+
+const PUZZLE2_LEVEL_TEN_STAGE_DEFINITIONS = [
+  { columns: 3, rows: 3, numberOffset: 0, progressOffset: 0 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 9 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 25 },
+  { columns: 5, rows: 5, numberOffset: 0, progressOffset: 41 },
+] as const;
+
+// Level 11 is an independent copy of level 7. Its stage-completion animation
+// can evolve without coupling the source level's board configuration.
+const PUZZLE2_LEVEL_ELEVEN_STAGE_DEFINITIONS = [
+  { columns: 3, rows: 3, numberOffset: 0, progressOffset: 0 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 9 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 25 },
+  { columns: 5, rows: 5, numberOffset: 0, progressOffset: 41 },
+] as const;
+
+// Level 12 is a dedicated visual-validation copy. Its board capacities remain
+// identical to level 11 while all charge experimentation stays level-local.
+const PUZZLE2_LEVEL_TWELVE_STAGE_DEFINITIONS = [
+  { columns: 3, rows: 3, numberOffset: 0, progressOffset: 0 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 9 },
+  { columns: 4, rows: 4, numberOffset: 0, progressOffset: 25 },
+  { columns: 5, rows: 5, numberOffset: 0, progressOffset: 41 },
+] as const;
+
+const PUZZLE2_QUESTION_HINT_DELAYS_MS = [
+  0,
+  0,
+  1000,
+  2000,
+  3000,
+  2000,
+  0,
+  0,
+  3000,
+  3000,
+  0,
+  0,
+] as const;
 
 type Puzzle2PathTransform =
   | 'identity'
@@ -57,6 +104,10 @@ const PUZZLE2_LEVEL_PATH_TRANSFORMS: readonly (readonly Puzzle2PathTransform[])[
   ['transpose-flip-x', 'rotate-180', 'flip-y', 'transpose'],
   ['flip-y', 'anti-transpose', 'transpose-flip-y', 'flip-x'],
   ['transpose-flip-x', 'rotate-180', 'flip-y', 'transpose'],
+  ['identity', 'transpose', 'flip-x', 'transpose-flip-y'],
+  ['identity', 'transpose', 'flip-x', 'transpose-flip-y'],
+  ['rotate-180', 'transpose-flip-x', 'flip-y', 'anti-transpose'],
+  ['anti-transpose', 'flip-x', 'transpose-flip-y', 'rotate-180'],
   ['identity', 'transpose', 'flip-x', 'transpose-flip-y'],
   ['identity', 'transpose', 'flip-x', 'transpose-flip-y'],
 ];
@@ -150,15 +201,18 @@ export const puzzle2QuestionHintDelayMs = (levelIdValue: number): number => (
   PUZZLE2_QUESTION_HINT_DELAYS_MS[normalizedPuzzle2LevelId(levelIdValue) - 1]
 );
 
-export const puzzle2StageDefinitions = (levelIdValue: number) => (
-  normalizedPuzzle2LevelId(levelIdValue) === 8
-    ? PUZZLE2_LEVEL_EIGHT_STAGE_DEFINITIONS
-    : normalizedPuzzle2LevelId(levelIdValue) === 7
-      ? PUZZLE2_LEVEL_SEVEN_STAGE_DEFINITIONS
-      : normalizedPuzzle2LevelId(levelIdValue) <= PUZZLE2_COMPACT_STAGE_LEVEL_COUNT
-        ? PUZZLE2_STAGE_DEFINITIONS
-        : PUZZLE2_LATER_STAGE_DEFINITIONS
-);
+export const puzzle2StageDefinitions = (levelIdValue: number) => {
+  const levelId = normalizedPuzzle2LevelId(levelIdValue);
+  if (levelId === 12) return PUZZLE2_LEVEL_TWELVE_STAGE_DEFINITIONS;
+  if (levelId === 11) return PUZZLE2_LEVEL_ELEVEN_STAGE_DEFINITIONS;
+  if (levelId === 10) return PUZZLE2_LEVEL_TEN_STAGE_DEFINITIONS;
+  if (levelId === 9) return PUZZLE2_LEVEL_NINE_STAGE_DEFINITIONS;
+  if (levelId === 8) return PUZZLE2_LEVEL_EIGHT_STAGE_DEFINITIONS;
+  if (levelId === 7) return PUZZLE2_LEVEL_SEVEN_STAGE_DEFINITIONS;
+  return levelId <= PUZZLE2_COMPACT_STAGE_LEVEL_COUNT
+    ? PUZZLE2_STAGE_DEFINITIONS
+    : PUZZLE2_LATER_STAGE_DEFINITIONS;
+};
 
 export const puzzle2TotalForLevel = (levelIdValue: number): number => (
   puzzle2StageDefinitions(levelIdValue).reduce(

@@ -26,19 +26,26 @@ export type PuzzleGameplayMode = Extract<GameplayMode, 'puzzle' | 'puzzle2'>;
 export type PuzzleCompletionPresentation = 'piece-assembly' | 'fast-artwork-card';
 export type PuzzleChargeCompletionEffect =
   | 'none'
+  | 'progressive-stage'
   | 'screen-tint'
   | 'confetti'
   | 'soft-ripples'
   | 'soft-ripples-overlay'
-  | 'star-burst';
+  | 'star-burst'
+  | 'spiral-star-trails'
+  | 'petal-bloom';
 
 const PUZZLE2_CHARGE_COMPLETION_EFFECTS: readonly PuzzleChargeCompletionEffect[] = [
-  'none',
-  'screen-tint',
-  'confetti',
-  'soft-ripples',
+  'progressive-stage',
+  'progressive-stage',
+  'progressive-stage',
+  'petal-bloom',
   'star-burst',
-  'soft-ripples-overlay',
+  'screen-tint',
+  'none',
+  'none',
+  'spiral-star-trails',
+  'petal-bloom',
   'none',
   'none',
 ];
@@ -46,6 +53,79 @@ const PUZZLE2_CHARGE_COMPLETION_EFFECTS: readonly PuzzleChargeCompletionEffect[]
 const puzzle2ChargeCompletionEffect = (levelId: number): PuzzleChargeCompletionEffect => {
   if (!Number.isInteger(levelId)) return 'none';
   return PUZZLE2_CHARGE_COMPLETION_EFFECTS[levelId - 1] ?? 'none';
+};
+
+export const puzzle2StageChargeCompletionEffect = (
+  levelId: number,
+  stageIndex: number,
+  isFinalChargeFill = false,
+): PuzzleChargeCompletionEffect => {
+  if (levelId === 4) {
+    if (stageIndex <= 0) return 'none';
+    if (stageIndex <= 2) return 'screen-tint';
+    return 'petal-bloom';
+  }
+  if (levelId === 6) {
+    return isFinalChargeFill && stageIndex >= 3 ? 'petal-bloom' : 'screen-tint';
+  }
+  return puzzle2ChargeCompletionEffect(levelId);
+};
+
+export const puzzle2ChargeCelebrationIsLimitedPerStage = (
+  levelId: number,
+  effect: PuzzleChargeCompletionEffect,
+): boolean => (
+  levelId === 4
+  && (effect === 'confetti' || effect === 'petal-bloom')
+);
+
+export interface Puzzle2ScreenTintSettings {
+  readonly peakAlpha: number;
+  readonly middleAlpha: number;
+  readonly tailAlpha: number;
+}
+
+export const puzzle2ScreenTintSettings = (
+  levelId: number,
+  stageIndex: number,
+): Puzzle2ScreenTintSettings => {
+  if (levelId === 4 && stageIndex === 1) {
+    return { peakAlpha: .18, middleAlpha: .13, tailAlpha: .06 };
+  }
+  if (levelId === 4 && stageIndex >= 2) {
+    return { peakAlpha: .3, middleAlpha: .22, tailAlpha: .1 };
+  }
+  if (levelId === 6) {
+    const stages: readonly Puzzle2ScreenTintSettings[] = [
+      { peakAlpha: .12, middleAlpha: .08, tailAlpha: .035 },
+      { peakAlpha: .18, middleAlpha: .13, tailAlpha: .06 },
+      { peakAlpha: .26, middleAlpha: .19, tailAlpha: .085 },
+      { peakAlpha: .36, middleAlpha: .27, tailAlpha: .12 },
+    ];
+    return stages[Math.max(0, Math.min(stages.length - 1, Math.floor(stageIndex)))]!;
+  }
+  return { peakAlpha: .52, middleAlpha: .42, tailAlpha: .24 };
+};
+
+export interface Puzzle2PetalBloomSettings {
+  readonly petalCount: number;
+  readonly spreadScale: number;
+  readonly sizeBoost: number;
+  readonly waveDelayStepMs: number;
+}
+
+export const puzzle2PetalBloomSettings = (
+  levelId: number,
+  releaseTierValue: number,
+): Puzzle2PetalBloomSettings => {
+  const releaseTier = Math.max(1, Math.min(4, Math.round(releaseTierValue)));
+  const sizeBoost = levelId === 4 ? Math.max(0, releaseTier - 2) : 0;
+  return {
+    petalCount: 12 + releaseTier * 4 + sizeBoost * 4,
+    spreadScale: 1 + sizeBoost * .13,
+    sizeBoost,
+    waveDelayStepMs: sizeBoost * 30,
+  };
 };
 
 export interface PuzzleGameplayDefinition {
@@ -112,7 +192,7 @@ const PUZZLE_GAMEPLAY_DEFINITIONS: Record<PuzzleGameplayMode, PuzzleGameplayDefi
     minimumNumberHalo: true,
     emphasizeEndpointCells: true,
     ambiguousStepQuestionDelayMs: puzzle2QuestionHintDelayMs,
-    chargeBehavior: 'stage-progress-persistent',
+    chargeBehavior: 'puzzle2-stage-capacity',
     chargeCompletionEffect: puzzle2ChargeCompletionEffect,
     completionPresentation: 'fast-artwork-card',
   },

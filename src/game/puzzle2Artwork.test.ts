@@ -64,6 +64,30 @@ describe('puzzle 2 artwork definitions', () => {
         colorCount: PUZZLE2_ARTWORK_COLOR_COUNT,
         signature: [0x48b5da, 0x4f9ec8, 0x453e06],
       },
+      {
+        levelId: 9,
+        imagePath: './puzzle2/artwork/level-9.png',
+        colorCount: PUZZLE2_ARTWORK_COLOR_COUNT,
+        signature: [0x2b4114, 0x846a5c, 0x453914],
+      },
+      {
+        levelId: 10,
+        imagePath: './puzzle2/artwork/level-10.png',
+        colorCount: PUZZLE2_ARTWORK_COLOR_COUNT,
+        signature: [0x6f9cdd, 0x7ca832, 0x105c69],
+      },
+      {
+        levelId: 11,
+        imagePath: './puzzle2/artwork/level-7.png',
+        colorCount: PUZZLE2_ARTWORK_COLOR_COUNT,
+        signature: [0x48b5da, 0x4f9ec8, 0x453e06],
+      },
+      {
+        levelId: 12,
+        imagePath: './puzzle2/artwork/level-7.png',
+        colorCount: PUZZLE2_ARTWORK_COLOR_COUNT,
+        signature: [0x48b5da, 0x4f9ec8, 0x453e06],
+      },
     ]);
     expect(PUZZLE2_ARTWORK_DEFINITIONS.every((definition) => (
       definition.colors.every((color) => Number.isInteger(color) && color >= 0 && color <= 0xffffff)
@@ -74,7 +98,7 @@ describe('puzzle 2 artwork definitions', () => {
     const levelFour = puzzle2ArtworkDefinitionForLevel(4);
     const levelSix = puzzle2ArtworkDefinitionForLevel(6);
 
-    expect(PUZZLE2_ARTWORK_DEFINITIONS).toHaveLength(8);
+    expect(PUZZLE2_ARTWORK_DEFINITIONS).toHaveLength(12);
     expect(levelSix).not.toBe(levelFour);
     expect(levelSix.colors).not.toBe(levelFour.colors);
     expect(levelSix.imagePath).toBe('./风景/维也纳-美泉宫/2.png');
@@ -102,6 +126,44 @@ describe('puzzle 2 artwork definitions', () => {
     expect(levelEight.colors).toEqual(levelOne.colors);
     expect(levelEight.colors).not.toBe(levelOne.colors);
     expect(levelEight.colors).not.toBe(levelSeven.colors);
+  });
+
+  it('keeps level 9 and 10 artwork copies independent from their sources', () => {
+    const levelTwo = puzzle2ArtworkDefinitionForLevel(2);
+    const levelThree = puzzle2ArtworkDefinitionForLevel(3);
+    const levelNine = puzzle2ArtworkDefinitionForLevel(9);
+    const levelTen = puzzle2ArtworkDefinitionForLevel(10);
+
+    expect(levelNine.imagePath).toBe('./puzzle2/artwork/level-9.png');
+    expect(levelTen.imagePath).toBe('./puzzle2/artwork/level-10.png');
+    expect(levelNine.colors).toEqual(levelTwo.colors);
+    expect(levelTen.colors).toEqual(levelThree.colors);
+    expect(levelNine.colors).not.toBe(levelTwo.colors);
+    expect(levelTen.colors).not.toBe(levelThree.colors);
+    expect(levelNine.colors).not.toBe(levelTen.colors);
+  });
+
+  it('keeps the copied level 11 artwork independent from level 7', () => {
+    const levelSeven = puzzle2ArtworkDefinitionForLevel(7);
+    const levelEleven = puzzle2ArtworkDefinitionForLevel(11);
+
+    expect(levelEleven).not.toBe(levelSeven);
+    expect(levelEleven.imagePath).toBe(levelSeven.imagePath);
+    expect(levelEleven.colors).toEqual(levelSeven.colors);
+    expect(levelEleven.colors).not.toBe(levelSeven.colors);
+  });
+
+  it('keeps the copied level 12 artwork independent from levels 7 and 11', () => {
+    const levelSeven = puzzle2ArtworkDefinitionForLevel(7);
+    const levelEleven = puzzle2ArtworkDefinitionForLevel(11);
+    const levelTwelve = puzzle2ArtworkDefinitionForLevel(12);
+
+    expect(levelTwelve).not.toBe(levelSeven);
+    expect(levelTwelve).not.toBe(levelEleven);
+    expect(levelTwelve.imagePath).toBe(levelSeven.imagePath);
+    expect(levelTwelve.colors).toEqual(levelSeven.colors);
+    expect(levelTwelve.colors).not.toBe(levelSeven.colors);
+    expect(levelTwelve.colors).not.toBe(levelEleven.colors);
   });
 
   it('maps a 5 × 5 stage one-to-one into its matching artwork quadrant', () => {

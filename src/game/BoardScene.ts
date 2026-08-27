@@ -35,6 +35,7 @@ import {
 import { findSwappableHiddenPairs } from './hiddenSwap';
 import {
   advanceLongConnectionCharge,
+  LONG_CONNECTION_MAX_STEPS,
   rollbackLongConnectionCharge,
 } from './longConnectionCharge';
 import { PathCompletionSolver } from './pathCompletionSolver';
@@ -44,6 +45,13 @@ import {
   updatePuzzle2Charge,
   type Puzzle2ChargeState,
 } from './puzzle2Charge';
+import {
+  createPuzzle2Level12ChargeState,
+  PUZZLE2_LEVEL_TWELVE_ID,
+  updatePuzzle2Level12Charge,
+  type Puzzle2Level12ChargePulse,
+  type Puzzle2Level12ChargeState,
+} from './puzzle2Level12Charge';
 import { projectCell } from './topology';
 import {
   BoardShape,
@@ -1002,6 +1010,9 @@ export class BoardScene extends Phaser.Scene {
   private longConnectionChargeValue = 0;
   private longConnectionChargeColor = 0x70d7ff;
   private puzzle2ChargeState: Puzzle2ChargeState = createPuzzle2ChargeState();
+  private puzzle2Level12ChargeState: Puzzle2Level12ChargeState = (
+    createPuzzle2Level12ChargeState()
+  );
   private locked = true;
   private transitioning = false;
   private solutionRevealed = false;
@@ -1214,8 +1225,6 @@ export class BoardScene extends Phaser.Scene {
     this.finishPointerInteraction();
     const progress = this.connection.undoLastStep();
     if (progress === undefined) return false;
-
-    this.updatePuzzle2ChargeForProgress(progress);
 
     this.wrongFeedbackActive = false;
     this.stopHintPulse();
@@ -4405,46 +4414,77 @@ export class BoardScene extends Phaser.Scene {
     this.longConnectionChargeValue = 0;
     this.longConnectionChargeColor = session.ballColor ?? levelBallColor(session.level.levelId);
     this.puzzle2ChargeState = createPuzzle2ChargeState();
+    this.puzzle2Level12ChargeState = createPuzzle2Level12ChargeState();
     this.emitLongConnectionCharge(session, false);
   }
 
   private usesPuzzle2Charge(session = this.session): boolean {
-    return session?.longConnectionChargeBehavior === 'stage-progress-persistent';
+    return session?.longConnectionChargeBehavior === 'puzzle2-stage-capacity';
+  }
+
+  private usesPuzzle2Level12Charge(session = this.session): boolean {
+    return this.usesPuzzle2Charge(session) && session?.level.levelId === PUZZLE2_LEVEL_TWELVE_ID;
   }
 
   private emitLongConnectionCharge(
     session = this.session,
     rolledBack = false,
+    level12Pulse: Puzzle2Level12ChargePulse = 'none',
+    level12Origin?: { x: number; y: number },
   ): void {
     if (!session) return;
+    const usesLevel12Charge = this.usesPuzzle2Level12Charge(session);
     session.onLongConnectionCharge?.({
       value: this.longConnectionChargeValue,
       color: this.longConnectionChargeColor,
       rolledBack,
-      visible: this.usesPuzzle2Charge(session)
+      visible: usesLevel12Charge
+        ? true
+        : this.usesPuzzle2Charge(session)
         ? isPuzzle2ChargeVisible(this.puzzle2ChargeState)
         : undefined,
-      stageCompleted: this.usesPuzzle2Charge(session)
-        ? this.puzzle2ChargeState.stageCompleted
+      justFilled: usesLevel12Charge
+        ? this.puzzle2Level12ChargeState.justPoweredOn
+        : this.usesPuzzle2Charge(session)
+        ? this.puzzle2ChargeState.justFilled
+        : undefined,
+      cycleCompleted: usesLevel12Charge
+        ? false
+        : this.usesPuzzle2Charge(session)
+        ? this.puzzle2ChargeState.cycleCompleted
+        : undefined,
+      fullWidth: usesLevel12Charge
+        ? this.puzzle2Level12ChargeState.powerOn
+        : this.usesPuzzle2Charge(session)
+        ? this.puzzle2ChargeState.value >= LONG_CONNECTION_MAX_STEPS
+        : undefined,
+      level12Visual: usesLevel12Charge
+        ? {
+            ...this.puzzle2Level12ChargeState,
+            pulse: level12Pulse,
+            originClientX: level12Origin?.x,
+            originClientY: level12Origin?.y,
+          }
         : undefined,
     });
   }
 
   private setLongConnectionChargeInteractionActive(active: boolean): void {
     if (!this.usesPuzzle2Charge()) return;
+    if (this.usesPuzzle2Level12Charge()) {
+      this.puzzle2Level12ChargeState = updatePuzzle2Level12Charge(
+        this.puzzle2Level12ChargeState,
+        { type: active ? 'interaction-start' : 'interaction-stop' },
+      );
+      this.longConnectionChargeValue = (
+        this.puzzle2Level12ChargeState.chargeVisualProgress
+        * LONG_CONNECTION_MAX_STEPS
+      );
+      this.emitLongConnectionCharge(this.session, false);
+      return;
+    }
     this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, {
       type: active ? 'interaction-start' : 'interaction-stop',
-    });
-    this.longConnectionChargeValue = this.puzzle2ChargeState.value;
-    this.emitLongConnectionCharge(this.session, false);
-  }
-
-  private updatePuzzle2ChargeForProgress(progress: number): void {
-    if (!this.session || !this.usesPuzzle2Charge(this.session)) return;
-    this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, {
-      type: 'progress',
-      progress,
-      total: this.session.level.solutionPath.length,
     });
     this.longConnectionChargeValue = this.puzzle2ChargeState.value;
     this.emitLongConnectionCharge(this.session, false);
@@ -4459,28 +4499,58 @@ export class BoardScene extends Phaser.Scene {
       ?? puzzleMaterialCellColor(this.session.puzzleBallMaterial, index, baseColor);
   }
 
-  private advanceLongConnectionChargeAt(index: number, progress: number): void {
+  private advanceLongConnectionChargeAt(index: number): void {
     if (!this.session) return;
-    if (this.usesPuzzle2Charge(this.session)) {
+    if (this.usesPuzzle2Level12Charge(this.session)) {
+      this.puzzle2Level12ChargeState = updatePuzzle2Level12Charge(
+        this.puzzle2Level12ChargeState,
+        { type: 'correct' },
+      );
+      this.longConnectionChargeValue = (
+        this.puzzle2Level12ChargeState.chargeVisualProgress
+        * LONG_CONNECTION_MAX_STEPS
+      );
+    } else if (this.usesPuzzle2Charge(this.session)) {
       this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, {
-        type: 'progress',
-        progress,
-        total: this.session.level.solutionPath.length,
+        type: 'connection',
+        levelId: this.session.level.levelId,
+        totalNumbers: this.session.level.solutionPath.length,
       });
       this.longConnectionChargeValue = this.puzzle2ChargeState.value;
     } else {
       this.longConnectionChargeValue = advanceLongConnectionCharge(this.longConnectionChargeValue);
     }
     this.longConnectionChargeColor = this.connectionColorAt(index);
-    this.emitLongConnectionCharge(this.session, false);
+    const level12Cell = this.usesPuzzle2Level12Charge(this.session)
+      ? this.session.level.solutionPath[index]
+      : undefined;
+    this.emitLongConnectionCharge(
+      this.session,
+      false,
+      level12Cell ? 'correct' : 'none',
+      level12Cell ? this.cellClientPosition(level12Cell) : undefined,
+    );
   }
 
   private rollbackLongConnectionCharge(): void {
-    if (!this.session || this.longConnectionChargeValue <= 0) return;
+    if (!this.session) return;
+    if (this.usesPuzzle2Level12Charge(this.session)) {
+      this.puzzle2Level12ChargeState = updatePuzzle2Level12Charge(
+        this.puzzle2Level12ChargeState,
+        { type: 'wrong' },
+      );
+      this.longConnectionChargeValue = (
+        this.puzzle2Level12ChargeState.chargeVisualProgress
+        * LONG_CONNECTION_MAX_STEPS
+      );
+      this.emitLongConnectionCharge(this.session, true, 'wrong');
+      return;
+    }
+    if (this.longConnectionChargeValue <= 0) return;
     if (this.usesPuzzle2Charge(this.session)) {
       this.puzzle2ChargeState = updatePuzzle2Charge(this.puzzle2ChargeState, { type: 'wrong' });
       this.longConnectionChargeValue = this.puzzle2ChargeState.value;
-      this.emitLongConnectionCharge(this.session, false);
+      this.emitLongConnectionCharge(this.session, true);
       return;
     }
     this.longConnectionChargeValue = rollbackLongConnectionCharge(this.longConnectionChargeValue);
@@ -4528,7 +4598,7 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
 
-    this.advanceLongConnectionChargeAt(action.index, action.progress);
+    this.advanceLongConnectionChargeAt(action.index);
 
     if (playFeedback) {
       if (!animateRewards) this.playConnectedCellBounce(action.index);

@@ -133,7 +133,10 @@ import {
   levelEightArtworkCssColor,
 } from './game/levelEightArtwork';
 import { formatLives } from './game/lives';
-import { longConnectionChargeFill } from './game/longConnectionCharge';
+import {
+  LONG_CONNECTION_MAX_STEPS,
+  longConnectionChargeFill,
+} from './game/longConnectionCharge';
 import { levelBallColor, levelBallColorCss } from './game/levelTheme';
 import {
   chooseWatercolorReveal,
@@ -144,11 +147,25 @@ import {
   PUZZLE_ARTWORK_LEVEL_COUNT,
 } from './game/puzzleStages';
 import {
+  puzzle2ChargeCelebrationIsLimitedPerStage,
+  puzzle2PetalBloomSettings,
+  puzzle2ScreenTintSettings,
+  puzzle2StageChargeCompletionEffect,
   puzzleGameplayDefinition,
   type PuzzleChargeCompletionEffect,
   type PuzzleGameplayMode,
 } from './game/puzzleGameplay';
 import { puzzle2ArtworkDefinitionForLevel } from './game/puzzle2Artwork';
+import {
+  PUZZLE2_CHARGE_REWARD_STAR_COUNT,
+  puzzle2FixedChargeFillCount,
+  usesPuzzle2FixedChargeCycle,
+} from './game/puzzle2Charge';
+import {
+  PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG,
+  PUZZLE2_LEVEL_TWELVE_ID,
+  puzzle2Level12StageVisualSettings,
+} from './game/puzzle2Level12Charge';
 import { puzzle2StageChestProgressForLevel } from './game/puzzle2StageChest';
 import { PUZZLE2_ARTWORK_LEVEL_COUNT } from './game/puzzle2Stages';
 import {
@@ -259,6 +276,14 @@ const preloadArtworkImage = (imagePath: string): Promise<void> => {
 const chargeColorCss = (color: number): string => (
   `#${(color & 0xffffff).toString(16).padStart(6, '0')}`
 );
+const readableArtworkTextColor = (color: number): string => {
+  const red = color >> 16 & 0xff;
+  const green = color >> 8 & 0xff;
+  const blue = color & 0xff;
+  return red * .299 + green * .587 + blue * .114 > 170
+    ? '#19354a'
+    : '#ffffff';
+};
 const paleChargeColorCss = (color: number, whiteMix = .76): string => {
   const mix = Math.max(0, Math.min(1, whiteMix));
   const channel = (shift: number): number => {
@@ -266,6 +291,16 @@ const paleChargeColorCss = (color: number, whiteMix = .76): string => {
     return Math.round(value + (255 - value) * mix);
   };
   return `rgb(${channel(16)} ${channel(8)} ${channel(0)})`;
+};
+const puzzle2ChargeReleaseTier = (
+  context?: PuzzleChargeCompletionContext,
+): 1 | 2 | 3 | 4 => {
+  if (!context || context.stageCount <= 1) return 1;
+  const normalizedStage = Math.max(
+    0,
+    Math.min(1, context.stageIndex / (context.stageCount - 1)),
+  );
+  return Math.max(1, Math.min(4, Math.round(normalizedStage * 3) + 1)) as 1 | 2 | 3 | 4;
 };
 const LIFE_LOSS_DELAY_MS = 320;
 const LIFE_LOSS_ANIMATION_MS = 520;
@@ -322,6 +357,22 @@ const PUZZLE2_STAGE_RIPPLE_REVEAL_DURATION_MS = 720;
 const PUZZLE2_STAGE_FOCUS_REVEAL_DURATION_MS = 900;
 const PUZZLE2_STAGE_MOSAIC_IMAGE_DELAY_MS = 360;
 const PUZZLE2_STAGE_MOSAIC_IMAGE_DURATION_MS = 280;
+const PUZZLE2_LEVEL_ELEVEN_FINAL_STATE_HOLD_MS = 100;
+const PUZZLE2_LEVEL_ELEVEN_NODE_TO_TILE_MS = 200;
+const PUZZLE2_LEVEL_ELEVEN_TILE_HOLD_MS = 100;
+const PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS = 320;
+const PUZZLE2_LEVEL_ELEVEN_MOSAIC_HOLD_MS = 100;
+const PUZZLE2_LEVEL_ELEVEN_IMAGE_REVEAL_MS =
+  PUZZLE2_STAGE_FOCUS_REVEAL_DURATION_MS;
+const PUZZLE2_LEVEL_ELEVEN_IMAGE_HOLD_MS = 500;
+const PUZZLE2_LEVEL_ELEVEN_IMAGE_FLIGHT_MS = 350;
+const PUZZLE2_LEVEL_ELEVEN_LANDING_MS = 140;
+const PUZZLE2_LEVEL_ELEVEN_COMPLETION_CLASS = 'is-puzzle2-level-eleven-stage-completing';
+const PUZZLE2_LEVEL_ELEVEN_LANDING_CLASS = 'is-puzzle2-level-eleven-landing';
+const PUZZLE2_LEVEL_FOUR_BOARD_SHRINK_DURATION_MS = (
+  STAGE_ARTWORK_FORM_DURATION_MS + STAGE_ARTWORK_WAVE_DURATION_MS
+);
+const PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS = 'is-puzzle2-stage-board-masked';
 const RESULT_REVEAL_LEAD_IN_DURATION_MS = 150;
 const ARTWORK_RESULT_REVEAL_DURATION_MS = 840;
 const PUZZLE_RESULT_ASSEMBLY_DURATION_MS = 660;
@@ -331,7 +382,12 @@ const PUZZLE2_RESULT_CARD_ENTER_DURATION_MS = 480;
 const PUZZLE2_RESULT_ARTWORK_HOLD_DURATION_MS = 720;
 const PUZZLE2_RESULT_REWARD_SETTLE_DURATION_MS = 80;
 const PUZZLE2_CHARGE_COMPLETION_HOLD_DURATION_MS = 720;
+const PUZZLE2_CHARGE_CYCLE_FADE_DURATION_MS = 620;
+const PUZZLE2_CHARGE_COLLECTION_EFFECT_DURATION_MS = 460;
+const PUZZLE2_PROGRESSIVE_CHARGE_EFFECT_DURATIONS_MS = [620, 760, 900, 1200] as const;
 const PUZZLE2_CONFETTI_EFFECT_DURATION_MS = 1300;
+const PUZZLE2_SPIRAL_STAR_EFFECT_DURATION_MS = 1080;
+const PUZZLE2_PETAL_BLOOM_EFFECT_DURATION_MS = 1180;
 const PUZZLE2_CONFETTI_RIBBONS_PER_SIDE = 12;
 const PUZZLE2_CONFETTI_COLORS = [
   '#ff7676',
@@ -343,6 +399,32 @@ const PUZZLE2_CONFETTI_COLORS = [
   '#ffa85b',
   '#62d1c8',
 ] as const;
+interface Puzzle2RewardEffectColor {
+  readonly color: string;
+  readonly glow: string;
+}
+const PUZZLE2_REWARD_STAR_PALETTE = [
+  { color: '#ffd45f', glow: '#fff1a8' },
+  { color: '#ff86b8', glow: '#ffd9e9' },
+  { color: '#7e9df5', glow: '#dce6ff' },
+  { color: '#63d5bd', glow: '#d4f8f0' },
+  { color: '#aa84ef', glow: '#eadcff' },
+  { color: '#ff9b62', glow: '#ffe0ce' },
+] as const satisfies readonly Puzzle2RewardEffectColor[];
+const PUZZLE2_REWARD_RIPPLE_PALETTE = [
+  { color: '#56c8ff', glow: '#d5f3ff' },
+  { color: '#68a5f4', glow: '#dae9ff' },
+  { color: '#9784ed', glow: '#e8e0ff' },
+  { color: '#58d3c2', glow: '#d5f8f3' },
+] as const satisfies readonly Puzzle2RewardEffectColor[];
+const applyPuzzle2RewardEffectColor = (
+  element: HTMLElement,
+  paletteColor: Puzzle2RewardEffectColor,
+): void => {
+  element.style.color = paletteColor.color;
+  element.style.setProperty('--long-charge-effect-color', paletteColor.color);
+  element.style.setProperty('--long-charge-effect-pale-color', paletteColor.glow);
+};
 const RESULT_TITLE_HOLD_DURATION_MS = 280;
 const RESULT_REWARD_SETTLE_DURATION_MS = 200;
 const POWER_UP_FLIGHT_DURATION_MS = 420;
@@ -484,7 +566,7 @@ type LevelPickerSource = 'play-header' | 'settings-lobby' | 'settings-play';
 type ArtworkTemplateLevelId = 1 | 2 | 3;
 type ArtworkLevelId = typeof LEVEL_ONE_ONE_LEVEL_ID | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 type CompendiumArtworkLevelId = 4 | 5 | 6;
-type PuzzleArtworkLevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+type PuzzleArtworkLevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 type FavoritesTab = 'album' | 'beads' | 'trophies';
 
 interface CompendiumArtworkDetails {
@@ -735,15 +817,17 @@ const isPuzzleArtworkLevelId = (levelId: number): levelId is PuzzleArtworkLevelI
   && levelId <= Math.max(PUZZLE_ARTWORK_LEVEL_COUNT, PUZZLE2_ARTWORK_LEVEL_COUNT)
 );
 
-const puzzleArtworkLevelId = (levelId: PuzzleArtworkLevelId): ArtworkLevelId => (
-  (
+const puzzleArtworkLevelId = (levelId: PuzzleArtworkLevelId): ArtworkLevelId => {
+  if (levelId === 9) return 5;
+  if (levelId === 10) return 6;
+  return (
     levelId === 6
       ? 7
-      : levelId === 7 || levelId === 8
+      : levelId === 7 || levelId === 8 || levelId === 11 || levelId === 12
         ? 4
         : levelId + 3
-  ) as ArtworkLevelId
-);
+  ) as ArtworkLevelId;
+};
 
 const puzzleArtworkImagePath = (levelId: PuzzleArtworkLevelId): string => (
   artworkImagePath(puzzleArtworkLevelId(levelId)) ?? './风景/罗马-斗兽场/1.png'
@@ -1002,6 +1086,17 @@ interface PuzzleStageRun {
   transitioning: boolean;
   revealingStage: boolean;
   completedStages: number;
+  chargeRewardStarsClaimed: number;
+  chargeRewardStarsLit: number;
+  chargeCelebrationStageIndex?: number;
+  chargeFillStageIndex: number;
+  chargeFillsInStage: number;
+}
+
+interface PuzzleChargeCompletionContext {
+  levelId: number;
+  stageIndex: number;
+  stageCount: number;
 }
 
 interface ClientPoint {
@@ -1307,6 +1402,17 @@ class NumberConnectApp {
   private pendingLongConnectionChargeState?: LongConnectionChargeState;
   private longConnectionChargeEffectElement?: HTMLElement;
   private longConnectionChargeEffectTimer?: number;
+  private puzzle2Level12StageKey?: string;
+  private puzzle2Level12BaseColor?: number;
+  private puzzle2Level12LastColor?: number;
+  private puzzle2Level12PowerOnTimer?: number;
+  private puzzle2Level12AmbientTimer?: number;
+  private puzzle2Level12ErrorTimer?: number;
+  private puzzle2Level12StageCompletionTimer?: number;
+  private puzzle2Level12StageCompletionResolve?: (completed: boolean) => void;
+  private readonly puzzle2Level12TransientElements = new Set<HTMLElement>();
+  private readonly puzzle2Level12TransientTimers = new Set<number>();
+  private readonly puzzle2Level12ColorAnimations = new Map<HTMLElement, Animation>();
   private solutionRevealed = false;
   private activePowerUp?: PowerUpId;
   private animatingPowerUp?: PowerUpId;
@@ -1586,6 +1692,7 @@ class NumberConnectApp {
       'is-active',
       state.visible ?? state.value > 0,
     );
+    this.longConnectionCharge.classList.toggle('is-charge-full', state.fullWidth === true);
     if (!state.rolledBack) {
       this.longConnectionCharge.classList.remove('is-rollback');
       return;
@@ -1593,6 +1700,521 @@ class NumberConnectApp {
     this.longConnectionCharge.classList.remove('is-rollback');
     void this.longConnectionCharge.offsetWidth;
     this.longConnectionCharge.classList.add('is-rollback');
+  }
+
+  private puzzle2Level12ChargeEdges(): HTMLElement[] {
+    return Array.from(
+      this.longConnectionCharge.querySelectorAll<HTMLElement>('.long-connection-charge-edge'),
+    );
+  }
+
+  private stopPuzzle2Level12ColorPulse(): void {
+    this.puzzle2Level12ColorAnimations.forEach((animation) => animation.cancel());
+    this.puzzle2Level12ColorAnimations.clear();
+  }
+
+  private clearPuzzle2Level12TransientEffects(): void {
+    this.puzzle2Level12TransientTimers.forEach((timer) => window.clearTimeout(timer));
+    this.puzzle2Level12TransientTimers.clear();
+    this.puzzle2Level12TransientElements.forEach((element) => element.remove());
+    this.puzzle2Level12TransientElements.clear();
+  }
+
+  private trackPuzzle2Level12Transient(element: HTMLElement, durationMs: number): void {
+    this.puzzle2Level12TransientElements.add(element);
+    const timer = window.setTimeout(() => {
+      this.puzzle2Level12TransientTimers.delete(timer);
+      this.puzzle2Level12TransientElements.delete(element);
+      element.remove();
+    }, Math.max(0, durationMs));
+    this.puzzle2Level12TransientTimers.add(timer);
+  }
+
+  private resetPuzzle2Level12ChargeVisuals(force = false): void {
+    const active = (
+      force
+      || this.puzzle2Level12StageKey !== undefined
+      || this.longConnectionCharge.classList.contains('is-puzzle2-level12')
+    );
+    if (!active) return;
+
+    if (this.longConnectionChargeCompletionTimer !== undefined) {
+      window.clearTimeout(this.longConnectionChargeCompletionTimer);
+      this.longConnectionChargeCompletionTimer = undefined;
+    }
+    if (this.puzzle2Level12PowerOnTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
+      this.puzzle2Level12PowerOnTimer = undefined;
+    }
+    if (this.puzzle2Level12AmbientTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12AmbientTimer);
+      this.puzzle2Level12AmbientTimer = undefined;
+    }
+    if (this.puzzle2Level12ErrorTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12ErrorTimer);
+      this.puzzle2Level12ErrorTimer = undefined;
+    }
+    if (this.puzzle2Level12StageCompletionTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12StageCompletionTimer);
+      this.puzzle2Level12StageCompletionTimer = undefined;
+    }
+    const stageCompletionResolve = this.puzzle2Level12StageCompletionResolve;
+    this.puzzle2Level12StageCompletionResolve = undefined;
+    stageCompletionResolve?.(false);
+
+    this.pendingLongConnectionChargeState = undefined;
+    this.stopPuzzle2Level12ColorPulse();
+    this.clearPuzzle2Level12TransientEffects();
+    this.clearLongConnectionChargeEffect();
+    this.longConnectionCharge.classList.remove(
+      'is-active',
+      'is-charge-full',
+      'is-cycle-fading',
+      'is-stage-complete',
+      'is-rollback',
+      'is-puzzle2-level12',
+      'is-puzzle2-level12-power-on',
+      'is-puzzle2-level12-powering-on',
+      'is-puzzle2-level12-environment-pulse',
+      'is-puzzle2-level12-error',
+      'is-puzzle2-level12-stage-ending',
+    );
+    delete this.longConnectionCharge.dataset.level12Stage;
+    delete this.longConnectionCharge.dataset.level12State;
+    delete this.longConnectionCharge.dataset.level12ChargeCount;
+    this.longConnectionCharge.style.removeProperty('--level12-pulse-color');
+    this.longConnectionCharge.style.removeProperty('--level12-environment-alpha');
+    this.longConnectionCharge.style.removeProperty('--level12-power-on-duration');
+    this.longConnectionCharge.style.removeProperty('--level12-power-on-peak-edge-size');
+    this.longConnectionCharge.style.removeProperty('--level12-power-on-settled-edge-size');
+    this.longConnectionCharge.style.removeProperty('--level12-power-on-start-horizontal');
+    this.longConnectionCharge.style.removeProperty('--level12-power-on-start-vertical');
+    this.longConnectionCharge.style.removeProperty('--level12-color-pulse-duration');
+    this.longConnectionCharge.style.removeProperty('--level12-error-duration');
+    this.longConnectionCharge.style.removeProperty('--level12-stage-complete-duration');
+    this.puzzle2Level12StageKey = undefined;
+    this.puzzle2Level12BaseColor = undefined;
+    this.puzzle2Level12LastColor = undefined;
+  }
+
+  private configurePuzzle2Level12Charge(
+    state: LongConnectionChargeState,
+    context: PuzzleChargeCompletionContext,
+  ): void {
+    const stageKey = `${context.levelId}:${context.stageIndex}`;
+    if (this.puzzle2Level12StageKey !== stageKey) {
+      this.resetPuzzle2Level12ChargeVisuals(true);
+      this.puzzle2Level12StageKey = stageKey;
+      this.puzzle2Level12BaseColor = state.color;
+      this.puzzle2Level12LastColor = state.color;
+    }
+
+    const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
+    const stageVisuals = puzzle2Level12StageVisualSettings(context.stageIndex);
+    const powerOnDuration = config.powerOnExpandMs + config.powerOnSettleMs;
+    const colorPulseDuration = (
+      config.colorPulseInMs + config.colorPulseHoldMs + config.colorPulseOutMs
+    );
+    this.longConnectionCharge.classList.add('is-puzzle2-level12');
+    this.longConnectionCharge.dataset.level12Stage = String(context.stageIndex + 1);
+    this.longConnectionCharge.style.setProperty(
+      '--level12-environment-alpha',
+      String(stageVisuals.environmentAlpha),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-power-on-duration',
+      `${powerOnDuration}ms`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-power-on-peak-edge-size',
+      `${5 * config.powerOnWidthPeak}px`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-power-on-settled-edge-size',
+      `${5 * config.powerOnWidthSettled}px`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-color-pulse-duration',
+      `${colorPulseDuration}ms`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-error-duration',
+      `${config.errorDimMs}ms`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-stage-complete-duration',
+      `${config.stageCompleteDurationMs}ms`,
+    );
+  }
+
+  private playPuzzle2Level12PowerOn(): void {
+    if (this.puzzle2Level12PowerOnTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
+    }
+    const duration = (
+      PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.powerOnExpandMs
+      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.powerOnSettleMs
+    );
+    this.longConnectionCharge.classList.remove(
+      'is-stage-complete',
+      'is-puzzle2-level12-powering-on',
+    );
+    void this.longConnectionCharge.offsetWidth;
+    this.longConnectionCharge.classList.add(
+      'is-stage-complete',
+      'is-puzzle2-level12-powering-on',
+    );
+    this.puzzle2Level12PowerOnTimer = window.setTimeout(() => {
+      this.puzzle2Level12PowerOnTimer = undefined;
+      this.longConnectionCharge.classList.remove(
+        'is-stage-complete',
+        'is-puzzle2-level12-powering-on',
+      );
+    }, duration);
+  }
+
+  private playPuzzle2Level12ColorPulse(colorValue: number): void {
+    this.puzzle2Level12LastColor = colorValue;
+    const pulseColor = chargeColorCss(colorValue);
+    const baseColor = chargeColorCss(this.puzzle2Level12BaseColor ?? colorValue);
+    this.longConnectionCharge.style.setProperty('--level12-pulse-color', pulseColor);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
+    const duration = config.colorPulseInMs + config.colorPulseHoldMs + config.colorPulseOutMs;
+    const peakOffset = config.colorPulseInMs / duration;
+    const holdOffset = (config.colorPulseInMs + config.colorPulseHoldMs) / duration;
+    this.puzzle2Level12ChargeEdges().forEach((edge) => {
+      const currentColor = getComputedStyle(edge).color || baseColor;
+      this.puzzle2Level12ColorAnimations.get(edge)?.cancel();
+      const animation = edge.animate([
+        { color: currentColor, filter: 'brightness(1.12)', offset: 0 },
+        { color: pulseColor, filter: 'brightness(1.48)', offset: peakOffset },
+        { color: pulseColor, filter: 'brightness(1.34)', offset: holdOffset },
+        { color: baseColor, filter: 'brightness(1.12)', offset: 1 },
+      ], {
+        duration,
+        easing: 'cubic-bezier(.2,.72,.28,1)',
+      });
+      this.puzzle2Level12ColorAnimations.set(edge, animation);
+      const clearAnimation = (): void => {
+        if (this.puzzle2Level12ColorAnimations.get(edge) === animation) {
+          this.puzzle2Level12ColorAnimations.delete(edge);
+        }
+      };
+      animation.addEventListener('finish', clearAnimation, { once: true });
+      animation.addEventListener('cancel', clearAnimation, { once: true });
+    });
+  }
+
+  private playPuzzle2Level12EnvironmentPulse(): void {
+    if (this.puzzle2Level12AmbientTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12AmbientTimer);
+    }
+    const duration = (
+      PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseInMs
+      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseHoldMs
+      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseOutMs
+    );
+    this.longConnectionCharge.classList.remove('is-puzzle2-level12-environment-pulse');
+    void this.longConnectionCharge.offsetWidth;
+    this.longConnectionCharge.classList.add('is-puzzle2-level12-environment-pulse');
+    this.puzzle2Level12AmbientTimer = window.setTimeout(() => {
+      this.puzzle2Level12AmbientTimer = undefined;
+      this.longConnectionCharge.classList.remove('is-puzzle2-level12-environment-pulse');
+    }, duration);
+  }
+
+  private playPuzzle2Level12Propagation(
+    colorValue: number,
+    originClientX?: number,
+    originClientY?: number,
+  ): void {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const bounds = this.playScreen.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    const originX = Math.max(
+      0,
+      Math.min(bounds.width, (originClientX ?? bounds.left + bounds.width / 2) - bounds.left),
+    );
+    const originY = Math.max(
+      0,
+      Math.min(bounds.height, (originClientY ?? bounds.top + bounds.height / 2) - bounds.top),
+    );
+    const radius = Math.max(
+      Math.hypot(originX, originY),
+      Math.hypot(bounds.width - originX, originY),
+      Math.hypot(originX, bounds.height - originY),
+      Math.hypot(bounds.width - originX, bounds.height - originY),
+    );
+    const duration = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPropagationMs;
+    const root = document.createElement('span');
+    const halo = document.createElement('i');
+    root.className = 'puzzle2-level12-charge-propagation';
+    root.setAttribute('aria-hidden', 'true');
+    root.style.left = `${bounds.left}px`;
+    root.style.top = `${bounds.top}px`;
+    root.style.width = `${bounds.width}px`;
+    root.style.height = `${bounds.height}px`;
+    root.style.setProperty('--level12-propagation-color', chargeColorCss(colorValue));
+    root.style.setProperty('--level12-propagation-duration', `${duration}ms`);
+    halo.style.left = `${originX}px`;
+    halo.style.top = `${originY}px`;
+    halo.style.width = `${radius * 2}px`;
+    halo.style.height = `${radius * 2}px`;
+    root.append(halo);
+    document.body.append(root);
+    this.trackPuzzle2Level12Transient(root, duration + 40);
+  }
+
+  private playPuzzle2Level12Particles(
+    colorValue: number,
+    count: number,
+    stageComplete: boolean,
+  ): void {
+    if (
+      count <= 0
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) return;
+    const bounds = this.playScreen.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
+    const duration = stageComplete
+      ? config.stage4CompletionParticleDurationMs
+      : config.stage4ParticleDurationMs;
+    const root = document.createElement('span');
+    root.className = 'puzzle2-level12-charge-particles';
+    root.classList.toggle('is-stage-complete', stageComplete);
+    root.setAttribute('aria-hidden', 'true');
+    root.style.left = `${bounds.left}px`;
+    root.style.top = `${bounds.top}px`;
+    root.style.width = `${bounds.width}px`;
+    root.style.height = `${bounds.height}px`;
+    root.style.setProperty('--level12-particle-color', chargeColorCss(colorValue));
+    root.style.setProperty('--level12-particle-duration', `${duration}ms`);
+
+    const particlesPerSide = Math.ceil(count / 4);
+    for (let index = 0; index < count; index += 1) {
+      const particle = document.createElement('i');
+      const side = index % 4;
+      const sideIndex = Math.floor(index / 4);
+      const progress = (sideIndex + 1) / (particlesPerSide + 1);
+      const inset = 7;
+      let x = bounds.width * progress;
+      let y = inset;
+      let driftX = (sideIndex % 3 - 1) * 10;
+      let driftY = stageComplete ? 34 : 22;
+      if (side === 1) {
+        x = bounds.width - inset;
+        y = bounds.height * progress;
+        driftX = stageComplete ? -34 : -22;
+        driftY = (sideIndex % 3 - 1) * 10;
+      } else if (side === 2) {
+        y = bounds.height - inset;
+        driftY = stageComplete ? -34 : -22;
+      } else if (side === 3) {
+        x = inset;
+        y = bounds.height * progress;
+        driftX = stageComplete ? 34 : 22;
+        driftY = (sideIndex % 3 - 1) * 10;
+      }
+      particle.className = index % 3 === 0
+        ? 'puzzle2-level12-charge-particle--star'
+        : index % 3 === 1
+          ? 'puzzle2-level12-charge-particle--petal'
+          : 'puzzle2-level12-charge-particle--glow';
+      if (index % 3 === 0) particle.textContent = '✦';
+      particle.style.left = `${x}px`;
+      particle.style.top = `${y}px`;
+      particle.style.animationDelay = `${index % 4 * 24}ms`;
+      particle.style.setProperty('--level12-particle-drift-x', `${driftX}px`);
+      particle.style.setProperty('--level12-particle-drift-y', `${driftY}px`);
+      particle.style.setProperty(
+        '--level12-particle-rotation',
+        `${(index % 2 === 0 ? 1 : -1) * (90 + index * 23)}deg`,
+      );
+      root.append(particle);
+    }
+
+    document.body.append(root);
+    this.trackPuzzle2Level12Transient(root, duration + 120);
+  }
+
+  private playPuzzle2Level12WrongFeedback(): void {
+    this.stopPuzzle2Level12ColorPulse();
+    this.clearPuzzle2Level12TransientEffects();
+    if (this.puzzle2Level12AmbientTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12AmbientTimer);
+      this.puzzle2Level12AmbientTimer = undefined;
+    }
+    if (this.puzzle2Level12ErrorTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12ErrorTimer);
+    }
+    this.longConnectionCharge.classList.remove(
+      'is-puzzle2-level12-environment-pulse',
+      'is-puzzle2-level12-error',
+    );
+    void this.longConnectionCharge.offsetWidth;
+    this.longConnectionCharge.classList.add('is-puzzle2-level12-error');
+    this.puzzle2Level12ErrorTimer = window.setTimeout(() => {
+      this.puzzle2Level12ErrorTimer = undefined;
+      this.longConnectionCharge.classList.remove('is-puzzle2-level12-error');
+    }, PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.errorDimMs);
+  }
+
+  private renderPuzzle2Level12Charge(
+    state: LongConnectionChargeState,
+    context: PuzzleChargeCompletionContext,
+  ): void {
+    const visual = state.level12Visual;
+    if (!visual) return;
+    this.configurePuzzle2Level12Charge(state, context);
+    if (visual.justPoweredOn) {
+      const previousProgress = (
+        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.chargeVisualProgress[
+          Math.max(0, visual.chargeCount - 1)
+        ] ?? 0
+      );
+      const previousFill = longConnectionChargeFill(
+        previousProgress * LONG_CONNECTION_MAX_STEPS,
+      );
+      this.longConnectionCharge.style.setProperty(
+        '--level12-power-on-start-horizontal',
+        String(previousFill.horizontal),
+      );
+      this.longConnectionCharge.style.setProperty(
+        '--level12-power-on-start-vertical',
+        String(previousFill.vertical),
+      );
+    }
+    const baseColor = this.puzzle2Level12BaseColor ?? state.color;
+    this.applyLongConnectionChargeState({
+      ...state,
+      color: baseColor,
+      rolledBack: false,
+      visible: true,
+      fullWidth: visual.powerOn,
+    });
+    this.longConnectionCharge.dataset.level12State = visual.state;
+    this.longConnectionCharge.dataset.level12ChargeCount = String(visual.chargeCount);
+    this.longConnectionCharge.classList.toggle(
+      'is-puzzle2-level12-power-on',
+      visual.powerOn,
+    );
+
+    if (visual.pulse === 'wrong') {
+      this.playPuzzle2Level12WrongFeedback();
+      return;
+    }
+    if (visual.justPoweredOn) {
+      this.playPuzzle2Level12PowerOn();
+      return;
+    }
+    if (visual.pulse !== 'correct' || !visual.powerOn) return;
+
+    const stageVisuals = puzzle2Level12StageVisualSettings(context.stageIndex);
+    this.playPuzzle2Level12ColorPulse(state.color);
+    if (stageVisuals.environmentAlpha > 0) {
+      this.playPuzzle2Level12EnvironmentPulse();
+    }
+    if (stageVisuals.propagationEnabled) {
+      this.playPuzzle2Level12Propagation(
+        state.color,
+        visual.originClientX,
+        visual.originClientY,
+      );
+    }
+    if (stageVisuals.stage4ParticlesEnabled) {
+      this.playPuzzle2Level12Particles(
+        state.color,
+        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.stage4ParticleIntensity.correct,
+        false,
+      );
+    }
+  }
+
+  private async playPuzzle2Level12StageCompletion(run: PuzzleStageRun): Promise<boolean> {
+    if (
+      this.puzzleStageRun !== run
+      || run.gameplayMode !== 'puzzle2'
+      || run.levelId !== PUZZLE2_LEVEL_TWELVE_ID
+    ) return false;
+
+    this.stopPuzzle2Level12ColorPulse();
+    this.clearPuzzle2Level12TransientEffects();
+    if (this.puzzle2Level12PowerOnTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
+      this.puzzle2Level12PowerOnTimer = undefined;
+    }
+    if (this.puzzle2Level12AmbientTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12AmbientTimer);
+      this.puzzle2Level12AmbientTimer = undefined;
+    }
+    if (this.puzzle2Level12ErrorTimer !== undefined) {
+      window.clearTimeout(this.puzzle2Level12ErrorTimer);
+      this.puzzle2Level12ErrorTimer = undefined;
+    }
+    this.longConnectionCharge.classList.remove(
+      'is-stage-complete',
+      'is-puzzle2-level12-powering-on',
+      'is-puzzle2-level12-environment-pulse',
+      'is-puzzle2-level12-error',
+      'is-puzzle2-level12-stage-ending',
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-pulse-color',
+      chargeColorCss(this.puzzle2Level12LastColor ?? this.puzzle2Level12BaseColor ?? 0x70d7ff),
+    );
+    void this.longConnectionCharge.offsetWidth;
+    this.longConnectionCharge.classList.add('is-puzzle2-level12-stage-ending');
+
+    const stageVisuals = puzzle2Level12StageVisualSettings(run.index);
+    if (stageVisuals.stage4ParticlesEnabled) {
+      this.playPuzzle2Level12Particles(
+        this.puzzle2Level12LastColor ?? this.puzzle2Level12BaseColor ?? 0x70d7ff,
+        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.stage4ParticleIntensity.stageComplete,
+        true,
+      );
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.resetPuzzle2Level12ChargeVisuals();
+      return true;
+    }
+
+    const completedStageIndex = run.index;
+    return new Promise<boolean>((resolve) => {
+      this.puzzle2Level12StageCompletionResolve = resolve;
+      this.puzzle2Level12StageCompletionTimer = window.setTimeout(() => {
+        this.puzzle2Level12StageCompletionTimer = undefined;
+        this.puzzle2Level12StageCompletionResolve = undefined;
+        const stillCurrent = (
+          this.puzzleStageRun === run
+          && run.index === completedStageIndex
+        );
+        this.resetPuzzle2Level12ChargeVisuals();
+        resolve(stillCurrent);
+      }, PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.stageCompleteDurationMs);
+    });
+  }
+
+  private applyLongConnectionChargeReleaseTier(tier: 1 | 2 | 3 | 4): void {
+    this.longConnectionCharge.dataset.releaseTier = String(tier);
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-release-edge-size',
+      `${9 + tier * 2}px`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-release-peak-size',
+      `${14 + tier * 3}px`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-release-near-glow',
+      `${7 + tier * 2}px`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-release-far-glow',
+      `${15 + tier * 5}px`,
+    );
   }
 
   private clearLongConnectionChargeEffect(): void {
@@ -1604,9 +2226,222 @@ class NumberConnectApp {
     this.longConnectionChargeEffectElement = undefined;
   }
 
+  private playLongConnectionChargeCollectionEffect(
+    context?: PuzzleChargeCompletionContext,
+    targetStar?: HTMLElement,
+    onArrival?: () => void,
+  ): void {
+    this.clearLongConnectionChargeEffect();
+
+    const duration = PUZZLE2_CHARGE_COLLECTION_EFFECT_DURATION_MS;
+    const releaseTier = puzzle2ChargeReleaseTier(context);
+    const rewardTargetColor = PUZZLE2_REWARD_STAR_PALETTE[0];
+    const playScreenBounds = this.playScreen.getBoundingClientRect();
+    const playScreenWidth = Math.max(1, this.playScreen.clientWidth);
+    const playScreenHeight = Math.max(1, this.playScreen.clientHeight);
+    const scaleX = playScreenBounds.width > 0 ? playScreenBounds.width / playScreenWidth : 1;
+    const scaleY = playScreenBounds.height > 0 ? playScreenBounds.height / playScreenHeight : 1;
+    const progressBounds = this.levelProgressTrack.getBoundingClientRect();
+    const targetBounds = targetStar?.getBoundingClientRect() ?? progressBounds;
+    const hasProgressTarget = targetBounds.width > 0 && targetBounds.height > 0;
+    const targetX = hasProgressTarget
+      ? (targetBounds.left + targetBounds.width / 2 - playScreenBounds.left) / scaleX
+      : playScreenWidth / 2;
+    const targetY = hasProgressTarget
+      ? (targetBounds.top + targetBounds.height / 2 - playScreenBounds.top) / scaleY
+      : 48;
+    const root = document.createElement('div');
+    root.className = 'long-charge-cycle-collection';
+    root.setAttribute('aria-hidden', 'true');
+    root.style.left = `${playScreenBounds.left}px`;
+    root.style.top = `${playScreenBounds.top}px`;
+    root.style.width = `${playScreenWidth}px`;
+    root.style.height = `${playScreenHeight}px`;
+    root.style.transform = `scale(${scaleX}, ${scaleY})`;
+    root.style.transformOrigin = 'top left';
+    root.style.setProperty('--long-charge-collection-color', rewardTargetColor.color);
+    root.style.setProperty('--long-charge-collection-pale-color', rewardTargetColor.glow);
+
+    const particlesPerEdge = 3 + releaseTier;
+    const particleCount = particlesPerEdge * 4;
+    for (let index = 0; index < particleCount; index += 1) {
+      const side = index % 4;
+      const sideIndex = Math.floor(index / 4);
+      const sideProgress = (sideIndex + 1) / (particlesPerEdge + 1);
+      const edgeInset = 7;
+      let startX = playScreenWidth * sideProgress;
+      let startY = edgeInset;
+      if (side === 1) {
+        startX = playScreenWidth - edgeInset;
+        startY = playScreenHeight * sideProgress;
+      } else if (side === 2) {
+        startY = playScreenHeight - edgeInset;
+      } else if (side === 3) {
+        startX = edgeInset;
+        startY = playScreenHeight * sideProgress;
+      }
+
+      const targetJitterX = (index % 5 - 2) * 2.4;
+      const targetJitterY = (index % 3 - 1) * 1.8;
+      const endX = targetX - startX + targetJitterX;
+      const endY = targetY - startY + targetJitterY;
+      const inwardX = (playScreenWidth / 2 - startX) * .06;
+      const inwardY = (playScreenHeight / 2 - startY) * .05;
+      const midX = endX * .52 + inwardX;
+      const midY = endY * .46 + inwardY;
+      const isRibbon = index % 6 === 0;
+      const isStar = !isRibbon && index % 4 === 0;
+      const particleColor = PUZZLE2_REWARD_STAR_PALETTE[
+        index % PUZZLE2_REWARD_STAR_PALETTE.length
+      ];
+      const particle = document.createElement(isRibbon ? 'b' : 'i');
+      particle.className = `long-charge-cycle-collection-particle ${
+        isRibbon
+          ? 'long-charge-cycle-collection-particle--ribbon'
+          : isStar
+            ? 'long-charge-cycle-collection-particle--star'
+            : 'long-charge-cycle-collection-particle--spark'
+      }`;
+      if (isStar) particle.textContent = '✦';
+      const delay = sideIndex % 3 * 12 + side * 4;
+      const spinDirection = index % 2 === 0 ? 1 : -1;
+      particle.style.left = `${startX}px`;
+      particle.style.top = `${startY}px`;
+      particle.style.color = particleColor.color;
+      particle.style.animationDelay = `${delay}ms`;
+      particle.style.animationDuration = `${Math.max(1, duration - delay)}ms`;
+      particle.style.setProperty('--collection-mid-x', `${midX}px`);
+      particle.style.setProperty('--collection-mid-y', `${midY}px`);
+      particle.style.setProperty('--collection-end-x', `${endX}px`);
+      particle.style.setProperty('--collection-end-y', `${endY}px`);
+      particle.style.setProperty('--collection-start-rotation', `${spinDirection * 8}deg`);
+      particle.style.setProperty('--collection-mid-rotation', `${spinDirection * (90 + index % 4 * 25)}deg`);
+      particle.style.setProperty('--collection-end-rotation', `${spinDirection * (190 + index % 5 * 32)}deg`);
+      if (isRibbon) {
+        particle.style.width = `${4 + index % 3}px`;
+        particle.style.height = `${12 + index % 4 * 2}px`;
+        particle.style.backgroundColor = particleColor.color;
+      } else if (isStar) {
+        particle.style.fontSize = `${11 + index % 3 * 2}px`;
+      } else {
+        const size = 3 + index % 4;
+        particle.style.width = `${size}px`;
+        particle.style.height = `${size}px`;
+        particle.style.backgroundColor = particleColor.color;
+      }
+      root.append(particle);
+    }
+
+    const rewardTarget = document.createElement('span');
+    rewardTarget.className = 'long-charge-cycle-collection-target';
+    rewardTarget.textContent = '✦';
+    rewardTarget.style.left = `${targetX}px`;
+    rewardTarget.style.top = `${targetY}px`;
+    rewardTarget.style.setProperty(
+      '--collection-arrival-delay',
+      `${Math.round(duration * .56)}ms`,
+    );
+    rewardTarget.style.setProperty(
+      '--collection-arrival-duration',
+      `${Math.round(duration * .3)}ms`,
+    );
+    root.append(rewardTarget);
+
+    document.body.append(root);
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (onArrival) {
+      if (reduceMotion) onArrival();
+      else window.setTimeout(onArrival, Math.round(duration * .72));
+    }
+    window.setTimeout(() => root.remove(), duration);
+  }
+
+  private reservePuzzle2ChargeRewardStar(
+    context?: PuzzleChargeCompletionContext,
+  ): { run: PuzzleStageRun; index: number; marker: HTMLElement } | undefined {
+    const run = this.puzzleStageRun;
+    if (
+      !context
+      || !run
+      || run.gameplayMode !== 'puzzle2'
+      || run.levelId !== context.levelId
+      || run.index !== context.stageIndex
+      || !usesPuzzle2FixedChargeCycle(run.levelId)
+      || run.chargeRewardStarsClaimed >= PUZZLE2_CHARGE_REWARD_STAR_COUNT
+    ) return undefined;
+
+    const index = run.chargeRewardStarsClaimed;
+    const marker = this.levelProgressStars[index];
+    if (!marker) return undefined;
+    run.chargeRewardStarsClaimed += 1;
+    return { run, index, marker };
+  }
+
+  private lightPuzzle2ChargeRewardStar(run: PuzzleStageRun, index: number): void {
+    if (this.puzzleStageRun !== run) return;
+    run.chargeRewardStarsLit = Math.max(
+      run.chargeRewardStarsLit,
+      Math.min(PUZZLE2_CHARGE_REWARD_STAR_COUNT, index + 1),
+    );
+    this.renderProgress();
+  }
+
+  private reservePuzzle2StageChargeCelebration(
+    effect: PuzzleChargeCompletionEffect,
+    context?: PuzzleChargeCompletionContext,
+  ): boolean {
+    if (
+      !context
+      || !puzzle2ChargeCelebrationIsLimitedPerStage(context.levelId, effect)
+    ) return true;
+
+    const run = this.puzzleStageRun;
+    if (
+      !run
+      || run.gameplayMode !== 'puzzle2'
+      || run.levelId !== context.levelId
+      || run.index !== context.stageIndex
+    ) return true;
+    if (run.chargeCelebrationStageIndex === context.stageIndex) return false;
+    run.chargeCelebrationStageIndex = context.stageIndex;
+    return true;
+  }
+
+  private resolvePuzzle2ChargeCompletionEffect(
+    state: LongConnectionChargeState,
+    effect: PuzzleChargeCompletionEffect,
+    context?: PuzzleChargeCompletionContext,
+  ): PuzzleChargeCompletionEffect {
+    if (!state.justFilled || context?.levelId !== 6) return effect;
+    const run = this.puzzleStageRun;
+    if (
+      !run
+      || run.gameplayMode !== 'puzzle2'
+      || run.levelId !== context.levelId
+      || run.index !== context.stageIndex
+    ) return effect;
+
+    if (run.chargeFillStageIndex !== context.stageIndex) {
+      run.chargeFillStageIndex = context.stageIndex;
+      run.chargeFillsInStage = 0;
+    }
+    run.chargeFillsInStage += 1;
+    const stage = run.stages[context.stageIndex];
+    const isFinalChargeFill = (
+      context.stageIndex === context.stageCount - 1
+      && run.chargeFillsInStage === puzzle2FixedChargeFillCount(
+        stage?.solutionPath.length ?? 0,
+      )
+    );
+    return puzzle2StageChargeCompletionEffect(
+      context.levelId,
+      context.stageIndex,
+      isFinalChargeFill,
+    );
+  }
+
   private resetPuzzle2ChargeProgressColor(): void {
     this.levelProgressTrack.classList.remove('is-charge-color-synced');
-    this.levelProgressFill.classList.remove('is-charge-color-pulsing');
     this.levelProgressTrack.style.removeProperty('--puzzle2-charge-progress-color');
     this.levelProgressTrack.style.removeProperty('--puzzle2-charge-progress-pale');
   }
@@ -1621,38 +2456,111 @@ class NumberConnectApp {
       paleChargeColorCss(colorValue, .68),
     );
     this.levelProgressTrack.classList.add('is-charge-color-synced');
-    this.levelProgressFill.classList.remove('is-charge-color-pulsing');
-    void this.levelProgressFill.offsetWidth;
-    this.levelProgressFill.classList.add('is-charge-color-pulsing');
   }
 
   private playLongConnectionChargeEffect(
     effect: PuzzleChargeCompletionEffect,
-    colorValue: number,
+    context?: PuzzleChargeCompletionContext,
+    colorValue?: number,
   ): void {
     this.clearLongConnectionChargeEffect();
     if (effect === 'none') return;
 
-    const duration = effect === 'confetti'
-      ? PUZZLE2_CONFETTI_EFFECT_DURATION_MS
-      : PUZZLE2_CHARGE_COMPLETION_HOLD_DURATION_MS;
+    const releaseTier = puzzle2ChargeReleaseTier(context);
+    const playsStageCelebration = this.reservePuzzle2StageChargeCelebration(effect, context);
+    const isProgressiveEffect = effect === 'progressive-stage';
+    const duration = isProgressiveEffect
+      ? PUZZLE2_PROGRESSIVE_CHARGE_EFFECT_DURATIONS_MS[releaseTier - 1]
+      : effect === 'confetti' && playsStageCelebration
+        ? PUZZLE2_CONFETTI_EFFECT_DURATION_MS
+        : effect === 'spiral-star-trails'
+          ? PUZZLE2_SPIRAL_STAR_EFFECT_DURATION_MS
+          : effect === 'petal-bloom' && playsStageCelebration
+            ? PUZZLE2_PETAL_BLOOM_EFFECT_DURATION_MS
+            : PUZZLE2_CHARGE_COMPLETION_HOLD_DURATION_MS;
     const isTopLayerEffect = (
-      effect === 'confetti'
+      isProgressiveEffect
+      || effect === 'confetti'
       || effect === 'screen-tint'
       || effect === 'soft-ripples-overlay'
       || effect === 'star-burst'
+      || effect === 'spiral-star-trails'
+      || effect === 'petal-bloom'
     );
-    const color = chargeColorCss(colorValue);
-    const paleColor = paleChargeColorCss(colorValue);
+    const defaultEffectColor = PUZZLE2_REWARD_RIPPLE_PALETTE[0];
     const root = document.createElement('div');
     root.className = `long-charge-completion-effect long-charge-completion-effect--${effect}`;
+    if (!playsStageCelebration) {
+      root.classList.add('long-charge-completion-effect--celebration-suppressed');
+    }
     if (effect === 'soft-ripples-overlay') {
       root.classList.add('long-charge-completion-effect--soft-ripples');
     }
     root.setAttribute('aria-hidden', 'true');
-    root.style.setProperty('--long-charge-effect-color', color);
-    root.style.setProperty('--long-charge-effect-pale-color', paleColor);
+    root.style.setProperty('--long-charge-effect-color', defaultEffectColor.color);
+    root.style.setProperty('--long-charge-effect-pale-color', defaultEffectColor.glow);
     root.style.setProperty('--long-charge-effect-duration', `${duration}ms`);
+    root.style.setProperty('--long-charge-effect-tier', String(releaseTier));
+    root.style.setProperty(
+      '--long-charge-effect-ripple-alpha',
+      String(.24 + releaseTier * .1),
+    );
+    root.style.setProperty(
+      '--long-charge-effect-line-size',
+      `${1.55 + releaseTier * .35}px`,
+    );
+    root.style.setProperty(
+      '--long-charge-effect-glow-size',
+      `${10 + releaseTier * 4}px`,
+    );
+    root.style.setProperty(
+      '--long-charge-effect-star-peak-alpha',
+      String(.7 + releaseTier * .07),
+    );
+    root.style.setProperty(
+      '--long-charge-effect-star-tail-alpha',
+      String(.5 + releaseTier * .075),
+    );
+    root.classList.add(`long-charge-completion-effect--tier-${releaseTier}`);
+
+    const usesStageScreenTint = (
+      effect === 'screen-tint'
+      || (
+        effect === 'petal-bloom'
+        && (
+          (context?.levelId === 4 && context.stageIndex >= 3)
+          || context?.levelId === 6
+        )
+      )
+    );
+    if (usesStageScreenTint) {
+      const tintSettings = puzzle2ScreenTintSettings(
+        context?.levelId ?? 0,
+        context?.stageIndex ?? 0,
+      );
+      if (effect !== 'screen-tint') {
+        root.classList.add('long-charge-completion-effect--with-screen-tint');
+      }
+      root.style.setProperty(
+        '--long-charge-screen-tint-color',
+        colorValue === undefined
+          ? defaultEffectColor.glow
+          : paleChargeColorCss(colorValue, context?.levelId === 6 ? .62 : .28),
+      );
+      root.style.setProperty('--long-charge-screen-tint-duration', '720ms');
+      root.style.setProperty(
+        '--long-charge-screen-tint-peak-alpha',
+        String(tintSettings.peakAlpha),
+      );
+      root.style.setProperty(
+        '--long-charge-screen-tint-middle-alpha',
+        String(tintSettings.middleAlpha),
+      );
+      root.style.setProperty(
+        '--long-charge-screen-tint-tail-alpha',
+        String(tintSettings.tailAlpha),
+      );
+    }
 
     if (isTopLayerEffect) {
       const playScreenBounds = this.playScreen.getBoundingClientRect();
@@ -1669,7 +2577,83 @@ class NumberConnectApp {
       root.style.transformOrigin = 'top left';
     }
 
-    if (effect === 'confetti') {
+    if (isProgressiveEffect) {
+      const rippleCount = releaseTier >= 3 ? 2 : releaseTier >= 2 ? 1 : 0;
+      for (let index = 0; index < rippleCount; index += 1) {
+        const ripple = document.createElement('span');
+        const delay = index * 92;
+        ripple.className = 'long-charge-progressive-ripple';
+        applyPuzzle2RewardEffectColor(
+          ripple,
+          PUZZLE2_REWARD_RIPPLE_PALETTE[index % PUZZLE2_REWARD_RIPPLE_PALETTE.length],
+        );
+        ripple.style.animationDelay = `${delay}ms`;
+        ripple.style.animationDuration = `${duration - delay}ms`;
+        root.append(ripple);
+      }
+
+      const starCount = releaseTier >= 4 ? 10 : releaseTier >= 3 ? 6 : 0;
+      const endDistance = Math.min(235, Math.max(120, this.playScreen.clientWidth * .37));
+      for (let index = 0; index < starCount; index += 1) {
+        const star = document.createElement('i');
+        const angle = -90 + index * (360 / starCount);
+        const delay = index % 2 * 28;
+        star.className = 'long-charge-progressive-star';
+        star.textContent = '✦';
+        applyPuzzle2RewardEffectColor(
+          star,
+          PUZZLE2_REWARD_STAR_PALETTE[index % PUZZLE2_REWARD_STAR_PALETTE.length],
+        );
+        star.style.fontSize = `${15 + index % 3 * 3}px`;
+        star.style.animationDelay = `${delay}ms`;
+        star.style.animationDuration = `${Math.max(1, duration - delay)}ms`;
+        star.style.setProperty('--star-angle', `${angle}deg`);
+        star.style.setProperty('--star-counter-angle', `${-angle}deg`);
+        star.style.setProperty('--star-start-distance', `${endDistance * .28}px`);
+        star.style.setProperty('--star-end-distance', `${endDistance}px`);
+        root.append(star);
+      }
+
+      if (releaseTier === 4) {
+        const ribbonsPerSide = 8;
+        const ribbonCount = ribbonsPerSide * 2;
+        const burstWidth = Math.max(320, this.playScreen.clientWidth);
+        const ribbonColors = PUZZLE2_REWARD_STAR_PALETTE.map(({ color }) => color);
+        for (let index = 0; index < ribbonCount; index += 1) {
+          const ribbon = document.createElement('b');
+          const fromLeft = index < ribbonsPerSide;
+          const sideIndex = index % ribbonsPerSide;
+          const direction = fromLeft ? 1 : -1;
+          const delay = sideIndex % 4 * 28 + (fromLeft ? 0 : 14);
+          const crestX = direction * burstWidth * (.2 + sideIndex % 4 * .05);
+          const crestY = -(180 + sideIndex % 4 * 34 + Math.floor(sideIndex / 4) * 18);
+          const midX = direction * burstWidth * (.29 + sideIndex % 4 * .045);
+          const midY = crestY * .52;
+          const endX = direction * burstWidth * (.39 + sideIndex % 4 * .04);
+          const endY = 34 + sideIndex % 3 * 18;
+          const spinDirection = sideIndex % 2 === 0 ? 1 : -1;
+          const spin = spinDirection * (320 + sideIndex % 4 * 68);
+          ribbon.className = 'long-charge-progressive-ribbon';
+          ribbon.style.left = fromLeft ? '-10px' : 'calc(100% + 10px)';
+          ribbon.style.top = `${72 + sideIndex % 3 * 6}%`;
+          ribbon.style.width = `${5 + sideIndex % 3 * 2}px`;
+          ribbon.style.height = `${14 + sideIndex % 4 * 3}px`;
+          ribbon.style.backgroundColor = ribbonColors[index % ribbonColors.length];
+          ribbon.style.animationDelay = `${delay}ms`;
+          ribbon.style.animationDuration = `${Math.max(1, duration - delay)}ms`;
+          ribbon.style.setProperty('--confetti-crest-x', `${crestX}px`);
+          ribbon.style.setProperty('--confetti-crest-y', `${crestY}px`);
+          ribbon.style.setProperty('--confetti-mid-x', `${midX}px`);
+          ribbon.style.setProperty('--confetti-mid-y', `${midY}px`);
+          ribbon.style.setProperty('--confetti-end-x', `${endX}px`);
+          ribbon.style.setProperty('--confetti-end-y', `${endY}px`);
+          ribbon.style.setProperty('--confetti-crest-spin', `${spin * .48}deg`);
+          ribbon.style.setProperty('--confetti-mid-spin', `${spin * .76}deg`);
+          ribbon.style.setProperty('--confetti-spin', `${spin}deg`);
+          root.append(ribbon);
+        }
+      }
+    } else if (effect === 'confetti' && playsStageCelebration) {
       const burstWidth = Math.max(320, this.playScreen.clientWidth);
       const ribbonCount = PUZZLE2_CONFETTI_RIBBONS_PER_SIDE * 2;
       for (let index = 0; index < ribbonCount; index += 1) {
@@ -1705,29 +2689,154 @@ class NumberConnectApp {
         root.append(ribbon);
       }
     } else if (effect === 'soft-ripples' || effect === 'soft-ripples-overlay') {
-      for (let index = 0; index < 2; index += 1) {
+      const rippleCount = (effect === 'soft-ripples-overlay' ? 2 : 1) + releaseTier;
+      for (let index = 0; index < rippleCount; index += 1) {
         const ripple = document.createElement('i');
-        const delay = index * 90;
+        const delay = index * 70;
+        applyPuzzle2RewardEffectColor(
+          ripple,
+          PUZZLE2_REWARD_RIPPLE_PALETTE[index % PUZZLE2_REWARD_RIPPLE_PALETTE.length],
+        );
         ripple.style.animationDelay = `${delay}ms`;
-        ripple.style.animationDuration = `${duration - delay}ms`;
+        ripple.style.animationDuration = `${Math.max(1, duration - delay)}ms`;
         root.append(ripple);
       }
     } else if (effect === 'star-burst') {
       const endDistance = Math.min(235, Math.max(120, this.playScreen.clientWidth * .37));
-      for (let index = 0; index < 10; index += 1) {
+      const starCount = 6 + releaseTier * 3;
+      for (let index = 0; index < starCount; index += 1) {
         const star = document.createElement('i');
-        const angle = -90 + index * 36;
-        const delay = index % 2 * 28;
+        const angle = -90 + index * (360 / starCount);
+        const delay = index % 3 * 24;
         star.textContent = '✦';
-        star.style.color = index % 3 === 0 ? '#fff7d6' : index % 3 === 1 ? paleColor : color;
+        applyPuzzle2RewardEffectColor(
+          star,
+          PUZZLE2_REWARD_STAR_PALETTE[index % PUZZLE2_REWARD_STAR_PALETTE.length],
+        );
         star.style.fontSize = `${16 + index % 3 * 3}px`;
         star.style.animationDelay = `${delay}ms`;
-        star.style.animationDuration = `${duration - delay}ms`;
+        star.style.animationDuration = `${Math.max(1, duration - delay)}ms`;
         star.style.setProperty('--star-angle', `${angle}deg`);
         star.style.setProperty('--star-counter-angle', `${-angle}deg`);
         star.style.setProperty('--star-start-distance', `${endDistance * .3}px`);
         star.style.setProperty('--star-end-distance', `${endDistance}px`);
         root.append(star);
+      }
+    } else if (effect === 'spiral-star-trails') {
+      for (let index = 0; index < 2; index += 1) {
+        const ring = document.createElement('span');
+        const delay = index * 110;
+        ring.className = 'long-charge-spiral-ring';
+        applyPuzzle2RewardEffectColor(
+          ring,
+          PUZZLE2_REWARD_RIPPLE_PALETTE[index % PUZZLE2_REWARD_RIPPLE_PALETTE.length],
+        );
+        ring.style.animationDelay = `${delay}ms`;
+        ring.style.animationDuration = `${duration - delay}ms`;
+        root.append(ring);
+      }
+
+      const starCount = 14;
+      const endDistance = Math.min(220, Math.max(126, this.playScreen.clientWidth * .34));
+      for (let index = 0; index < starCount; index += 1) {
+        const star = document.createElement('i');
+        const armDirection = index % 2 === 0 ? 1 : -1;
+        const angle = -90 + index * (360 / starCount);
+        const startAngle = angle - armDirection * 118;
+        const middleAngle = angle - armDirection * 42;
+        const endAngle = angle + armDirection * 16;
+        const endRadius = endDistance * (.64 + index % 4 * .1);
+        const delay = index % 7 * 22;
+        star.className = 'long-charge-spiral-star';
+        star.textContent = index % 3 === 0 ? '✦' : index % 3 === 1 ? '✧' : '•';
+        applyPuzzle2RewardEffectColor(
+          star,
+          PUZZLE2_REWARD_STAR_PALETTE[index % PUZZLE2_REWARD_STAR_PALETTE.length],
+        );
+        star.style.fontSize = `${12 + index % 4 * 2}px`;
+        star.style.animationDelay = `${delay}ms`;
+        star.style.animationDuration = `${Math.max(1, duration - delay)}ms`;
+        star.style.setProperty('--spiral-start-angle', `${startAngle}deg`);
+        star.style.setProperty('--spiral-middle-angle', `${middleAngle}deg`);
+        star.style.setProperty('--spiral-end-angle', `${endAngle}deg`);
+        star.style.setProperty('--spiral-start-counter-angle', `${-startAngle}deg`);
+        star.style.setProperty('--spiral-middle-counter-angle', `${-middleAngle}deg`);
+        star.style.setProperty('--spiral-end-counter-angle', `${-endAngle}deg`);
+        star.style.setProperty('--spiral-middle-radius', `${endRadius * .52}px`);
+        star.style.setProperty('--spiral-end-radius', `${endRadius}px`);
+        root.append(star);
+      }
+    } else if (effect === 'petal-bloom' && playsStageCelebration) {
+      const petalSettings = puzzle2PetalBloomSettings(
+        context?.levelId ?? 0,
+        releaseTier,
+      );
+      const levelFourPetalBoost = petalSettings.sizeBoost;
+      const petalCount = petalSettings.petalCount;
+      const petalsPerSide = petalCount / 2;
+      const spreadScale = petalSettings.spreadScale;
+      if (context?.levelId === 4) {
+        root.dataset.petalStageTier = String(releaseTier);
+      }
+      for (let index = 0; index < petalCount; index += 1) {
+        const petal = document.createElement('i');
+        const fromLeft = index < petalsPerSide;
+        const sideIndex = index % petalsPerSide;
+        const direction = fromLeft ? 1 : -1;
+        const delay = (
+          sideIndex % 5 * 24
+          + (fromLeft ? 0 : 14)
+          + Math.floor(sideIndex / 5) * petalSettings.waveDelayStepMs
+        );
+        const crestX = direction * (62 + sideIndex % 5 * 26) * spreadScale;
+        const crestY = -(154 + sideIndex % 6 * 25) * (1 + levelFourPetalBoost * .08);
+        const endX = direction * (110 + sideIndex % 5 * 29) * spreadScale;
+        const endY = -(54 + sideIndex % 4 * 18) * (1 + levelFourPetalBoost * .1);
+        const spinDirection = sideIndex % 2 === 0 ? 1 : -1;
+        const petalColor = PUZZLE2_REWARD_STAR_PALETTE[
+          index % PUZZLE2_REWARD_STAR_PALETTE.length
+        ];
+        petal.className = 'long-charge-petal-bloom-petal';
+        petal.style.left = fromLeft ? '16%' : '84%';
+        petal.style.top = `${75 + sideIndex % 3 * 2}%`;
+        petal.style.width = `${7 + sideIndex % 3 * 2 + levelFourPetalBoost}px`;
+        petal.style.height = `${12 + sideIndex % 4 * 2 + levelFourPetalBoost * 2}px`;
+        petal.style.backgroundColor = petalColor.color;
+        applyPuzzle2RewardEffectColor(petal, petalColor);
+        petal.style.animationDelay = `${delay}ms`;
+        petal.style.animationDuration = `${Math.max(1, duration - delay)}ms`;
+        petal.style.setProperty('--petal-crest-x', `${crestX}px`);
+        petal.style.setProperty('--petal-crest-y', `${crestY}px`);
+        petal.style.setProperty('--petal-end-x', `${endX}px`);
+        petal.style.setProperty('--petal-end-y', `${endY}px`);
+        petal.style.setProperty('--petal-start-rotation', `${spinDirection * 14}deg`);
+        petal.style.setProperty(
+          '--petal-crest-rotation',
+          `${spinDirection * (150 + sideIndex % 4 * 42)}deg`,
+        );
+        petal.style.setProperty(
+          '--petal-end-rotation',
+          `${spinDirection * (340 + sideIndex % 5 * 58)}deg`,
+        );
+        root.append(petal);
+      }
+
+      for (let side = 0; side < 2; side += 1) {
+        const bloom = document.createElement('span');
+        const bloomColor = PUZZLE2_REWARD_STAR_PALETTE[
+          (side * 3 + releaseTier) % PUZZLE2_REWARD_STAR_PALETTE.length
+        ];
+        bloom.className = 'long-charge-petal-bloom-core';
+        bloom.textContent = '✿';
+        bloom.style.left = side === 0 ? '16%' : '84%';
+        bloom.style.top = '76%';
+        bloom.style.width = `${38 + levelFourPetalBoost * 4}px`;
+        bloom.style.height = `${38 + levelFourPetalBoost * 4}px`;
+        bloom.style.fontSize = `${31 + levelFourPetalBoost * 3}px`;
+        applyPuzzle2RewardEffectColor(bloom, bloomColor);
+        bloom.style.animationDelay = `${side * 42}ms`;
+        bloom.style.animationDuration = `${Math.round(duration * .68)}ms`;
+        root.append(bloom);
       }
     }
 
@@ -1746,39 +2855,145 @@ class NumberConnectApp {
   private renderLongConnectionCharge(
     state: LongConnectionChargeState,
     completionEffect: PuzzleChargeCompletionEffect = 'none',
+    context?: PuzzleChargeCompletionContext,
   ): void {
-    if (state.stageCompleted) {
+    if (
+      context?.levelId === PUZZLE2_LEVEL_TWELVE_ID
+      && state.level12Visual
+    ) {
+      this.renderPuzzle2Level12Charge(state, context);
+      return;
+    }
+    if (this.puzzle2Level12StageKey !== undefined) {
+      this.resetPuzzle2Level12ChargeVisuals();
+    }
+    const resolvedCompletionEffect = this.resolvePuzzle2ChargeCompletionEffect(
+      state,
+      completionEffect,
+      context,
+    );
+    if (
+      state.rolledBack
+      && state.value <= 0
+      && this.puzzleStageRun?.gameplayMode === 'puzzle2'
+    ) {
+      if (this.longConnectionChargeCompletionTimer !== undefined) {
+        window.clearTimeout(this.longConnectionChargeCompletionTimer);
+        this.longConnectionChargeCompletionTimer = undefined;
+      }
+      this.pendingLongConnectionChargeState = undefined;
+      this.clearLongConnectionChargeEffect();
+      this.longConnectionCharge.classList.remove('is-stage-complete', 'is-cycle-fading');
+      this.applyLongConnectionChargeState({
+        ...state,
+        rolledBack: false,
+        visible: false,
+        fullWidth: false,
+      });
+      return;
+    }
+
+    if (state.cycleCompleted) {
       if (this.longConnectionChargeCompletionTimer !== undefined) {
         window.clearTimeout(this.longConnectionChargeCompletionTimer);
       }
       this.pendingLongConnectionChargeState = undefined;
-      this.applyLongConnectionChargeState(state);
+      this.applyLongConnectionChargeState({
+        ...state,
+        value: LONG_CONNECTION_MAX_STEPS,
+        visible: true,
+        fullWidth: true,
+        cycleCompleted: false,
+      });
+      this.longConnectionCharge.classList.remove('is-stage-complete', 'is-cycle-fading');
+      void this.longConnectionCharge.offsetWidth;
+      this.longConnectionCharge.classList.add(
+        'is-active',
+        'is-charge-full',
+        'is-cycle-fading',
+      );
+      const rewardStar = this.reservePuzzle2ChargeRewardStar(context);
+      this.playLongConnectionChargeCollectionEffect(
+        context,
+        rewardStar?.marker,
+        rewardStar
+          ? () => this.lightPuzzle2ChargeRewardStar(rewardStar.run, rewardStar.index)
+          : undefined,
+      );
+      this.longConnectionChargeCompletionTimer = window.setTimeout(() => {
+        this.longConnectionChargeCompletionTimer = undefined;
+        this.longConnectionCharge.classList.remove('is-cycle-fading');
+        const pendingState = this.pendingLongConnectionChargeState;
+        this.pendingLongConnectionChargeState = undefined;
+        if (pendingState) this.applyLongConnectionChargeState(pendingState);
+        else this.applyLongConnectionChargeState({
+          ...state,
+          cycleCompleted: false,
+          visible: false,
+          fullWidth: false,
+        });
+      }, PUZZLE2_CHARGE_CYCLE_FADE_DURATION_MS);
+      return;
+    }
+
+    if (state.justFilled) {
+      if (this.longConnectionChargeCompletionTimer !== undefined) {
+        window.clearTimeout(this.longConnectionChargeCompletionTimer);
+      }
+      this.pendingLongConnectionChargeState = undefined;
+      this.longConnectionCharge.classList.remove('is-cycle-fading');
+      if (resolvedCompletionEffect === 'progressive-stage') {
+        this.applyLongConnectionChargeReleaseTier(puzzle2ChargeReleaseTier(context));
+      } else {
+        delete this.longConnectionCharge.dataset.releaseTier;
+        this.longConnectionCharge.style.removeProperty('--long-charge-release-edge-size');
+        this.longConnectionCharge.style.removeProperty('--long-charge-release-peak-size');
+        this.longConnectionCharge.style.removeProperty('--long-charge-release-near-glow');
+        this.longConnectionCharge.style.removeProperty('--long-charge-release-far-glow');
+      }
+      this.applyLongConnectionChargeState({
+        ...state,
+        value: LONG_CONNECTION_MAX_STEPS,
+        visible: true,
+        fullWidth: true,
+      });
       this.longConnectionCharge.classList.remove('is-stage-complete');
       void this.longConnectionCharge.offsetWidth;
       this.longConnectionCharge.classList.add('is-active', 'is-stage-complete');
       if (
-        completionEffect === 'screen-tint'
+        context?.levelId === 2
         && this.puzzleStageRun?.gameplayMode === 'puzzle2'
-        && this.puzzleStageRun.levelId === 2
       ) {
         this.syncPuzzle2ChargeProgressColor(state.color);
       }
-      this.playLongConnectionChargeEffect(completionEffect, state.color);
+      this.playLongConnectionChargeEffect(resolvedCompletionEffect, context, state.color);
       this.longConnectionChargeCompletionTimer = window.setTimeout(() => {
         this.longConnectionChargeCompletionTimer = undefined;
         this.longConnectionCharge.classList.remove('is-stage-complete');
         const pendingState = this.pendingLongConnectionChargeState;
         this.pendingLongConnectionChargeState = undefined;
         if (pendingState) this.applyLongConnectionChargeState(pendingState);
-        else this.longConnectionCharge.classList.remove('is-active');
+        else this.applyLongConnectionChargeState({
+          ...state,
+          justFilled: false,
+          fullWidth: true,
+        });
       }, PUZZLE2_CHARGE_COMPLETION_HOLD_DURATION_MS);
       return;
     }
 
     if (this.longConnectionChargeCompletionTimer !== undefined) {
       this.pendingLongConnectionChargeState = { ...state };
+      if (state.fullWidth && state.value >= LONG_CONNECTION_MAX_STEPS) {
+        this.applyLongConnectionChargeState({
+          ...state,
+          visible: true,
+          fullWidth: true,
+        });
+      }
       return;
     }
+
     this.applyLongConnectionChargeState(state);
   }
 
@@ -2784,6 +3999,7 @@ class NumberConnectApp {
   private showScreen(name: ScreenName): void {
     const previousScreen = this.currentScreen;
     this.cancelPrimaryActionTransition();
+    if (name !== 'play') this.resetPuzzle2Level12ChargeVisuals();
     this.currentScreen = name;
     this.screenRouter.show(name);
     this.transitionPrimaryAction(previousScreen, name);
@@ -3327,7 +4543,16 @@ class NumberConnectApp {
       mode: this.mode,
       onLongConnectionCharge: (state) => this.renderLongConnectionCharge(
         state,
-        puzzleGameplay?.chargeCompletionEffect(level.levelId) ?? 'none',
+        puzzleStage && puzzleGameplay?.mode === 'puzzle2'
+          ? puzzle2StageChargeCompletionEffect(puzzleStage.levelId, puzzleStage.index)
+          : puzzleGameplay?.chargeCompletionEffect(level.levelId) ?? 'none',
+        puzzleStage
+          ? {
+              levelId: puzzleStage.levelId,
+              stageIndex: puzzleStage.index,
+              stageCount: puzzleStage.stageCount,
+            }
+          : undefined,
       ),
       onProgress: (stageProgress, _stageTotal) => {
         const current = (stagedLevel?.progressOffset ?? 0) + stageProgress;
@@ -3374,6 +4599,7 @@ class NumberConnectApp {
   }
 
   private setCurrentBoard(level: LevelData, profile?: EndlessStageSettings): void {
+    this.resetPuzzle2Level12ChargeVisuals();
     this.currentRunStartedAt = performance.now();
     this.currentRunCompletedAt = undefined;
     this.currentRunErrorCount = 0;
@@ -3413,9 +4639,17 @@ class NumberConnectApp {
         transitioning: false,
         revealingStage: false,
         completedStages: 0,
+        chargeRewardStarsClaimed: 0,
+        chargeRewardStarsLit: 0,
+        chargeCelebrationStageIndex: undefined,
+        chargeFillStageIndex: 0,
+        chargeFillsInStage: 0,
       };
-      if (puzzleGameplay.mode === 'puzzle2' && level.levelId === 6) {
-        void preloadArtworkImage(puzzle2ArtworkDefinitionForLevel(6).imagePath);
+      if (
+        puzzleGameplay.mode === 'puzzle2'
+        && (level.levelId === 4 || level.levelId === 6 || level.levelId === 11)
+      ) {
+        void preloadArtworkImage(puzzle2ArtworkDefinitionForLevel(level.levelId).imagePath);
       }
       this.artworkStageRun = undefined;
       [boardLevel] = stages;
@@ -3510,6 +4744,7 @@ class NumberConnectApp {
     }
 
     this.currentLevel = boardLevel;
+    this.gameHost.classList.remove(PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS);
     this.resetPowerUps();
     this.currentProgress = 0;
     this.currentTotal = this.puzzleStageRun
@@ -3590,6 +4825,11 @@ class NumberConnectApp {
     const puzzleGameplay = puzzleRun
       ? puzzleGameplayDefinition(puzzleRun.gameplayMode)
       : undefined;
+    const usesChargeRewardStars = (
+      puzzleRun?.gameplayMode === 'puzzle2'
+      && usesPuzzle2FixedChargeCycle(puzzleRun.levelId)
+    );
+    this.progressLabel.hidden = false;
     this.renderArtworkPaletteProgress(artworkRun);
     const stagedLevelId = artworkRun?.levelId;
     const staged = stagedLevelId !== undefined || puzzleRun !== undefined;
@@ -3647,6 +4887,10 @@ class NumberConnectApp {
     this.levelProgressTrack.classList.toggle(
       'is-puzzle2-progress',
       puzzleGameplay?.milestoneIcon === 'star',
+    );
+    this.levelProgressTrack.classList.toggle(
+      'is-charge-reward-progress',
+      usesChargeRewardStars,
     );
     this.levelProgressTrack.hidden = !staged;
     this.puzzleProgressFrame.hidden = puzzleRun === undefined;
@@ -3747,7 +4991,15 @@ class NumberConnectApp {
     const total = gameplay.totalForLevel(run.levelId);
     const milestones = definitions.slice(1).map(puzzleStageProgressOffset);
     const progress = Math.max(0, Math.min(total, this.currentProgress));
-    const percentage = (progress / total) * 100;
+    const usesChargeRewardStars = (
+      run.gameplayMode === 'puzzle2'
+      && usesPuzzle2FixedChargeCycle(run.levelId)
+    );
+    const litRewardStars = Math.max(
+      0,
+      Math.min(PUZZLE2_CHARGE_REWARD_STAR_COUNT, run.chargeRewardStarsLit),
+    );
+    const percentage = progress / total * 100;
     this.levelProgressFill.style.width = `${percentage}%`;
     this.levelProgressTrack.setAttribute('aria-label', `${gameplay.levelLabel} ${run.levelId} 总进度`);
     this.levelProgressTrack.setAttribute('aria-valuemax', String(total));
@@ -3762,14 +5014,38 @@ class NumberConnectApp {
     );
 
     this.levelProgressStars.forEach((marker, index) => {
+      const label = marker.querySelector<HTMLElement>('small');
+      if (usesChargeRewardStars) {
+        const visible = index < PUZZLE2_CHARGE_REWARD_STAR_COUNT;
+        marker.hidden = !visible;
+        if (!visible) {
+          marker.classList.remove('is-earned');
+          return;
+        }
+        const earned = index < litRewardStars;
+        const position = (index + 1) / (PUZZLE2_CHARGE_REWARD_STAR_COUNT + 1) * 100;
+        marker.dataset.milestone = `charge-reward-${index + 1}`;
+        marker.style.setProperty('--milestone-position', `${position}%`);
+        if (label) label.hidden = true;
+        marker.classList.toggle('is-earned', earned);
+        marker.title = `蓄力奖励星星 ${index + 1}：${earned ? '已点亮' : '未点亮'}`;
+        marker.setAttribute(
+          'aria-label',
+          `蓄力奖励星星 ${index + 1}，${earned ? '已点亮' : '未点亮'}`,
+        );
+        return;
+      }
+
       const milestone = milestones[index];
       marker.hidden = milestone === undefined;
       if (milestone === undefined) return;
       const earned = progress >= milestone;
       marker.dataset.milestone = String(milestone);
       marker.style.setProperty('--milestone-position', `${milestone / total * 100}%`);
-      const label = marker.querySelector<HTMLElement>('small');
-      if (label) label.textContent = String(milestone);
+      if (label) {
+        label.hidden = false;
+        label.textContent = String(milestone);
+      }
       marker.classList.toggle('is-earned', earned);
       const milestoneLabel = gameplay.milestoneIcon === 'star' ? '星星' : '拼图块';
       marker.title = `阶段 ${index + 1} ${milestoneLabel}：${earned ? '已点亮' : '未点亮'}`;
@@ -3786,7 +5062,9 @@ class NumberConnectApp {
     const completed = Math.max(0, Math.min(run.stages.length, run.completedStages));
     this.puzzleProgressFramePieces.forEach((piece, index) => {
       piece.style.backgroundImage = `url("${imagePath}")`;
-      piece.classList.toggle('is-filled', index < completed);
+      const filled = index < completed;
+      if (!filled) piece.classList.remove(PUZZLE2_LEVEL_ELEVEN_LANDING_CLASS);
+      piece.classList.toggle('is-filled', filled);
     });
     const frameLabel = this.puzzleProgressFrame.querySelector<HTMLElement>('small');
     if (frameLabel) frameLabel.textContent = String(total);
@@ -5049,6 +6327,388 @@ class NumberConnectApp {
     }
   }
 
+  private async collectPuzzle2LevelElevenStageArtwork(
+    run: PuzzleStageRun,
+    stage: LevelData,
+    imagePath: string,
+    numberOffset: number,
+  ): Promise<void> {
+    const imageReady = preloadArtworkImage(imagePath);
+    let layer: HTMLElement | undefined;
+    let stageCompleted = false;
+    const completeStage = (): void => {
+      if (stageCompleted) return;
+      stageCompleted = true;
+      this.completePuzzleStage(run);
+    };
+
+    try {
+      await waitFor(PUZZLE2_LEVEL_ELEVEN_FINAL_STATE_HOLD_MS);
+      if (this.puzzleStageRun !== run) return;
+
+      const cells = stage.solutionPath.map((cell, pathIndex) => ({
+        cell,
+        pathIndex,
+        position: this.boardScene.cellClientPosition(cell),
+      })).filter((entry): entry is typeof entry & { position: ClientPoint } => (
+        entry.position !== undefined
+      ));
+      if (cells.length === 0) return;
+
+      const distinctCoordinates = (values: number[]): number[] => Array.from(new Set(
+        values.map((value) => Math.round(value * 10) / 10),
+      )).sort((left, right) => left - right);
+      const smallestGap = (values: number[], fallback: number): number => {
+        let gap = Number.POSITIVE_INFINITY;
+        for (let index = 1; index < values.length; index += 1) {
+          const candidate = values[index] - values[index - 1];
+          if (candidate > 1) gap = Math.min(gap, candidate);
+        }
+        return Number.isFinite(gap) ? gap : fallback;
+      };
+      const hostBounds = this.gameHost.getBoundingClientRect();
+      const xCoordinates = distinctCoordinates(cells.map(({ position }) => position.x));
+      const yCoordinates = distinctCoordinates(cells.map(({ position }) => position.y));
+      const xGap = smallestGap(xCoordinates, hostBounds.width / Math.max(1, stage.columns));
+      const yGap = smallestGap(yCoordinates, hostBounds.height / Math.max(1, stage.rows));
+      const imageCellWidth = Math.max(12, xGap + .8);
+      const imageCellHeight = Math.max(12, yGap + .8);
+      const circleSize = Math.max(16, Math.min(
+        58,
+        Math.min(xGap, yGap) * .68,
+        imageCellWidth - 4,
+        imageCellHeight - 4,
+      ));
+      const availableHeight = hostBounds.height > 0 ? hostBounds.height : window.innerHeight;
+      const rewardSize = Math.max(180, Math.min(
+        320,
+        window.innerWidth * .56,
+        availableHeight * .42,
+      ));
+      const rewardLeft = (window.innerWidth - rewardSize) * .5;
+      const rewardTop = (window.innerHeight - rewardSize) * .5;
+      const targetCellWidth = rewardSize / Math.max(1, stage.columns);
+      const targetCellHeight = rewardSize / Math.max(1, stage.rows);
+      const region = artworkStageRegion(run.stages.length, run.index);
+
+      layer = document.createElement('div');
+      layer.className = 'puzzle2-level-eleven-stage-completion';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.dataset.stageIndex = String(run.index);
+      const motionMosaic = document.createElement('span');
+      motionMosaic.className = 'puzzle2-level-eleven-stage-completion__motion';
+      const rewardCard = document.createElement('span');
+      rewardCard.className = 'puzzle2-level-eleven-stage-completion__card';
+      rewardCard.style.left = `${rewardLeft}px`;
+      rewardCard.style.top = `${rewardTop}px`;
+      rewardCard.style.width = `${rewardSize}px`;
+      rewardCard.style.height = `${rewardSize}px`;
+      const settledMosaic = document.createElement('span');
+      settledMosaic.className = 'puzzle2-level-eleven-stage-completion__mosaic';
+      settledMosaic.style.gridTemplateColumns = `repeat(${stage.columns}, minmax(0, 1fr))`;
+      settledMosaic.style.gridTemplateRows = `repeat(${stage.rows}, minmax(0, 1fr))`;
+      const picture = document.createElement('span');
+      picture.className = 'puzzle2-level-eleven-stage-completion__picture';
+      const pictureImage = document.createElement('img');
+      pictureImage.alt = '';
+      pictureImage.decoding = 'async';
+      pictureImage.draggable = false;
+      pictureImage.src = imagePath;
+      pictureImage.style.left = `${-region.column * rewardSize}px`;
+      pictureImage.style.top = `${-region.row * rewardSize}px`;
+      pictureImage.style.width = `${region.columns * rewardSize}px`;
+      pictureImage.style.height = `${region.rows * rewardSize}px`;
+      pictureImage.style.opacity = '0';
+      picture.append(pictureImage);
+      rewardCard.append(settledMosaic, picture);
+      layer.append(motionMosaic, rewardCard);
+
+      const pictureRevealTiles: Array<{
+        element: HTMLElement;
+        image: HTMLImageElement;
+        diagonal: number;
+      }> = [];
+      const animatedTiles: Array<{
+        element: HTMLElement;
+        number: HTMLElement;
+        boardTransform: string;
+        boardPeakTransform: string;
+        targetTransform: string;
+      }> = [];
+      cells.forEach(({ cell, pathIndex, position }) => {
+        const tileColor = puzzleArtworkColorForStageCell(
+          run.gameplayMode,
+          run.levelId as PuzzleArtworkLevelId,
+          run.index,
+          cell,
+          stage.columns,
+          stage.rows,
+        );
+        const color = levelThreeArtworkCssColor(tileColor);
+        const sourceLeft = position.x - circleSize * .5;
+        const sourceTop = position.y - circleSize * .5;
+        const boardLeft = position.x - imageCellWidth * .5;
+        const boardTop = position.y - imageCellHeight * .5;
+        const targetLeft = rewardLeft + cell.x * targetCellWidth;
+        const targetTop = rewardTop + cell.y * targetCellHeight;
+        const transformFor = (
+          left: number,
+          top: number,
+          width: number,
+          height: number,
+        ): string => (
+          `translate3d(${left}px, ${top}px, 0) scaleX(${width / circleSize}) scaleY(${height / circleSize})`
+        );
+        const startTransform = transformFor(sourceLeft, sourceTop, circleSize, circleSize);
+        const boardTransform = transformFor(
+          boardLeft,
+          boardTop,
+          imageCellWidth,
+          imageCellHeight,
+        );
+        const boardPeakTransform = transformFor(
+          boardLeft - imageCellWidth * .015,
+          boardTop - imageCellHeight * .015,
+          imageCellWidth * 1.03,
+          imageCellHeight * 1.03,
+        );
+        const targetTransform = transformFor(
+          targetLeft,
+          targetTop,
+          targetCellWidth + .35,
+          targetCellHeight + .35,
+        );
+        const tile = document.createElement('span');
+        tile.className = 'puzzle2-level-eleven-stage-completion__tile';
+        tile.style.width = `${circleSize}px`;
+        tile.style.height = `${circleSize}px`;
+        tile.style.backgroundColor = color;
+        tile.style.color = readableArtworkTextColor(tileColor);
+        tile.style.transform = startTransform;
+        const number = document.createElement('b');
+        number.textContent = String(numberOffset + pathIndex + 1);
+        number.style.fontSize = `${Math.max(10, circleSize * .38)}px`;
+        tile.append(number);
+        motionMosaic.append(tile);
+
+        const settledTile = document.createElement('i');
+        settledTile.style.gridColumnStart = String(cell.x + 1);
+        settledTile.style.gridRowStart = String(cell.y + 1);
+        settledTile.style.backgroundColor = color;
+        settledMosaic.append(settledTile);
+
+        const revealTile = document.createElement('span');
+        revealTile.className = 'puzzle2-level-eleven-stage-completion__picture-tile';
+        revealTile.style.left = `${cell.x * targetCellWidth}px`;
+        revealTile.style.top = `${cell.y * targetCellHeight}px`;
+        revealTile.style.width = `${targetCellWidth + .35}px`;
+        revealTile.style.height = `${targetCellHeight + .35}px`;
+        const revealTileImage = pictureImage.cloneNode(false) as HTMLImageElement;
+        revealTileImage.className = 'puzzle2-level-eleven-stage-completion__picture-tile-image';
+        revealTileImage.style.left = `${-(region.column * rewardSize + cell.x * targetCellWidth)}px`;
+        revealTileImage.style.top = `${-(region.row * rewardSize + cell.y * targetCellHeight)}px`;
+        revealTileImage.style.opacity = '0';
+        revealTile.append(revealTileImage);
+        picture.append(revealTile);
+        pictureRevealTiles.push({
+          element: revealTile,
+          image: revealTileImage,
+          diagonal: cell.x + cell.y,
+        });
+        animatedTiles.push({
+          element: tile,
+          number,
+          boardTransform,
+          boardPeakTransform,
+          targetTransform,
+        });
+      });
+
+      document.body.append(layer);
+      void layer.offsetWidth;
+      this.gameHost.classList.add(PUZZLE2_LEVEL_ELEVEN_COMPLETION_CLASS);
+      const shapeAnimations: Animation[] = [];
+      animatedTiles.forEach((tile) => {
+        shapeAnimations.push(tile.element.animate([
+          {
+            borderRadius: '50%',
+            boxShadow: 'inset 0 -2px 5px rgba(11,34,45,.14), 0 3px 8px rgba(33,62,73,.2)',
+          },
+          {
+            offset: .56,
+            borderRadius: '10%',
+            transform: tile.boardPeakTransform,
+          },
+          {
+            borderRadius: '0%',
+            boxShadow: 'none',
+            transform: tile.boardTransform,
+          },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_NODE_TO_TILE_MS,
+          easing: 'cubic-bezier(.2,.76,.22,1)',
+          fill: 'forwards',
+        }));
+        shapeAnimations.push(tile.number.animate([
+          { opacity: 1 },
+          { offset: .72, opacity: 0 },
+          { opacity: 0 },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_NODE_TO_TILE_MS,
+          easing: 'ease-out',
+          fill: 'forwards',
+        }));
+      });
+      await Promise.all(shapeAnimations.map((animation) => animation.finished.catch(() => undefined)));
+      animatedTiles.forEach((tile) => {
+        tile.element.style.borderRadius = '0';
+        tile.element.style.borderColor = 'transparent';
+        tile.element.style.boxShadow = 'none';
+        tile.element.style.transform = tile.boardTransform;
+        tile.number.remove();
+      });
+      shapeAnimations.forEach((animation) => animation.cancel());
+      await waitFor(PUZZLE2_LEVEL_ELEVEN_TILE_HOLD_MS);
+
+      const gatherAnimations = animatedTiles.map((tile) => tile.element.animate([
+        { transform: tile.boardTransform },
+        { transform: tile.targetTransform },
+      ], {
+        duration: PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS,
+        easing: 'cubic-bezier(.18,.72,.22,1)',
+        fill: 'forwards',
+      }));
+      await Promise.all(gatherAnimations.map((animation) => animation.finished.catch(() => undefined)));
+      rewardCard.style.opacity = '1';
+      motionMosaic.style.opacity = '0';
+      gatherAnimations.forEach((animation) => animation.cancel());
+      await waitFor(PUZZLE2_LEVEL_ELEVEN_MOSAIC_HOLD_MS);
+
+      await imageReady;
+      const loadedImage = preloadedArtworkImages.get(imagePath);
+      const imageAvailable = Boolean(
+        loadedImage?.complete
+        && loadedImage.naturalWidth > 0
+        && loadedImage.naturalHeight > 0
+      );
+      if (imageAvailable) {
+        const diagonalSpan = Math.max(1, stage.columns + stage.rows - 2);
+        const revealWaveDuration = Math.round(PUZZLE2_LEVEL_ELEVEN_IMAGE_REVEAL_MS * .5);
+        const revealTileDuration = Math.max(
+          1,
+          PUZZLE2_LEVEL_ELEVEN_IMAGE_REVEAL_MS - revealWaveDuration,
+        );
+        picture.style.opacity = '1';
+        picture.style.filter = 'none';
+        const revealAnimations: Animation[] = [settledMosaic.animate([
+          { opacity: 1, filter: 'blur(0)' },
+          { offset: .38, opacity: .92, filter: 'blur(1px)' },
+          { opacity: 0, filter: 'blur(5px)' },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_IMAGE_REVEAL_MS,
+          easing: 'cubic-bezier(.2,.68,.22,1)',
+          fill: 'forwards',
+        })];
+        pictureRevealTiles.forEach((tile) => {
+          const delay = Math.round(tile.diagonal / diagonalSpan * revealWaveDuration);
+          revealAnimations.push(tile.image.animate([
+            { opacity: 0, filter: 'blur(10px)' },
+            { offset: .46, opacity: .7, filter: 'blur(4px)' },
+            { opacity: 1, filter: 'blur(0)' },
+          ], {
+            duration: revealTileDuration,
+            delay,
+            easing: 'cubic-bezier(.2,.68,.22,1)',
+            fill: 'forwards',
+          }));
+        });
+        await Promise.all(revealAnimations.map((animation) => animation.finished.catch(() => undefined)));
+        settledMosaic.style.opacity = '0';
+        settledMosaic.style.filter = 'blur(5px)';
+        pictureImage.style.opacity = '1';
+        pictureRevealTiles.forEach((tile) => tile.element.remove());
+        picture.style.opacity = '1';
+        picture.style.filter = 'none';
+        revealAnimations.forEach((animation) => animation.cancel());
+      } else {
+        picture.remove();
+        await waitFor(PUZZLE2_LEVEL_ELEVEN_IMAGE_REVEAL_MS);
+      }
+      await waitFor(PUZZLE2_LEVEL_ELEVEN_IMAGE_HOLD_MS);
+
+      const targetElement = this.puzzleProgressFramePieces[run.index] ?? this.puzzleProgressFrame;
+      const target = targetElement.getBoundingClientRect();
+      const source = rewardCard.getBoundingClientRect();
+      if (
+        source.width > 0
+        && source.height > 0
+        && target.width > 0
+        && target.height > 0
+      ) {
+        const deltaX = target.left + target.width * .5 - (source.left + source.width * .5);
+        const deltaY = target.top + target.height * .5 - (source.top + source.height * .5);
+        const targetScale = Math.max(.01, Math.min(
+          target.width / source.width,
+          target.height / source.height,
+        ) * .9);
+        const landingTransform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale})`;
+        const flight = rewardCard.animate([
+          {
+            opacity: 1,
+            transform: 'translate3d(0, 0, 0) scale(1)',
+          },
+          {
+            offset: .48,
+            opacity: 1,
+            transform: `translate3d(${deltaX * .46}px, ${deltaY * .46 - 7}px, 0) scale(.72)`,
+          },
+          {
+            opacity: 1,
+            transform: landingTransform,
+          },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_IMAGE_FLIGHT_MS,
+          easing: 'cubic-bezier(.4,0,.2,1)',
+          fill: 'forwards',
+        });
+        await flight.finished.catch(() => undefined);
+        targetElement.classList.add(PUZZLE2_LEVEL_ELEVEN_LANDING_CLASS);
+        completeStage();
+        const landing = rewardCard.animate([
+          { opacity: 1, transform: landingTransform },
+          {
+            offset: .48,
+            opacity: 1,
+            transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale * 1.12})`,
+          },
+          { opacity: 0, transform: landingTransform },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_LANDING_MS,
+          easing: 'cubic-bezier(.2,.8,.24,1)',
+          fill: 'forwards',
+        });
+        await landing.finished.catch(() => undefined);
+      } else {
+        completeStage();
+        const fade = rewardCard.animate([
+          { opacity: 1 },
+          { opacity: 0 },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_LANDING_MS,
+          easing: 'ease-out',
+          fill: 'forwards',
+        });
+        await fade.finished.catch(() => undefined);
+      }
+    } catch {
+      completeStage();
+    } finally {
+      layer?.remove();
+      this.gameHost.classList.remove(PUZZLE2_LEVEL_ELEVEN_COMPLETION_CLASS);
+      completeStage();
+    }
+  }
+
   private async playStageArtworkImageFlight(
     overlay: HTMLElement,
     target: DOMRect,
@@ -5062,24 +6722,28 @@ class NumberConnectApp {
       || target.height <= 0
     ) return;
 
+    const startScale = Math.max(
+      .01,
+      Number.parseFloat(overlay.style.getPropertyValue('--puzzle2-stage-board-scale')) || 1,
+    );
     const deltaX = target.left + target.width * .5 - (source.left + source.width * .5);
     const deltaY = target.top + target.height * .5 - (source.top + source.height * .5);
     const targetScale = Math.max(.045, Math.min(
       target.width / source.width,
       target.height / source.height,
-    ) * .78);
+    ) * .78 * startScale);
     const duration = STAGE_ARTWORK_FLIGHT_DURATION_MS;
     overlay.classList.add('is-collecting');
     const flight = overlay.animate([
       {
         opacity: 1,
-        transform: 'translate3d(0, 0, 0) scale(1)',
+        transform: `translate3d(0, 0, 0) scale(${startScale})`,
         filter: 'saturate(1) brightness(1)',
       },
       {
         offset: .18,
         opacity: 1,
-        transform: 'translate3d(0, -8px, 0) scale(1.018)',
+        transform: `translate3d(0, -8px, 0) scale(${startScale * 1.018})`,
         filter: 'saturate(1.05) brightness(1.025)',
       },
       {
@@ -5135,6 +6799,14 @@ class NumberConnectApp {
       puzzleRun?.gameplayMode === 'puzzle2'
       && puzzleRun.levelId === 8
     );
+    const isPuzzle2LevelFourShrinkTransition = (
+      puzzleRun?.gameplayMode === 'puzzle2'
+      && puzzleRun.levelId === 4
+    );
+    const isPuzzle2LevelElevenTransition = (
+      puzzleRun?.gameplayMode === 'puzzle2'
+      && puzzleRun.levelId === 11
+    );
     const stageDefinitions = puzzleRun
       ? puzzleGameplayDefinition(puzzleRun.gameplayMode)!.stageDefinitions(puzzleRun.levelId)
       : artworkStageDefinitions(artworkRun!.levelId);
@@ -5148,7 +6820,28 @@ class NumberConnectApp {
       return;
     }
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if ((isPuzzle2RippleTransition || isPuzzle2MosaicTransition) && !reduceMotion) {
+    if (isPuzzle2LevelElevenTransition) {
+      if (reduceMotion) {
+        completeStage();
+        await waitFor(STAGE_ARTWORK_SETTLE_DURATION_MS);
+      } else {
+        await this.collectPuzzle2LevelElevenStageArtwork(
+          puzzleRun!,
+          stage,
+          imagePath,
+          numberOffset,
+        );
+      }
+      return;
+    }
+    if (
+      (
+        isPuzzle2LevelFourShrinkTransition
+        || isPuzzle2RippleTransition
+        || isPuzzle2MosaicTransition
+      )
+      && !reduceMotion
+    ) {
       await preloadArtworkImage(imagePath);
     }
     if (reduceMotion) {
@@ -5209,6 +6902,9 @@ class NumberConnectApp {
     const region = artworkStageRegion(run.stages.length, run.index);
     const overlayWidth = right - left;
     const overlayHeight = bottom - top;
+    const levelFourBoardScale = isPuzzle2LevelFourShrinkTransition
+      ? Math.max(.62, Math.min(.76, 238 / Math.max(overlayWidth, overlayHeight)))
+      : 1;
     const circleSize = Math.max(18, Math.min(
       58,
       cellGap * .68,
@@ -5220,7 +6916,9 @@ class NumberConnectApp {
     let maximumFlipDelay = 0;
     const overlay = document.createElement('div');
     overlay.className = 'artwork-stage-image-flight';
-    if (isPuzzle2RippleTransition) {
+    if (isPuzzle2LevelFourShrinkTransition) {
+      overlay.classList.add('artwork-stage-image-flight--puzzle2-shrink-reveal');
+    } else if (isPuzzle2RippleTransition) {
       overlay.classList.add('artwork-stage-image-flight--puzzle2-ripple');
     } else if (isPuzzle2FocusTransition) {
       overlay.classList.add('artwork-stage-image-flight--puzzle2-focus');
@@ -5234,6 +6932,11 @@ class NumberConnectApp {
     overlay.style.top = `${top}px`;
     overlay.style.width = `${overlayWidth}px`;
     overlay.style.height = `${overlayHeight}px`;
+    overlay.style.setProperty('--puzzle2-stage-board-scale', String(levelFourBoardScale));
+    overlay.style.setProperty(
+      '--puzzle2-stage-board-shrink-duration',
+      `${PUZZLE2_LEVEL_FOUR_BOARD_SHRINK_DURATION_MS}ms`,
+    );
     overlay.style.setProperty('--stage-tile-flip-duration', `${STAGE_ARTWORK_FORM_DURATION_MS}ms`);
     overlay.style.setProperty(
       '--puzzle2-stage-ripple-duration',
@@ -5325,31 +7028,40 @@ class NumberConnectApp {
     }
 
     document.body.append(overlay);
-    this.gameHost.classList.add('is-stage-artwork-revealing');
-    void overlay.offsetWidth;
-    overlay.classList.add('is-forming');
-    const companionFlight = (
-      artworkRun?.paletteCellIndex !== undefined
-      && artworkPaletteStageIndex(artworkRun.levelId) === artworkRun.index
-    )
-      ? this.playArtworkPaletteDiscoveryFlight(artworkRun, false)
-      : Promise.resolve();
-
-    const formationDuration = isPuzzle2RippleTransition
-      ? PUZZLE2_STAGE_RIPPLE_REVEAL_DURATION_MS
-      : maximumFlipDelay + (
-          isPuzzle2MosaicTransition
-            ? PUZZLE2_STAGE_MOSAIC_IMAGE_DELAY_MS + PUZZLE2_STAGE_MOSAIC_IMAGE_DURATION_MS
-            : isPuzzle2FocusTransition
-              ? PUZZLE2_STAGE_FOCUS_REVEAL_DURATION_MS
-              : STAGE_ARTWORK_FORM_DURATION_MS
-        );
-
     try {
-      await Promise.all([
-        waitFor(formationDuration),
-        companionFlight,
-      ]);
+      if (isPuzzle2LevelFourShrinkTransition) {
+        // The DOM copy owns the shrink-and-reveal handoff. Keeping Phaser
+        // masked avoids a second, hidden canvas transform and removes the
+        // one-frame hitch while the standard top-left tile wave plays.
+        this.gameHost.classList.add(PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS);
+        void overlay.offsetWidth;
+        overlay.classList.add('is-shrinking');
+      }
+      this.gameHost.classList.add('is-stage-artwork-revealing');
+      void overlay.offsetWidth;
+      overlay.classList.add('is-forming');
+      const companionFlight = (
+        artworkRun?.paletteCellIndex !== undefined
+        && artworkPaletteStageIndex(artworkRun.levelId) === artworkRun.index
+      )
+        ? this.playArtworkPaletteDiscoveryFlight(artworkRun, false)
+        : Promise.resolve();
+
+      const formationDuration = isPuzzle2RippleTransition
+        ? PUZZLE2_STAGE_RIPPLE_REVEAL_DURATION_MS
+        : maximumFlipDelay + (
+            isPuzzle2MosaicTransition
+              ? PUZZLE2_STAGE_MOSAIC_IMAGE_DELAY_MS + PUZZLE2_STAGE_MOSAIC_IMAGE_DURATION_MS
+              : isPuzzle2FocusTransition
+                ? PUZZLE2_STAGE_FOCUS_REVEAL_DURATION_MS
+                : STAGE_ARTWORK_FORM_DURATION_MS
+          );
+
+      await Promise.all([waitFor(formationDuration), companionFlight]);
+      if (isPuzzle2LevelFourShrinkTransition) {
+        // Commit the fully revealed final tile before collection starts.
+        await nextFrame();
+      }
       this.gameHost.classList.remove('is-stage-artwork-revealing');
       this.gameHost.classList.add('is-stage-artwork-collecting');
       await waitFor(STAGE_ARTWORK_HOLD_DURATION_MS);
@@ -5601,6 +7313,7 @@ class NumberConnectApp {
     );
     void reveal.offsetWidth;
     reveal.classList.add('is-active');
+    this.gameHost.classList.remove(PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS);
 
     await waitFor(
       reduceMotion
@@ -5756,6 +7469,8 @@ class NumberConnectApp {
 
     run.transitioning = true;
     run.index += 1;
+    run.chargeFillStageIndex = run.index;
+    run.chargeFillsInStage = 0;
     const next = run.stages[run.index];
     const definition = gameplay.stageDefinitions(run.levelId)[run.index];
     this.currentLevel = next;
@@ -5766,10 +7481,26 @@ class NumberConnectApp {
     this.resetPowerUps();
     this.setPowerUpMessage(`正在准备阶段 ${run.index + 1}/${run.stages.length}。`);
     this.renderPowerUps();
+    const unmaskLevelFourBoardAfterFirstFrame = (
+      run.gameplayMode === 'puzzle2'
+      && run.levelId === 4
+      && this.gameHost.classList.contains(PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS)
+    );
 
     try {
+      // Use the same top-left staggered drop as every other puzzle stage.
+      // The level-four canvas remains masked for only the first prepared frame,
+      // which prevents the completed board from flashing back without skipping
+      // any part of the new board's entrance animation.
       this.boardScene.setBoard(this.makeSession(next));
+      if (unmaskLevelFourBoardAfterFirstFrame) {
+        await nextFrame();
+        this.gameHost.classList.remove(PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS);
+      }
     } finally {
+      if (unmaskLevelFourBoardAfterFirstFrame) {
+        this.gameHost.classList.remove(PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS);
+      }
       if (this.puzzleStageRun === run) {
         run.transitioning = false;
         this.setPowerUpMessage();
@@ -5810,6 +7541,13 @@ class NumberConnectApp {
     const puzzleRun = this.puzzleStageRun;
     let artworkStageAnimated = false;
     let puzzleStageAnimated = false;
+    if (
+      puzzleRun?.gameplayMode === 'puzzle2'
+      && puzzleRun.levelId === PUZZLE2_LEVEL_TWELVE_ID
+    ) {
+      const stageCompletionFinished = await this.playPuzzle2Level12StageCompletion(puzzleRun);
+      if (!stageCompletionFinished || this.puzzleStageRun !== puzzleRun) return;
+    }
     if (artworkRun) {
       if (artworkRun.revealingArtworkStage) return;
       const levelOneOnePraiseMessage = artworkRun.levelId === LEVEL_ONE_ONE_LEVEL_ID

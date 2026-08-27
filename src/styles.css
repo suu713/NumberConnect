@@ -1889,6 +1889,12 @@ html[data-theme="night"] .lobby-coin-balance {
   --long-charge-vertical: 0;
   --long-charge-color: #70d7ff;
   --long-charge-edge-size: 5px;
+  --long-charge-near-glow: 8px;
+  --long-charge-far-glow: 19px;
+  --long-charge-release-edge-size: 13px;
+  --long-charge-release-peak-size: 17px;
+  --long-charge-release-near-glow: 8px;
+  --long-charge-release-far-glow: 19px;
   position: absolute;
   z-index: 24;
   inset: 3px;
@@ -1898,10 +1904,18 @@ html[data-theme="night"] .lobby-coin-balance {
   transition: opacity .16s ease, filter .1s ease;
 }
 .long-connection-charge.is-active { opacity: 1; }
+.long-connection-charge.is-cycle-fading {
+  animation: long-connection-charge-cycle-fade .62s cubic-bezier(.18,.7,.28,1) both;
+}
+.long-connection-charge.is-charge-full {
+  --long-charge-edge-size: var(--long-charge-release-edge-size);
+  --long-charge-near-glow: var(--long-charge-release-near-glow);
+  --long-charge-far-glow: var(--long-charge-release-far-glow);
+}
 .long-connection-charge.is-stage-complete {
-  --long-charge-edge-size: 13px;
-  filter: brightness(1.05) saturate(1.03);
-  animation: long-connection-charge-release .72s cubic-bezier(.16,.78,.22,1) both;
+  --long-charge-edge-size: var(--long-charge-release-edge-size);
+  --long-charge-near-glow: var(--long-charge-release-near-glow);
+  --long-charge-far-glow: var(--long-charge-release-far-glow);
 }
 .long-connection-charge-edge {
   position: absolute;
@@ -1917,7 +1931,9 @@ html[data-theme="night"] .lobby-coin-balance {
   height: var(--long-charge-edge-size);
   border-radius: 999px;
   background: currentColor;
-  box-shadow: 0 0 8px currentColor, 0 0 19px currentColor;
+  box-shadow:
+    0 0 var(--long-charge-near-glow) currentColor,
+    0 0 var(--long-charge-far-glow) currentColor;
   transform: scaleX(var(--long-charge-horizontal));
   transform-origin: center;
   will-change: transform, color;
@@ -1953,7 +1969,9 @@ html[data-theme="night"] .lobby-coin-balance {
   left: 0;
   border-radius: 999px;
   background: currentColor;
-  box-shadow: 0 0 8px currentColor, 0 0 19px currentColor;
+  box-shadow:
+    0 0 var(--long-charge-near-glow) currentColor,
+    0 0 var(--long-charge-far-glow) currentColor;
   will-change: transform, color;
   transition: transform .22s cubic-bezier(.2,.74,.28,1), color .12s ease;
 }
@@ -1969,6 +1987,12 @@ html[data-theme="night"] .lobby-coin-balance {
   transform: scaleY(var(--long-charge-vertical));
   transform-origin: bottom;
 }
+.long-connection-charge.is-stage-complete .long-connection-charge-edge--right::before,
+.long-connection-charge.is-stage-complete .long-connection-charge-edge--right::after,
+.long-connection-charge.is-stage-complete .long-connection-charge-edge--left::before,
+.long-connection-charge.is-stage-complete .long-connection-charge-edge--left::after {
+  animation: long-connection-charge-fill-vertical .72s cubic-bezier(.16,.78,.22,1) both;
+}
 .long-connection-charge.is-rollback {
   animation: long-connection-charge-rollback .42s ease-out both;
 }
@@ -1977,21 +2001,233 @@ html[data-theme="night"] .lobby-coin-balance {
   24% { filter: brightness(1.45); }
   100% { filter: brightness(1); }
 }
-@keyframes long-connection-charge-release {
-  0% { filter: brightness(1) saturate(1); }
-  20% { filter: brightness(1.12) saturate(1.06); }
-  48% { filter: brightness(1.07) saturate(1.04); }
-  100% { filter: brightness(1.05) saturate(1.03); }
+@keyframes long-connection-charge-cycle-fade {
+  0%, 30% { opacity: 1; transform: scale(1); }
+  68% { opacity: .62; transform: scale(.975); }
+  100% { opacity: 0; transform: scale(.93); }
 }
 @keyframes long-connection-charge-expand-horizontal {
-  0% { height: 5px; }
-  16% { height: 17px; }
-  38%, 100% { height: 13px; }
+  0% { height: 5px; transform: scaleX(var(--long-charge-horizontal)); }
+  16% { height: var(--long-charge-release-peak-size); transform: scaleX(1); }
+  38%, 100% { height: var(--long-charge-release-edge-size); transform: scaleX(1); }
 }
 @keyframes long-connection-charge-expand-vertical {
   0% { width: 5px; }
-  16% { width: 17px; }
-  38%, 100% { width: 13px; }
+  16% { width: var(--long-charge-release-peak-size); }
+  38%, 100% { width: var(--long-charge-release-edge-size); }
+}
+@keyframes long-connection-charge-fill-vertical {
+  0% { transform: scaleY(var(--long-charge-vertical)); }
+  16%, 100% { transform: scaleY(1); }
+}
+.long-connection-charge.is-puzzle2-level12 {
+  --level12-pulse-color: var(--long-charge-color);
+  --level12-environment-alpha: 0;
+  --level12-power-on-duration: 260ms;
+  --level12-power-on-peak-edge-size: 7px;
+  --level12-power-on-settled-edge-size: 5.6px;
+  --level12-power-on-start-horizontal: 1;
+  --level12-power-on-start-vertical: 1;
+  --level12-color-pulse-duration: 470ms;
+  --level12-error-duration: 200ms;
+  --level12-stage-complete-duration: 760ms;
+  isolation: isolate;
+}
+.long-connection-charge.is-puzzle2-level12::before,
+.long-connection-charge.is-puzzle2-level12::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.long-connection-charge.is-puzzle2-level12::after {
+  z-index: 0;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--long-charge-color) 44%, transparent);
+  border-radius: 8px;
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--long-charge-color) 9%, transparent);
+  opacity: .42;
+}
+.long-connection-charge.is-puzzle2-level12::before {
+  z-index: 1;
+  inset: -3px;
+  border-radius: 11px;
+  background:
+    radial-gradient(circle at 0 0, var(--level12-pulse-color), transparent 28%),
+    radial-gradient(circle at 100% 0, var(--level12-pulse-color), transparent 28%),
+    radial-gradient(circle at 100% 100%, var(--level12-pulse-color), transparent 28%),
+    radial-gradient(circle at 0 100%, var(--level12-pulse-color), transparent 28%);
+  box-shadow: inset 0 0 34px var(--level12-pulse-color);
+  opacity: 0;
+}
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge {
+  z-index: 2;
+}
+.long-connection-charge.is-puzzle2-level12.is-charge-full {
+  --long-charge-edge-size: var(--level12-power-on-settled-edge-size);
+  --long-charge-near-glow: 10px;
+  --long-charge-far-glow: 23px;
+}
+.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-power-on:not(.is-stage-complete):not(.is-puzzle2-level12-stage-ending) .long-connection-charge-edge {
+  animation: puzzle2-level12-charge-breathe 1.9s ease-in-out infinite;
+}
+.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-powering-on {
+  animation: puzzle2-level12-power-on-brightness var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+}
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--top,
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--bottom {
+  animation: puzzle2-level12-power-on-horizontal var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+}
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--right,
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--left {
+  animation: puzzle2-level12-power-on-vertical var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+}
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--right::before,
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--right::after,
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--left::before,
+.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--left::after {
+  animation: puzzle2-level12-power-on-fill-vertical var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+}
+.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-environment-pulse::before {
+  animation: puzzle2-level12-environment-pulse var(--level12-color-pulse-duration) cubic-bezier(.2,.72,.28,1) both;
+}
+.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-error {
+  animation: puzzle2-level12-charge-error var(--level12-error-duration) ease-out both;
+}
+.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending {
+  animation: puzzle2-level12-stage-ending var(--level12-stage-complete-duration) cubic-bezier(.18,.7,.26,1) both;
+}
+.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending::before {
+  animation: puzzle2-level12-stage-ending-ambient var(--level12-stage-complete-duration) ease-out both;
+}
+@keyframes puzzle2-level12-charge-breathe {
+  0%, 100% { filter: brightness(1.08); }
+  50% { filter: brightness(1.2); }
+}
+@keyframes puzzle2-level12-power-on-brightness {
+  0% { filter: brightness(1.08); }
+  46% { filter: brightness(1.58); }
+  100% { filter: brightness(1.18); }
+}
+@keyframes puzzle2-level12-power-on-horizontal {
+  0% {
+    height: 5px;
+    transform: scaleX(var(--level12-power-on-start-horizontal));
+  }
+  14% { transform: scaleX(1); }
+  46% { height: var(--level12-power-on-peak-edge-size); transform: scaleX(1); }
+  100% { height: var(--level12-power-on-settled-edge-size); transform: scaleX(1); }
+}
+@keyframes puzzle2-level12-power-on-vertical {
+  0% { width: 5px; }
+  46% { width: var(--level12-power-on-peak-edge-size); }
+  100% { width: var(--level12-power-on-settled-edge-size); }
+}
+@keyframes puzzle2-level12-power-on-fill-vertical {
+  0% { transform: scaleY(var(--level12-power-on-start-vertical)); }
+  14%, 100% { transform: scaleY(1); }
+}
+@keyframes puzzle2-level12-environment-pulse {
+  0% { opacity: 0; }
+  28% { opacity: var(--level12-environment-alpha); }
+  50% { opacity: calc(var(--level12-environment-alpha) * .86); }
+  100% { opacity: 0; }
+}
+@keyframes puzzle2-level12-charge-error {
+  0%, 100% { filter: brightness(1); }
+  42% { filter: brightness(.72); }
+}
+@keyframes puzzle2-level12-stage-ending {
+  0% { opacity: 1; filter: brightness(1.12); transform: scale(1); }
+  24% { opacity: 1; filter: brightness(1.55); transform: scale(1.012); }
+  58% { opacity: .92; filter: brightness(1.32); transform: scale(1.018); }
+  100% { opacity: 0; filter: brightness(1.08); transform: scale(1.022); }
+}
+@keyframes puzzle2-level12-stage-ending-ambient {
+  0% { opacity: 0; transform: scale(.96); }
+  28% { opacity: max(var(--level12-environment-alpha), .12); transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+.puzzle2-level12-charge-propagation,
+.puzzle2-level12-charge-particles {
+  position: fixed;
+  z-index: 9998;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+.puzzle2-level12-charge-propagation > i {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  border: 2px solid var(--level12-propagation-color);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--level12-propagation-color) 10%, transparent), transparent 58%);
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--level12-propagation-color) 28%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--level12-propagation-color) 18%, transparent);
+  opacity: 0;
+  transform: translate(-50%,-50%) scale(.04);
+  animation: puzzle2-level12-charge-propagation var(--level12-propagation-duration) ease-out both;
+}
+@keyframes puzzle2-level12-charge-propagation {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.04); }
+  18% { opacity: .2; }
+  72% { opacity: .1; }
+  100% { opacity: 0; transform: translate(-50%,-50%) scale(1); }
+}
+.puzzle2-level12-charge-particles > i {
+  position: absolute;
+  display: block;
+  color: var(--level12-particle-color);
+  font-style: normal;
+  line-height: 1;
+  opacity: 0;
+  transform: translate(-50%,-50%) scale(.4) rotate(0deg);
+  animation: puzzle2-level12-charge-particle var(--level12-particle-duration) cubic-bezier(.18,.68,.26,1) both;
+}
+.puzzle2-level12-charge-particle--star {
+  font-size: 11px;
+  text-shadow: 0 0 7px color-mix(in srgb, var(--level12-particle-color) 46%, white);
+}
+.puzzle2-level12-charge-particle--petal {
+  width: 6px;
+  height: 10px;
+  border-radius: 82% 18% 72% 28%;
+  background: var(--level12-particle-color);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--level12-particle-color) 42%, white);
+}
+.puzzle2-level12-charge-particle--glow {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--level12-particle-color) 78%, white);
+  box-shadow: 0 0 8px var(--level12-particle-color);
+}
+@keyframes puzzle2-level12-charge-particle {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.4) rotate(0deg); }
+  18% { opacity: .72; }
+  62% { opacity: .52; }
+  100% {
+    opacity: 0;
+    transform:
+      translate(-50%,-50%)
+      translate(var(--level12-particle-drift-x),var(--level12-particle-drift-y))
+      scale(.82)
+      rotate(var(--level12-particle-rotation));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-power-on .long-connection-charge-edge,
+  .long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge,
+  .long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge::before,
+  .long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge::after,
+  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-error,
+  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending,
+  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending::before {
+    animation: none;
+  }
+  .puzzle2-level12-charge-propagation,
+  .puzzle2-level12-charge-particles { display: none; }
 }
 .long-charge-completion-effect {
   position: absolute;
@@ -2001,19 +2237,159 @@ html[data-theme="night"] .lobby-coin-balance {
   pointer-events: none;
 }
 .long-charge-completion-effect--confetti,
+.long-charge-completion-effect--progressive-stage,
 .long-charge-completion-effect--soft-ripples-overlay,
 .long-charge-completion-effect--screen-tint,
-.long-charge-completion-effect--star-burst {
+.long-charge-completion-effect--star-burst,
+.long-charge-completion-effect--spiral-star-trails,
+.long-charge-completion-effect--petal-bloom {
   position: fixed;
   z-index: 10000;
 }
-.long-charge-completion-effect--screen-tint {
+.long-charge-cycle-collection {
+  position: fixed;
+  z-index: 10001;
+  overflow: hidden;
+  color: var(--long-charge-collection-color);
+  pointer-events: none;
+}
+.long-charge-cycle-collection-particle {
+  position: absolute;
+  display: block;
+  font-style: normal;
+  line-height: 1;
+  opacity: 0;
+  transform-origin: center;
+  animation-name: long-charge-cycle-collection-flight;
+  animation-timing-function: cubic-bezier(.2,.72,.22,1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+.long-charge-cycle-collection-particle--spark {
+  border-radius: 50%;
+  box-shadow: 0 0 8px currentColor;
+}
+.long-charge-cycle-collection-particle--star {
+  text-shadow:
+    0 0 5px currentColor,
+    0 2px 7px rgba(255,255,255,.76);
+}
+.long-charge-cycle-collection-particle--ribbon {
+  border-radius: 999px 3px 999px 3px;
+  box-shadow: 0 1px 5px rgba(255,255,255,.68);
+}
+.long-charge-cycle-collection-target {
+  width: 26px;
+  height: 26px;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--long-charge-collection-color);
+  font-size: 17px;
+  line-height: 1;
+  text-shadow: 0 0 8px var(--long-charge-collection-pale-color);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.45);
+  animation: long-charge-cycle-reward-pop var(--collection-arrival-duration) cubic-bezier(.18,.78,.24,1) var(--collection-arrival-delay) both;
+}
+.long-charge-cycle-collection-target::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: long-charge-cycle-reward-ring var(--collection-arrival-duration) ease-out var(--collection-arrival-delay) both;
+}
+@keyframes long-charge-cycle-collection-flight {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(0,0,0) rotate(var(--collection-start-rotation)) scale(.45);
+  }
+  9% {
+    opacity: .94;
+    transform: translate(-50%, -50%) translate3d(0,0,0) rotate(var(--collection-start-rotation)) scale(1);
+  }
+  38% {
+    opacity: .9;
+    transform: translate(-50%, -50%) translate3d(var(--collection-mid-x),var(--collection-mid-y),0) rotate(var(--collection-mid-rotation)) scale(.94);
+  }
+  74% {
+    opacity: .82;
+    transform: translate(-50%, -50%) translate3d(var(--collection-end-x),var(--collection-end-y),0) rotate(var(--collection-end-rotation)) scale(.68);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--collection-end-x),var(--collection-end-y),0) rotate(var(--collection-end-rotation)) scale(.18);
+  }
+}
+@keyframes long-charge-cycle-reward-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.45); }
+  40%, 72% { opacity: .88; transform: translate(-50%, -50%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(.84); }
+}
+@keyframes long-charge-cycle-reward-ring {
+  0% { opacity: 0; transform: scale(.42); }
+  36% { opacity: .58; }
+  100% { opacity: 0; transform: scale(1.68); }
+}
+.long-charge-progressive-ripple {
+  width: min(58%, 286px);
+  aspect-ratio: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  border: var(--long-charge-effect-line-size, 2.5px) solid var(--long-charge-effect-color);
+  border-radius: 50%;
+  box-shadow:
+    0 0 var(--long-charge-effect-glow-size, 20px) var(--long-charge-effect-pale-color),
+    inset 0 0 10px var(--long-charge-effect-pale-color);
+  opacity: 0;
+  animation-name: long-charge-soft-ripple;
+  animation-timing-function: cubic-bezier(.16,.68,.28,1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+.long-charge-progressive-star {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  font-style: normal;
+  line-height: 1;
+  text-shadow: 0 2px 9px var(--long-charge-effect-pale-color), 0 0 3px currentColor;
+  opacity: 0;
+  animation-name: long-charge-star-burst;
+  animation-timing-function: cubic-bezier(.14,.7,.25,1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+.long-charge-progressive-ribbon {
+  position: absolute;
+  display: block;
+  border-radius: 999px 3px 999px 3px;
+  box-shadow: 0 2px 5px rgba(73,84,102,.07);
+  opacity: 0;
+  transform-origin: center;
+  animation-name: long-charge-side-confetti-burst;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+.long-charge-completion-effect--screen-tint::before,
+.long-charge-completion-effect--with-screen-tint::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   background:
     radial-gradient(circle at 50% 48%, rgba(255,255,255,.9) 0 5%, rgba(255,255,255,.42) 25%, transparent 66%),
     linear-gradient(135deg, rgba(255,255,255,.22), transparent 44%, rgba(255,255,255,.18)),
-    var(--long-charge-effect-pale-color);
+    var(--long-charge-screen-tint-color, var(--long-charge-effect-pale-color));
   box-shadow: inset 0 0 70px rgba(255,255,255,.24);
-  animation: long-charge-screen-tint var(--long-charge-effect-duration) ease-out both;
+  opacity: 0;
+  animation: long-charge-screen-tint var(--long-charge-screen-tint-duration, var(--long-charge-effect-duration)) ease-out both;
 }
 .long-charge-completion-effect--confetti i {
   position: absolute;
@@ -2042,6 +2418,10 @@ html[data-theme="night"] .lobby-coin-balance {
 }
 .long-charge-completion-effect--confetti::before { left: -38px; }
 .long-charge-completion-effect--confetti::after { right: -38px; animation-delay: .05s; }
+.long-charge-completion-effect--confetti.long-charge-completion-effect--celebration-suppressed::before,
+.long-charge-completion-effect--confetti.long-charge-completion-effect--celebration-suppressed::after {
+  display: none;
+}
 .long-charge-completion-effect--soft-ripples i {
   width: min(58%, 256px);
   aspect-ratio: 1;
@@ -2049,9 +2429,9 @@ html[data-theme="night"] .lobby-coin-balance {
   top: 50%;
   left: 50%;
   display: block;
-  border: 2.5px solid var(--long-charge-effect-color);
+  border: var(--long-charge-effect-line-size, 2.5px) solid var(--long-charge-effect-color);
   border-radius: 50%;
-  box-shadow: 0 0 20px var(--long-charge-effect-pale-color), inset 0 0 10px var(--long-charge-effect-pale-color);
+  box-shadow: 0 0 var(--long-charge-effect-glow-size, 20px) var(--long-charge-effect-pale-color), inset 0 0 10px var(--long-charge-effect-pale-color);
   opacity: 0;
   animation-name: long-charge-soft-ripple;
   animation-timing-function: cubic-bezier(.16, .68, .28, 1);
@@ -2072,11 +2452,75 @@ html[data-theme="night"] .lobby-coin-balance {
   animation-fill-mode: both;
   will-change: transform, opacity;
 }
+.long-charge-spiral-ring {
+  width: min(54%, 268px);
+  aspect-ratio: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  border: 2px solid var(--long-charge-effect-color);
+  border-radius: 50%;
+  box-shadow:
+    0 0 16px var(--long-charge-effect-pale-color),
+    inset 0 0 9px var(--long-charge-effect-pale-color);
+  opacity: 0;
+  animation-name: long-charge-spiral-ring;
+  animation-timing-function: cubic-bezier(.18,.66,.24,1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+.long-charge-spiral-star {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  font-style: normal;
+  line-height: 1;
+  text-shadow: 0 1px 7px var(--long-charge-effect-pale-color);
+  opacity: 0;
+  animation-name: long-charge-spiral-star-trail;
+  animation-timing-function: cubic-bezier(.14,.62,.24,1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+.long-charge-petal-bloom-petal {
+  position: absolute;
+  display: block;
+  border-radius: 82% 18% 72% 28%;
+  box-shadow: 0 2px 7px var(--long-charge-effect-pale-color);
+  opacity: 0;
+  transform-origin: 50% 72%;
+  animation-name: long-charge-petal-bloom-flight;
+  animation-timing-function: cubic-bezier(.18,.58,.3,1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+.long-charge-petal-bloom-core {
+  width: 38px;
+  height: 38px;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--long-charge-effect-color);
+  font-size: 31px;
+  font-style: normal;
+  line-height: 1;
+  text-shadow:
+    0 0 7px var(--long-charge-effect-pale-color),
+    0 2px 4px rgba(72,61,93,.1);
+  opacity: 0;
+  transform-origin: center;
+  animation-name: long-charge-petal-bloom-core;
+  animation-timing-function: cubic-bezier(.18,.78,.26,1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
 @keyframes long-charge-screen-tint {
   0% { opacity: 0; }
-  12% { opacity: .52; }
-  28% { opacity: .42; }
-  56% { opacity: .24; }
+  12% { opacity: var(--long-charge-screen-tint-peak-alpha, .52); }
+  28% { opacity: var(--long-charge-screen-tint-middle-alpha, .42); }
+  56% { opacity: var(--long-charge-screen-tint-tail-alpha, .24); }
   100% { opacity: 0; }
 }
 @keyframes long-charge-side-confetti-burst {
@@ -2105,7 +2549,7 @@ html[data-theme="night"] .lobby-coin-balance {
 }
 @keyframes long-charge-soft-ripple {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
-  18% { opacity: .4; }
+  18% { opacity: var(--long-charge-effect-ripple-alpha, .4); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.68); }
 }
 @keyframes long-charge-star-burst {
@@ -2113,12 +2557,72 @@ html[data-theme="night"] .lobby-coin-balance {
     opacity: 0;
     transform: translate(-50%, -50%) rotate(var(--star-angle)) translateX(var(--star-start-distance)) rotate(var(--star-counter-angle)) scale(.5);
   }
-  22% { opacity: .98; }
-  72% { opacity: .8; }
+  22% { opacity: var(--long-charge-effect-star-peak-alpha, .98); }
+  72% { opacity: var(--long-charge-effect-star-tail-alpha, .8); }
   100% {
     opacity: 0;
     transform: translate(-50%, -50%) rotate(var(--star-angle)) translateX(var(--star-end-distance)) rotate(var(--star-counter-angle)) scale(1.12);
   }
+}
+@keyframes long-charge-spiral-ring {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.32); }
+  18% { opacity: .4; }
+  64% { opacity: .2; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.52); }
+}
+@keyframes long-charge-spiral-star-trail {
+  0% {
+    opacity: 0;
+    transform:
+      translate(-50%, -50%)
+      rotate(var(--spiral-start-angle))
+      translateX(12px)
+      rotate(var(--spiral-start-counter-angle))
+      scale(.34);
+  }
+  16% { opacity: .9; }
+  58% {
+    opacity: .94;
+    transform:
+      translate(-50%, -50%)
+      rotate(var(--spiral-middle-angle))
+      translateX(var(--spiral-middle-radius))
+      rotate(var(--spiral-middle-counter-angle))
+      scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform:
+      translate(-50%, -50%)
+      rotate(var(--spiral-end-angle))
+      translateX(var(--spiral-end-radius))
+      rotate(var(--spiral-end-counter-angle))
+      scale(.82);
+  }
+}
+@keyframes long-charge-petal-bloom-flight {
+  0% {
+    opacity: 0;
+    transform: translate(-50%,-50%) translate3d(0,0,0) rotate(var(--petal-start-rotation)) scale(.42);
+  }
+  12% {
+    opacity: .94;
+    transform: translate(-50%,-50%) translate3d(0,0,0) rotate(var(--petal-start-rotation)) scale(1);
+  }
+  48% {
+    opacity: .94;
+    transform: translate(-50%,-50%) translate3d(var(--petal-crest-x),var(--petal-crest-y),0) rotate(var(--petal-crest-rotation)) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%,-50%) translate3d(var(--petal-end-x),var(--petal-end-y),0) rotate(var(--petal-end-rotation)) scale(.72);
+  }
+}
+@keyframes long-charge-petal-bloom-core {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.35) rotate(-12deg); }
+  22% { opacity: .92; transform: translate(-50%,-50%) scale(1.12) rotate(4deg); }
+  56% { opacity: .82; transform: translate(-50%,-50%) scale(1) rotate(0); }
+  100% { opacity: 0; transform: translate(-50%,-50%) scale(.78) rotate(10deg); }
 }
 .default-lobby-tools .default-settings-button { align-self: auto; }
 .play-screen::after {
@@ -2168,6 +2672,10 @@ html[data-theme="night"] .lobby-coin-balance {
 }
 @media (prefers-reduced-motion: reduce) {
   .play-screen::after { transition: none; }
+  .long-connection-charge.is-cycle-fading {
+    opacity: 0;
+    animation: none;
+  }
   .long-connection-charge,
   .long-connection-charge.is-rollback,
   .long-connection-charge.is-stage-complete,
@@ -2175,12 +2683,33 @@ html[data-theme="night"] .lobby-coin-balance {
   .long-connection-charge.is-stage-complete .long-connection-charge-edge,
   .long-connection-charge-edge::before,
   .long-connection-charge-edge::after { transition: none; animation: none; }
-  .long-charge-completion-effect--screen-tint {
-    opacity: .12;
+  .long-connection-charge.is-stage-complete .long-connection-charge-edge::before,
+  .long-connection-charge.is-stage-complete .long-connection-charge-edge::after {
+    animation: none;
+  }
+  .long-charge-completion-effect--screen-tint::before,
+  .long-charge-completion-effect--with-screen-tint::before {
+    opacity: var(--long-charge-screen-tint-tail-alpha, .12);
     animation: none;
   }
   .long-charge-completion-effect--confetti i,
-  .long-charge-completion-effect--star-burst i { display: none; }
+  .long-charge-completion-effect--star-burst i,
+  .long-charge-spiral-star,
+  .long-charge-petal-bloom-petal,
+  .long-charge-progressive-star,
+  .long-charge-progressive-ribbon { display: none; }
+  .long-charge-petal-bloom-core {
+    opacity: .48;
+    transform: translate(-50%,-50%);
+    animation: none;
+  }
+  .long-charge-cycle-collection-particle { display: none; }
+  .long-charge-cycle-collection-target {
+    opacity: .5;
+    transform: translate(-50%, -50%);
+    animation: none;
+  }
+  .long-charge-cycle-collection-target::before { display: none; }
   .long-charge-completion-effect--confetti::before,
   .long-charge-completion-effect--confetti::after { display: none; }
   .long-charge-completion-effect--soft-ripples i {
@@ -2189,6 +2718,18 @@ html[data-theme="night"] .lobby-coin-balance {
     animation: none;
   }
   .long-charge-completion-effect--soft-ripples i + i { display: none; }
+  .long-charge-progressive-ripple {
+    opacity: .16;
+    transform: translate(-50%, -50%) scale(.86);
+    animation: none;
+  }
+  .long-charge-progressive-ripple + .long-charge-progressive-ripple { display: none; }
+  .long-charge-spiral-ring {
+    opacity: .15;
+    transform: translate(-50%, -50%) scale(.86);
+    animation: none;
+  }
+  .long-charge-spiral-ring + .long-charge-spiral-ring { display: none; }
   .level-one-collectible-toast.is-visible { opacity: 1; transform: none; animation: none; }
   .level-one-collectible-toast.is-leaving { opacity: 0; animation: none; }
 }
@@ -2281,14 +2822,6 @@ html[data-theme="night"] .lobby-coin-balance {
     0 0 11px var(--puzzle2-charge-progress-pale),
     inset 0 1px rgba(255,255,255,.48);
 }
-.level-progress-fill.is-charge-color-pulsing {
-  animation: puzzle2-progress-charge-color-sync .72s cubic-bezier(.18,.72,.22,1) both;
-}
-@keyframes puzzle2-progress-charge-color-sync {
-  0% { filter: brightness(1.55) saturate(.9); }
-  42% { filter: brightness(1.18) saturate(1.06); }
-  100% { filter: brightness(1) saturate(1); }
-}
 .level-progress-star {
   position: absolute;
   z-index: 1;
@@ -2334,6 +2867,7 @@ html[data-theme="night"] .lobby-coin-balance {
 .level-progress-track.is-puzzle-progress .level-progress-star.is-earned small { color: #645dcc; }
 .level-progress-track.is-puzzle2-progress .level-progress-star-glyph { display: block; }
 .level-progress-track.is-puzzle2-progress .level-progress-puzzle-icon { display: none; }
+.level-progress-track.is-charge-reward-progress .level-progress-star small { display: none; }
 
 .puzzle-progress-frame {
   position: absolute;
@@ -2409,7 +2943,6 @@ html[data-theme="night"] .lobby-coin-balance {
 
 @media (prefers-reduced-motion: reduce) {
   .level-progress-fill, .level-progress-star { transition: none; }
-  .level-progress-fill.is-charge-color-pulsing { animation: none; }
   .level-progress-star.is-earned { animation: none; }
   .puzzle-progress-frame-canvas i.is-filled { animation: none; }
 }
@@ -2662,6 +3195,112 @@ html[data-theme="night"] .lobby-coin-balance {
 .artwork-stage-image-flight.is-forming .artwork-stage-reveal-tile__inner { transform: rotateY(180deg); }
 .artwork-stage-image-flight.is-forming .artwork-stage-reveal-tile__back { clip-path: inset(0 round 0); }
 .artwork-stage-image-flight.is-collecting .artwork-stage-reveal-tile__inner { transition: none; }
+.puzzle2-level-eleven-stage-completion {
+  position: fixed;
+  z-index: 9998;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+.puzzle2-level-eleven-stage-completion__motion {
+  position: absolute;
+  inset: 0;
+  display: block;
+  will-change: opacity;
+}
+.puzzle2-level-eleven-stage-completion__tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(255,255,255,.76);
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: inset 0 -2px 5px rgba(11,34,45,.14), 0 3px 8px rgba(33,62,73,.2);
+  transform-origin: 0 0;
+  will-change: transform, border-radius, box-shadow;
+}
+.puzzle2-level-eleven-stage-completion__tile b {
+  font-weight: 950;
+  line-height: 1;
+  text-shadow: 0 2px 4px rgba(20,48,58,.34);
+  will-change: opacity;
+}
+.puzzle2-level-eleven-stage-completion__card {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  background: #dce8e7;
+  opacity: 0;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.puzzle2-level-eleven-stage-completion__mosaic,
+.puzzle2-level-eleven-stage-completion__picture {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  overflow: hidden;
+  will-change: opacity, filter;
+}
+.puzzle2-level-eleven-stage-completion__mosaic i {
+  min-width: 0;
+  min-height: 0;
+  display: block;
+}
+.puzzle2-level-eleven-stage-completion__picture {
+  opacity: 0;
+  filter: blur(5px);
+}
+.puzzle2-level-eleven-stage-completion__picture img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  user-select: none;
+}
+.puzzle2-level-eleven-stage-completion__picture-tile {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+}
+.puzzle2-level-eleven-stage-completion__picture-tile-image {
+  opacity: 0;
+  filter: blur(10px);
+  transform: translateZ(0);
+  will-change: opacity, filter;
+}
+.game-host.is-puzzle2-level-eleven-stage-completing canvas {
+  opacity: 0;
+  filter: none;
+  transition:
+    opacity 200ms ease,
+    filter 200ms ease,
+    transform var(--puzzle2-stage-board-shrink-duration,360ms) cubic-bezier(.2,.76,.22,1);
+}
+.puzzle-progress-frame-canvas i.is-filled.is-puzzle2-level-eleven-landing {
+  animation: none;
+}
+.artwork-stage-image-flight--puzzle2-shrink-reveal {
+  contain: paint;
+  will-change: transform;
+}
+.artwork-stage-image-flight--puzzle2-shrink-reveal.is-shrinking {
+  animation: puzzle2-stage-board-shrink
+    var(--puzzle2-stage-board-shrink-duration,780ms)
+    cubic-bezier(.2,.76,.22,1)
+    both;
+}
+@keyframes puzzle2-stage-board-shrink {
+  0% { transform: scale(1); }
+  100% { transform: scale(var(--puzzle2-stage-board-scale,.72)); }
+}
 .artwork-stage-image-flight--puzzle2-ripple {
   overflow: hidden;
   clip-path: circle(0% at 50% 50%);
@@ -2741,11 +3380,34 @@ html[data-theme="night"] .lobby-coin-balance {
   36% { opacity: .42; }
   100% { opacity: 1; transform: scale(1); filter: saturate(1) brightness(1); }
 }
-.game-host canvas { transition: opacity .26s ease, filter .26s ease; }
+.game-host canvas {
+  transform: scale(1);
+  transform-origin:
+    var(--puzzle2-stage-board-origin-x,50%)
+    var(--puzzle2-stage-board-origin-y,50%);
+  transition:
+    opacity .26s ease,
+    filter .26s ease,
+    transform var(--puzzle2-stage-board-shrink-duration,360ms) cubic-bezier(.2,.76,.22,1);
+}
 .game-host.is-stage-artwork-revealing canvas { opacity: 1; filter: none; }
 .game-host.is-stage-artwork-collecting canvas {
   opacity: 0;
   filter: none;
+}
+.game-host.is-puzzle2-stage-artwork-shrinking canvas,
+.game-host.is-puzzle2-stage-artwork-shrunk canvas {
+  transform: scale(var(--puzzle2-stage-board-scale,.72));
+}
+.game-host.is-puzzle2-stage-artwork-shrunk canvas {
+  visibility: hidden;
+}
+.game-host.is-puzzle2-stage-board-masked canvas {
+  visibility: hidden;
+  opacity: 0;
+}
+.game-host.is-stage-artwork-revealing.is-puzzle2-stage-artwork-shrunk canvas {
+  opacity: 0;
 }
 
 .board-stage-praise {

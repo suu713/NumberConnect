@@ -82,9 +82,59 @@ describe('puzzle 2 stages', () => {
     expect(levelEight[0]?.solutionPath).not.toBe(levelOne[0]?.solutionPath);
   });
 
+  it('adds independent level 9 and 10 campaigns with their own paths', () => {
+    const levelOne = createPuzzle2Stages(1);
+    const levelNine = createPuzzle2Stages(9);
+    const levelTen = createPuzzle2Stages(10);
+    const pathSignature = (stages: ReturnType<typeof createPuzzle2Stages>) => (
+      stages.map((stage) => stage.solutionPath.map(cellKey))
+    );
+
+    expect(puzzle2StageDefinitions(9)).toEqual(puzzle2StageDefinitions(1));
+    expect(puzzle2StageDefinitions(10)).toEqual(puzzle2StageDefinitions(1));
+    expect(puzzle2StageDefinitions(9)).not.toBe(puzzle2StageDefinitions(1));
+    expect(puzzle2StageDefinitions(10)).not.toBe(puzzle2StageDefinitions(1));
+    expect(puzzle2StageDefinitions(10)).not.toBe(puzzle2StageDefinitions(9));
+    expect(pathSignature(levelNine)).not.toEqual(pathSignature(levelOne));
+    expect(pathSignature(levelTen)).not.toEqual(pathSignature(levelOne));
+    expect(pathSignature(levelTen)).not.toEqual(pathSignature(levelNine));
+    expect(levelNine.every((stage) => stage.levelId === 9)).toBe(true);
+    expect(levelTen.every((stage) => stage.levelId === 10)).toBe(true);
+  });
+
+  it('copies level 7 into an independent level 11 campaign', () => {
+    const levelSeven = createPuzzle2Stages(7);
+    const levelEleven = createPuzzle2Stages(11);
+    const pathSignature = (stages: ReturnType<typeof createPuzzle2Stages>) => (
+      stages.map((stage) => stage.solutionPath.map(cellKey))
+    );
+
+    expect(puzzle2StageDefinitions(11)).toEqual(puzzle2StageDefinitions(7));
+    expect(puzzle2StageDefinitions(11)).not.toBe(puzzle2StageDefinitions(7));
+    expect(pathSignature(levelEleven)).toEqual(pathSignature(levelSeven));
+    expect(levelEleven.every((stage) => stage.levelId === 11)).toBe(true);
+    expect(levelEleven[0]).not.toBe(levelSeven[0]);
+    expect(levelEleven[0]?.solutionPath).not.toBe(levelSeven[0]?.solutionPath);
+  });
+
+  it('copies level 11 into an independent level 12 visual-validation campaign', () => {
+    const levelEleven = createPuzzle2Stages(11);
+    const levelTwelve = createPuzzle2Stages(12);
+    const pathSignature = (stages: ReturnType<typeof createPuzzle2Stages>) => (
+      stages.map((stage) => stage.solutionPath.map(cellKey))
+    );
+
+    expect(puzzle2StageDefinitions(12)).toEqual(puzzle2StageDefinitions(11));
+    expect(puzzle2StageDefinitions(12)).not.toBe(puzzle2StageDefinitions(11));
+    expect(pathSignature(levelTwelve)).toEqual(pathSignature(levelEleven));
+    expect(levelTwelve.every((stage) => stage.levelId === 12)).toBe(true);
+    expect(levelTwelve[0]).not.toBe(levelEleven[0]);
+    expect(levelTwelve[0]?.solutionPath).not.toBe(levelEleven[0]?.solutionPath);
+  });
+
   it('uses immediate question hints for the first two levels and staggered idle delays after that', () => {
     expect(Array.from({ length: PUZZLE2_LEVEL_COUNT }, (_, index) => (
       puzzle2QuestionHintDelayMs(index + 1)
-    ))).toEqual([0, 0, 1000, 2000, 3000, 2000, 0, 0]);
+    ))).toEqual([0, 0, 1000, 2000, 3000, 2000, 0, 0, 3000, 3000, 0, 0]);
   });
 });

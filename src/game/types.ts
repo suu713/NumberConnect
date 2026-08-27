@@ -1,3 +1,5 @@
+import type { Puzzle2Level12ChargeEmission } from './puzzle2Level12Charge';
+
 export enum BoardShape {
   Square = 0,
   Diamond = 1,
@@ -18,7 +20,7 @@ export type InputMode = typeof INPUT_MODES[number];
 export const GAMEPLAY_MODES = ['drawing', 'puzzle', 'puzzle2'] as const;
 export type GameplayMode = typeof GAMEPLAY_MODES[number];
 
-export type LongConnectionChargeBehavior = 'legacy' | 'stage-progress-persistent';
+export type LongConnectionChargeBehavior = 'legacy' | 'puzzle2-stage-capacity';
 
 export const isTouchPreviewSize = (value: unknown): value is TouchPreviewSize => (
   typeof value === 'string' && (TOUCH_PREVIEW_SIZES as readonly string[]).includes(value)
@@ -192,7 +194,10 @@ export interface LongConnectionChargeState {
   color: number;
   rolledBack: boolean;
   visible?: boolean;
-  stageCompleted?: boolean;
+  justFilled?: boolean;
+  cycleCompleted?: boolean;
+  fullWidth?: boolean;
+  level12Visual?: Puzzle2Level12ChargeEmission;
 }
 
 export interface BoardSessionInput {

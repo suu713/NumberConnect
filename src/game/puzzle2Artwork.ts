@@ -5,7 +5,7 @@ export const PUZZLE2_ARTWORK_COLOR_COUNT = (
 );
 
 export interface Puzzle2ArtworkDefinition {
-  levelId: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  levelId: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   imagePath: string;
   colors: readonly number[];
   columns: number;
@@ -158,6 +158,30 @@ const PUZZLE2_LEVEL_EIGHT_ARTWORK_COLORS = parseArtworkColors(`
   1b4402 2a5604 32580b 425c14 364323 4b5a0e 5e7304 4e590d 41332b 453e06
 `);
 
+// Levels 9 and 10 use local image copies and fresh palette arrays. They start
+// from two existing paintings, but neither level shares a mutable color array
+// or asset path with the source campaign.
+const PUZZLE2_LEVEL_NINE_ARTWORK_COLORS = [
+  ...PUZZLE2_BASE_ARTWORK_DEFINITIONS[1].colors,
+] as const;
+
+const PUZZLE2_LEVEL_TEN_ARTWORK_COLORS = [
+  ...PUZZLE2_BASE_ARTWORK_DEFINITIONS[2].colors,
+] as const;
+
+// Level 11 owns a palette snapshot equal to level 7. The image itself is
+// intentionally reused so this new level remains a pixel-perfect copy while
+// its completion presentation stays isolated in the runtime.
+const PUZZLE2_LEVEL_ELEVEN_ARTWORK_COLORS = [
+  ...PUZZLE2_LEVEL_SEVEN_ARTWORK_COLORS,
+] as const;
+
+// Level 12 reuses the established level 7 image while owning its palette
+// snapshot, so the charge experiment does not alter any earlier level data.
+const PUZZLE2_LEVEL_TWELVE_ARTWORK_COLORS = [
+  ...PUZZLE2_LEVEL_SEVEN_ARTWORK_COLORS,
+] as const;
+
 export const PUZZLE2_ARTWORK_DEFINITIONS: readonly Puzzle2ArtworkDefinition[] = [
   ...PUZZLE2_BASE_ARTWORK_DEFINITIONS,
   {
@@ -180,6 +204,34 @@ export const PUZZLE2_ARTWORK_DEFINITIONS: readonly Puzzle2ArtworkDefinition[] = 
     columns: PUZZLE2_ARTWORK_COLUMNS,
     rows: PUZZLE2_ARTWORK_ROWS,
     colors: PUZZLE2_LEVEL_EIGHT_ARTWORK_COLORS,
+  },
+  {
+    levelId: 9,
+    imagePath: './puzzle2/artwork/level-9.png',
+    columns: PUZZLE2_ARTWORK_COLUMNS,
+    rows: PUZZLE2_ARTWORK_ROWS,
+    colors: PUZZLE2_LEVEL_NINE_ARTWORK_COLORS,
+  },
+  {
+    levelId: 10,
+    imagePath: './puzzle2/artwork/level-10.png',
+    columns: PUZZLE2_ARTWORK_COLUMNS,
+    rows: PUZZLE2_ARTWORK_ROWS,
+    colors: PUZZLE2_LEVEL_TEN_ARTWORK_COLORS,
+  },
+  {
+    levelId: 11,
+    imagePath: './puzzle2/artwork/level-7.png',
+    columns: PUZZLE2_ARTWORK_COLUMNS,
+    rows: PUZZLE2_ARTWORK_ROWS,
+    colors: PUZZLE2_LEVEL_ELEVEN_ARTWORK_COLORS,
+  },
+  {
+    levelId: 12,
+    imagePath: './puzzle2/artwork/level-7.png',
+    columns: PUZZLE2_ARTWORK_COLUMNS,
+    rows: PUZZLE2_ARTWORK_ROWS,
+    colors: PUZZLE2_LEVEL_TWELVE_ARTWORK_COLORS,
   },
 ];
 
