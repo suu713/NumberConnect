@@ -2021,213 +2021,206 @@ html[data-theme="night"] .lobby-coin-balance {
   16%, 100% { transform: scaleY(1); }
 }
 .long-connection-charge.is-puzzle2-level12 {
-  --level12-pulse-color: var(--long-charge-color);
-  --level12-environment-alpha: 0;
-  --level12-power-on-duration: 260ms;
-  --level12-power-on-peak-edge-size: 7px;
-  --level12-power-on-settled-edge-size: 5.6px;
-  --level12-power-on-start-horizontal: 1;
-  --level12-power-on-start-vertical: 1;
-  --level12-color-pulse-duration: 470ms;
-  --level12-error-duration: 200ms;
-  --level12-stage-complete-duration: 760ms;
+  --level12-top-progress: 0;
+  --level12-right-progress: 0;
+  --level12-bottom-progress: 0;
+  --level12-left-progress: 0;
+  --level12-normal-border-width: 6px;
+  --level12-full-border-width: 8px;
+  --level12-border-width: var(--level12-normal-border-width);
+  --level12-full-width-duration: 350ms;
+  --level12-color-transition-duration: 500ms;
+  --level12-normal-saturation: .7;
+  --level12-full-saturation: .8;
+  --level12-current-saturation: var(--level12-normal-saturation);
+  --level12-inner-line-alpha: 0;
+  --level12-endpoint-size: 8px;
+  --level12-endpoint-white-mix: 8%;
+  --level12-error-duration: 180ms;
+  --level12-error-brightness: .93;
+  --level12-stage-complete-duration: 520ms;
   isolation: isolate;
+  filter: saturate(var(--level12-current-saturation));
+  transition:
+    opacity .16s ease,
+    color var(--level12-color-transition-duration) ease,
+    filter var(--level12-full-width-duration) ease-out;
 }
-.long-connection-charge.is-puzzle2-level12::before,
+.long-connection-charge.is-puzzle2-level12::before {
+  content: none;
+}
 .long-connection-charge.is-puzzle2-level12::after {
   content: "";
   position: absolute;
-  pointer-events: none;
-}
-.long-connection-charge.is-puzzle2-level12::after {
-  z-index: 0;
-  inset: 0;
-  border: 1px solid color-mix(in srgb, var(--long-charge-color) 44%, transparent);
-  border-radius: 8px;
-  box-shadow: inset 0 0 12px color-mix(in srgb, var(--long-charge-color) 9%, transparent);
-  opacity: .42;
-}
-.long-connection-charge.is-puzzle2-level12::before {
   z-index: 1;
-  inset: -3px;
-  border-radius: 11px;
-  background:
-    radial-gradient(circle at 0 0, var(--level12-pulse-color), transparent 28%),
-    radial-gradient(circle at 100% 0, var(--level12-pulse-color), transparent 28%),
-    radial-gradient(circle at 100% 100%, var(--level12-pulse-color), transparent 28%),
-    radial-gradient(circle at 0 100%, var(--level12-pulse-color), transparent 28%);
-  box-shadow: inset 0 0 34px var(--level12-pulse-color);
+  inset: calc(var(--level12-border-width) + 3px);
+  border: 1px solid currentColor;
+  border-radius: 5px;
   opacity: 0;
+  pointer-events: none;
+  transition:
+    inset var(--level12-full-width-duration) ease-out,
+    color var(--level12-color-transition-duration) ease,
+    opacity var(--level12-full-width-duration) ease-out;
+}
+.long-connection-charge.is-puzzle2-level12.is-charge-full {
+  --level12-border-width: var(--level12-full-border-width);
+  --level12-current-saturation: var(--level12-full-saturation);
+}
+.long-connection-charge.is-puzzle2-level12.is-charge-full::after {
+  opacity: var(--level12-inner-line-alpha);
 }
 .long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge {
   z-index: 2;
+  color: var(--long-charge-color);
+  opacity: .82;
+  border-radius: 999px;
+  box-shadow: none;
+  filter: none;
+  animation: none;
+  transition:
+    width var(--level12-full-width-duration) ease-out,
+    height var(--level12-full-width-duration) ease-out,
+    color var(--level12-color-transition-duration) ease;
 }
-.long-connection-charge.is-puzzle2-level12.is-charge-full {
-  --long-charge-edge-size: var(--level12-power-on-settled-edge-size);
-  --long-charge-near-glow: 10px;
-  --long-charge-far-glow: 23px;
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--top,
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--bottom {
+  height: var(--level12-border-width);
+  background: currentColor;
 }
-.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-power-on:not(.is-stage-complete):not(.is-puzzle2-level12-stage-ending) .long-connection-charge-edge {
-  animation: puzzle2-level12-charge-breathe 1.9s ease-in-out infinite;
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--top {
+  transform: scaleX(var(--level12-top-progress));
+  transform-origin: left center;
 }
-.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-powering-on {
-  animation: puzzle2-level12-power-on-brightness var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--bottom {
+  transform: scaleX(var(--level12-bottom-progress));
+  transform-origin: right center;
 }
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--top,
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--bottom {
-  animation: puzzle2-level12-power-on-horizontal var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--right,
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--left {
+  width: var(--level12-border-width);
+  background: currentColor;
 }
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--right,
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--left {
-  animation: puzzle2-level12-power-on-vertical var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--right {
+  transform: scaleY(var(--level12-right-progress));
+  transform-origin: center top;
 }
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--right::before,
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--right::after,
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--left::before,
-.long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge--left::after {
-  animation: puzzle2-level12-power-on-fill-vertical var(--level12-power-on-duration) cubic-bezier(.18,.74,.24,1) both;
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--left {
+  transform: scaleY(var(--level12-left-progress));
+  transform-origin: center bottom;
 }
-.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-environment-pulse::before {
-  animation: puzzle2-level12-environment-pulse var(--level12-color-pulse-duration) cubic-bezier(.2,.72,.28,1) both;
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--right::before,
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--right::after,
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--left::before,
+.long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge--left::after {
+  content: none;
+}
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="3"] .long-connection-charge-edge--top,
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="4"] .long-connection-charge-edge--top {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, currentColor 88%, black),
+    currentColor 48%,
+    color-mix(in srgb, currentColor 92%, white)
+  );
+}
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="3"] .long-connection-charge-edge--right,
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="4"] .long-connection-charge-edge--right {
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, currentColor 92%, white),
+    currentColor 52%,
+    color-mix(in srgb, currentColor 88%, black)
+  );
+}
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="3"] .long-connection-charge-edge--bottom,
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="4"] .long-connection-charge-edge--bottom {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, currentColor 92%, white),
+    currentColor 52%,
+    color-mix(in srgb, currentColor 88%, black)
+  );
+}
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="3"] .long-connection-charge-edge--left,
+.long-connection-charge.is-puzzle2-level12[data-level12-stage="4"] .long-connection-charge-edge--left {
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, currentColor 88%, black),
+    currentColor 48%,
+    color-mix(in srgb, currentColor 92%, white)
+  );
+}
+.puzzle2-level12-charge-endpoint {
+  width: var(--level12-endpoint-size);
+  height: var(--level12-endpoint-size);
+  position: absolute;
+  z-index: 3;
+  display: block;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    currentColor,
+    white var(--level12-endpoint-white-mix)
+  );
+  box-shadow: none;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition:
+    color var(--level12-color-transition-duration) ease,
+    opacity .12s ease;
+  will-change: left, top;
+}
+.puzzle2-level12-charge-endpoint.is-visible {
+  opacity: .9;
 }
 .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-error {
-  animation: puzzle2-level12-charge-error var(--level12-error-duration) ease-out both;
+  animation: puzzle2-level12-quiet-error var(--level12-error-duration) ease-out both;
 }
 .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending {
-  animation: puzzle2-level12-stage-ending var(--level12-stage-complete-duration) cubic-bezier(.18,.7,.26,1) both;
+  animation: puzzle2-level12-quiet-stage-ending
+    var(--level12-stage-complete-duration)
+    ease-out
+    both;
 }
-.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending::before {
-  animation: puzzle2-level12-stage-ending-ambient var(--level12-stage-complete-duration) ease-out both;
+.long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending
+.puzzle2-level12-charge-endpoint {
+  opacity: 0;
 }
-@keyframes puzzle2-level12-charge-breathe {
-  0%, 100% { filter: brightness(1.08); }
-  50% { filter: brightness(1.2); }
-}
-@keyframes puzzle2-level12-power-on-brightness {
-  0% { filter: brightness(1.08); }
-  46% { filter: brightness(1.58); }
-  100% { filter: brightness(1.18); }
-}
-@keyframes puzzle2-level12-power-on-horizontal {
-  0% {
-    height: 5px;
-    transform: scaleX(var(--level12-power-on-start-horizontal));
+@keyframes puzzle2-level12-quiet-error {
+  0%, 100% {
+    filter:
+      saturate(var(--level12-current-saturation))
+      brightness(1);
   }
-  14% { transform: scaleX(1); }
-  46% { height: var(--level12-power-on-peak-edge-size); transform: scaleX(1); }
-  100% { height: var(--level12-power-on-settled-edge-size); transform: scaleX(1); }
+  50% {
+    filter:
+      saturate(var(--level12-current-saturation))
+      brightness(var(--level12-error-brightness));
+  }
 }
-@keyframes puzzle2-level12-power-on-vertical {
-  0% { width: 5px; }
-  46% { width: var(--level12-power-on-peak-edge-size); }
-  100% { width: var(--level12-power-on-settled-edge-size); }
-}
-@keyframes puzzle2-level12-power-on-fill-vertical {
-  0% { transform: scaleY(var(--level12-power-on-start-vertical)); }
-  14%, 100% { transform: scaleY(1); }
-}
-@keyframes puzzle2-level12-environment-pulse {
-  0% { opacity: 0; }
-  28% { opacity: var(--level12-environment-alpha); }
-  50% { opacity: calc(var(--level12-environment-alpha) * .86); }
-  100% { opacity: 0; }
-}
-@keyframes puzzle2-level12-charge-error {
-  0%, 100% { filter: brightness(1); }
-  42% { filter: brightness(.72); }
-}
-@keyframes puzzle2-level12-stage-ending {
-  0% { opacity: 1; filter: brightness(1.12); transform: scale(1); }
-  24% { opacity: 1; filter: brightness(1.55); transform: scale(1.012); }
-  58% { opacity: .92; filter: brightness(1.32); transform: scale(1.018); }
-  100% { opacity: 0; filter: brightness(1.08); transform: scale(1.022); }
-}
-@keyframes puzzle2-level12-stage-ending-ambient {
-  0% { opacity: 0; transform: scale(.96); }
-  28% { opacity: max(var(--level12-environment-alpha), .12); transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.08); }
-}
-.puzzle2-level12-charge-propagation,
-.puzzle2-level12-charge-particles {
-  position: fixed;
-  z-index: 9998;
-  display: block;
-  overflow: hidden;
-  pointer-events: none;
-}
-.puzzle2-level12-charge-propagation > i {
-  position: absolute;
-  display: block;
-  box-sizing: border-box;
-  border: 2px solid var(--level12-propagation-color);
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--level12-propagation-color) 10%, transparent), transparent 58%);
-  box-shadow:
-    0 0 18px color-mix(in srgb, var(--level12-propagation-color) 28%, transparent),
-    inset 0 0 18px color-mix(in srgb, var(--level12-propagation-color) 18%, transparent);
-  opacity: 0;
-  transform: translate(-50%,-50%) scale(.04);
-  animation: puzzle2-level12-charge-propagation var(--level12-propagation-duration) ease-out both;
-}
-@keyframes puzzle2-level12-charge-propagation {
-  0% { opacity: 0; transform: translate(-50%,-50%) scale(.04); }
-  18% { opacity: .2; }
-  72% { opacity: .1; }
-  100% { opacity: 0; transform: translate(-50%,-50%) scale(1); }
-}
-.puzzle2-level12-charge-particles > i {
-  position: absolute;
-  display: block;
-  color: var(--level12-particle-color);
-  font-style: normal;
-  line-height: 1;
-  opacity: 0;
-  transform: translate(-50%,-50%) scale(.4) rotate(0deg);
-  animation: puzzle2-level12-charge-particle var(--level12-particle-duration) cubic-bezier(.18,.68,.26,1) both;
-}
-.puzzle2-level12-charge-particle--star {
-  font-size: 11px;
-  text-shadow: 0 0 7px color-mix(in srgb, var(--level12-particle-color) 46%, white);
-}
-.puzzle2-level12-charge-particle--petal {
-  width: 6px;
-  height: 10px;
-  border-radius: 82% 18% 72% 28%;
-  background: var(--level12-particle-color);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--level12-particle-color) 42%, white);
-}
-.puzzle2-level12-charge-particle--glow {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--level12-particle-color) 78%, white);
-  box-shadow: 0 0 8px var(--level12-particle-color);
-}
-@keyframes puzzle2-level12-charge-particle {
-  0% { opacity: 0; transform: translate(-50%,-50%) scale(.4) rotate(0deg); }
-  18% { opacity: .72; }
-  62% { opacity: .52; }
+@keyframes puzzle2-level12-quiet-stage-ending {
+  0%, 23% {
+    opacity: 1;
+    filter: saturate(var(--level12-current-saturation));
+  }
   100% {
     opacity: 0;
-    transform:
-      translate(-50%,-50%)
-      translate(var(--level12-particle-drift-x),var(--level12-particle-drift-y))
-      scale(.82)
-      rotate(var(--level12-particle-rotation));
+    filter: saturate(.76);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-power-on .long-connection-charge-edge,
-  .long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge,
-  .long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge::before,
-  .long-connection-charge.is-puzzle2-level12.is-stage-complete .long-connection-charge-edge::after,
+  .long-connection-charge.is-puzzle2-level12,
+  .long-connection-charge.is-puzzle2-level12::after,
+  .long-connection-charge.is-puzzle2-level12 .long-connection-charge-edge,
+  .puzzle2-level12-charge-endpoint {
+    transition: none;
+  }
   .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-error,
-  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending,
-  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending::before {
+  .long-connection-charge.is-puzzle2-level12.is-puzzle2-level12-stage-ending {
     animation: none;
   }
-  .puzzle2-level12-charge-propagation,
-  .puzzle2-level12-charge-particles { display: none; }
 }
 .long-charge-completion-effect {
   position: absolute;

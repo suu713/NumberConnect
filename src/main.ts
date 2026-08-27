@@ -164,6 +164,8 @@ import {
 import {
   PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG,
   PUZZLE2_LEVEL_TWELVE_ID,
+  puzzle2Level12EdgeProgress,
+  puzzle2Level12EndpointPosition,
   puzzle2Level12StageVisualSettings,
 } from './game/puzzle2Level12Charge';
 import { puzzle2StageChestProgressForLevel } from './game/puzzle2StageChest';
@@ -1404,15 +1406,13 @@ class NumberConnectApp {
   private longConnectionChargeEffectTimer?: number;
   private puzzle2Level12StageKey?: string;
   private puzzle2Level12BaseColor?: number;
-  private puzzle2Level12LastColor?: number;
-  private puzzle2Level12PowerOnTimer?: number;
-  private puzzle2Level12AmbientTimer?: number;
   private puzzle2Level12ErrorTimer?: number;
   private puzzle2Level12StageCompletionTimer?: number;
   private puzzle2Level12StageCompletionResolve?: (completed: boolean) => void;
-  private readonly puzzle2Level12TransientElements = new Set<HTMLElement>();
-  private readonly puzzle2Level12TransientTimers = new Set<number>();
-  private readonly puzzle2Level12ColorAnimations = new Map<HTMLElement, Animation>();
+  private puzzle2Level12Endpoint?: HTMLElement;
+  private puzzle2Level12ProgressAnimationFrame?: number;
+  private puzzle2Level12DisplayedProgress = 0;
+  private puzzle2Level12TargetProgress = 0;
   private solutionRevealed = false;
   private activePowerUp?: PowerUpId;
   private animatingPowerUp?: PowerUpId;
@@ -1702,32 +1702,77 @@ class NumberConnectApp {
     this.longConnectionCharge.classList.add('is-rollback');
   }
 
-  private puzzle2Level12ChargeEdges(): HTMLElement[] {
-    return Array.from(
-      this.longConnectionCharge.querySelectorAll<HTMLElement>('.long-connection-charge-edge'),
-    );
+  private ensurePuzzle2Level12Endpoint(): HTMLElement {
+    if (this.puzzle2Level12Endpoint) return this.puzzle2Level12Endpoint;
+    const endpoint = document.createElement('i');
+    endpoint.className = 'puzzle2-level12-charge-endpoint';
+    endpoint.setAttribute('aria-hidden', 'true');
+    this.longConnectionCharge.append(endpoint);
+    this.puzzle2Level12Endpoint = endpoint;
+    return endpoint;
   }
 
-  private stopPuzzle2Level12ColorPulse(): void {
-    this.puzzle2Level12ColorAnimations.forEach((animation) => animation.cancel());
-    this.puzzle2Level12ColorAnimations.clear();
+  private applyPuzzle2Level12Progress(progressValue: number): void {
+    const progress = Number.isFinite(progressValue)
+      ? Math.max(0, Math.min(1, progressValue))
+      : 0;
+    const edges = puzzle2Level12EdgeProgress(progress);
+    this.puzzle2Level12DisplayedProgress = progress;
+    this.longConnectionCharge.style.setProperty('--level12-top-progress', String(edges.top));
+    this.longConnectionCharge.style.setProperty('--level12-right-progress', String(edges.right));
+    this.longConnectionCharge.style.setProperty('--level12-bottom-progress', String(edges.bottom));
+    this.longConnectionCharge.style.setProperty('--level12-left-progress', String(edges.left));
+    this.longConnectionCharge.dataset.level12Progress = progress.toFixed(3);
+
+    if (progress <= 0 || progress >= 1) {
+      this.puzzle2Level12Endpoint?.classList.remove('is-visible');
+      return;
+    }
+    const endpoint = this.ensurePuzzle2Level12Endpoint();
+    const position = puzzle2Level12EndpointPosition(progress, 1, 1);
+    endpoint.style.left = `${position.x * 100}%`;
+    endpoint.style.top = `${position.y * 100}%`;
+    endpoint.classList.add('is-visible');
   }
 
-  private clearPuzzle2Level12TransientEffects(): void {
-    this.puzzle2Level12TransientTimers.forEach((timer) => window.clearTimeout(timer));
-    this.puzzle2Level12TransientTimers.clear();
-    this.puzzle2Level12TransientElements.forEach((element) => element.remove());
-    this.puzzle2Level12TransientElements.clear();
+  private cancelPuzzle2Level12ProgressAnimation(): void {
+    if (this.puzzle2Level12ProgressAnimationFrame === undefined) return;
+    window.cancelAnimationFrame(this.puzzle2Level12ProgressAnimationFrame);
+    this.puzzle2Level12ProgressAnimationFrame = undefined;
   }
 
-  private trackPuzzle2Level12Transient(element: HTMLElement, durationMs: number): void {
-    this.puzzle2Level12TransientElements.add(element);
-    const timer = window.setTimeout(() => {
-      this.puzzle2Level12TransientTimers.delete(timer);
-      this.puzzle2Level12TransientElements.delete(element);
-      element.remove();
-    }, Math.max(0, durationMs));
-    this.puzzle2Level12TransientTimers.add(timer);
+  private setPuzzle2Level12Progress(progressValue: number, immediate = false): void {
+    const target = Number.isFinite(progressValue)
+      ? Math.max(0, Math.min(1, progressValue))
+      : 0;
+    if (!immediate && target === this.puzzle2Level12TargetProgress) return;
+
+    this.cancelPuzzle2Level12ProgressAnimation();
+    this.puzzle2Level12TargetProgress = target;
+    if (
+      immediate
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      || Math.abs(target - this.puzzle2Level12DisplayedProgress) < .001
+    ) {
+      this.applyPuzzle2Level12Progress(target);
+      return;
+    }
+
+    const start = this.puzzle2Level12DisplayedProgress;
+    const startTime = performance.now();
+    const duration = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.chargeMoveDurationMs;
+    const tick = (now: number): void => {
+      const elapsed = Math.max(0, now - startTime);
+      const linearProgress = Math.min(1, elapsed / duration);
+      const easedProgress = 1 - (1 - linearProgress) ** 3;
+      this.applyPuzzle2Level12Progress(start + (target - start) * easedProgress);
+      if (linearProgress < 1) {
+        this.puzzle2Level12ProgressAnimationFrame = window.requestAnimationFrame(tick);
+      } else {
+        this.puzzle2Level12ProgressAnimationFrame = undefined;
+      }
+    };
+    this.puzzle2Level12ProgressAnimationFrame = window.requestAnimationFrame(tick);
   }
 
   private resetPuzzle2Level12ChargeVisuals(force = false): void {
@@ -1742,14 +1787,6 @@ class NumberConnectApp {
       window.clearTimeout(this.longConnectionChargeCompletionTimer);
       this.longConnectionChargeCompletionTimer = undefined;
     }
-    if (this.puzzle2Level12PowerOnTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
-      this.puzzle2Level12PowerOnTimer = undefined;
-    }
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-      this.puzzle2Level12AmbientTimer = undefined;
-    }
     if (this.puzzle2Level12ErrorTimer !== undefined) {
       window.clearTimeout(this.puzzle2Level12ErrorTimer);
       this.puzzle2Level12ErrorTimer = undefined;
@@ -1763,8 +1800,9 @@ class NumberConnectApp {
     stageCompletionResolve?.(false);
 
     this.pendingLongConnectionChargeState = undefined;
-    this.stopPuzzle2Level12ColorPulse();
-    this.clearPuzzle2Level12TransientEffects();
+    this.cancelPuzzle2Level12ProgressAnimation();
+    this.puzzle2Level12Endpoint?.remove();
+    this.puzzle2Level12Endpoint = undefined;
     this.clearLongConnectionChargeEffect();
     this.longConnectionCharge.classList.remove(
       'is-active',
@@ -1773,293 +1811,116 @@ class NumberConnectApp {
       'is-stage-complete',
       'is-rollback',
       'is-puzzle2-level12',
-      'is-puzzle2-level12-power-on',
-      'is-puzzle2-level12-powering-on',
-      'is-puzzle2-level12-environment-pulse',
+      'is-puzzle2-level12-full',
       'is-puzzle2-level12-error',
       'is-puzzle2-level12-stage-ending',
     );
     delete this.longConnectionCharge.dataset.level12Stage;
     delete this.longConnectionCharge.dataset.level12State;
     delete this.longConnectionCharge.dataset.level12ChargeCount;
-    this.longConnectionCharge.style.removeProperty('--level12-pulse-color');
-    this.longConnectionCharge.style.removeProperty('--level12-environment-alpha');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-duration');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-peak-edge-size');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-settled-edge-size');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-start-horizontal');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-start-vertical');
-    this.longConnectionCharge.style.removeProperty('--level12-color-pulse-duration');
-    this.longConnectionCharge.style.removeProperty('--level12-error-duration');
-    this.longConnectionCharge.style.removeProperty('--level12-stage-complete-duration');
+    delete this.longConnectionCharge.dataset.level12Progress;
+    [
+      '--level12-top-progress',
+      '--level12-right-progress',
+      '--level12-bottom-progress',
+      '--level12-left-progress',
+      '--level12-normal-border-width',
+      '--level12-full-border-width',
+      '--level12-full-width-duration',
+      '--level12-color-transition-duration',
+      '--level12-normal-saturation',
+      '--level12-full-saturation',
+      '--level12-inner-line-alpha',
+      '--level12-endpoint-size',
+      '--level12-endpoint-white-mix',
+      '--level12-error-duration',
+      '--level12-error-brightness',
+      '--level12-stage-complete-duration',
+    ].forEach((property) => this.longConnectionCharge.style.removeProperty(property));
     this.puzzle2Level12StageKey = undefined;
     this.puzzle2Level12BaseColor = undefined;
-    this.puzzle2Level12LastColor = undefined;
+    this.puzzle2Level12DisplayedProgress = 0;
+    this.puzzle2Level12TargetProgress = 0;
   }
 
   private configurePuzzle2Level12Charge(
     state: LongConnectionChargeState,
     context: PuzzleChargeCompletionContext,
-  ): void {
+  ): boolean {
     const stageKey = `${context.levelId}:${context.stageIndex}`;
-    if (this.puzzle2Level12StageKey !== stageKey) {
+    const stageChanged = this.puzzle2Level12StageKey !== stageKey;
+    if (stageChanged) {
       this.resetPuzzle2Level12ChargeVisuals(true);
       this.puzzle2Level12StageKey = stageKey;
       this.puzzle2Level12BaseColor = state.color;
-      this.puzzle2Level12LastColor = state.color;
     }
 
     const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
     const stageVisuals = puzzle2Level12StageVisualSettings(context.stageIndex);
-    const powerOnDuration = config.powerOnExpandMs + config.powerOnSettleMs;
-    const colorPulseDuration = (
-      config.colorPulseInMs + config.colorPulseHoldMs + config.colorPulseOutMs
-    );
     this.longConnectionCharge.classList.add('is-puzzle2-level12');
     this.longConnectionCharge.dataset.level12Stage = String(context.stageIndex + 1);
     this.longConnectionCharge.style.setProperty(
-      '--level12-environment-alpha',
-      String(stageVisuals.environmentAlpha),
+      '--level12-normal-border-width',
+      `${config.normalBorderWidthPx}px`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-power-on-duration',
-      `${powerOnDuration}ms`,
+      '--level12-full-border-width',
+      `${stageVisuals.fullBorderWidthPx}px`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-power-on-peak-edge-size',
-      `${5 * config.powerOnWidthPeak}px`,
+      '--level12-full-width-duration',
+      `${config.fullWidthTransitionDurationMs}ms`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-power-on-settled-edge-size',
-      `${5 * config.powerOnWidthSettled}px`,
+      '--level12-color-transition-duration',
+      `${config.colorTransitionDurationMs}ms`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-color-pulse-duration',
-      `${colorPulseDuration}ms`,
+      '--level12-normal-saturation',
+      String(config.normalSaturation),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-full-saturation',
+      String(stageVisuals.fullSaturation),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-inner-line-alpha',
+      String(stageVisuals.innerLineAlpha),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-endpoint-size',
+      `${config.endpointSizePx}px`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-endpoint-white-mix',
+      `${config.endpointWhiteMix * 100}%`,
     );
     this.longConnectionCharge.style.setProperty(
       '--level12-error-duration',
-      `${config.errorDimMs}ms`,
+      `${config.errorDimDurationMs}ms`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-error-brightness',
+      String(config.errorDimBrightness),
     );
     this.longConnectionCharge.style.setProperty(
       '--level12-stage-complete-duration',
       `${config.stageCompleteDurationMs}ms`,
     );
-  }
-
-  private playPuzzle2Level12PowerOn(): void {
-    if (this.puzzle2Level12PowerOnTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
-    }
-    const duration = (
-      PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.powerOnExpandMs
-      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.powerOnSettleMs
-    );
-    this.longConnectionCharge.classList.remove(
-      'is-stage-complete',
-      'is-puzzle2-level12-powering-on',
-    );
-    void this.longConnectionCharge.offsetWidth;
-    this.longConnectionCharge.classList.add(
-      'is-stage-complete',
-      'is-puzzle2-level12-powering-on',
-    );
-    this.puzzle2Level12PowerOnTimer = window.setTimeout(() => {
-      this.puzzle2Level12PowerOnTimer = undefined;
-      this.longConnectionCharge.classList.remove(
-        'is-stage-complete',
-        'is-puzzle2-level12-powering-on',
-      );
-    }, duration);
-  }
-
-  private playPuzzle2Level12ColorPulse(colorValue: number): void {
-    this.puzzle2Level12LastColor = colorValue;
-    const pulseColor = chargeColorCss(colorValue);
-    const baseColor = chargeColorCss(this.puzzle2Level12BaseColor ?? colorValue);
-    this.longConnectionCharge.style.setProperty('--level12-pulse-color', pulseColor);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
-    const duration = config.colorPulseInMs + config.colorPulseHoldMs + config.colorPulseOutMs;
-    const peakOffset = config.colorPulseInMs / duration;
-    const holdOffset = (config.colorPulseInMs + config.colorPulseHoldMs) / duration;
-    this.puzzle2Level12ChargeEdges().forEach((edge) => {
-      const currentColor = getComputedStyle(edge).color || baseColor;
-      this.puzzle2Level12ColorAnimations.get(edge)?.cancel();
-      const animation = edge.animate([
-        { color: currentColor, filter: 'brightness(1.12)', offset: 0 },
-        { color: pulseColor, filter: 'brightness(1.48)', offset: peakOffset },
-        { color: pulseColor, filter: 'brightness(1.34)', offset: holdOffset },
-        { color: baseColor, filter: 'brightness(1.12)', offset: 1 },
-      ], {
-        duration,
-        easing: 'cubic-bezier(.2,.72,.28,1)',
-      });
-      this.puzzle2Level12ColorAnimations.set(edge, animation);
-      const clearAnimation = (): void => {
-        if (this.puzzle2Level12ColorAnimations.get(edge) === animation) {
-          this.puzzle2Level12ColorAnimations.delete(edge);
-        }
-      };
-      animation.addEventListener('finish', clearAnimation, { once: true });
-      animation.addEventListener('cancel', clearAnimation, { once: true });
-    });
-  }
-
-  private playPuzzle2Level12EnvironmentPulse(): void {
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-    }
-    const duration = (
-      PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseInMs
-      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseHoldMs
-      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseOutMs
-    );
-    this.longConnectionCharge.classList.remove('is-puzzle2-level12-environment-pulse');
-    void this.longConnectionCharge.offsetWidth;
-    this.longConnectionCharge.classList.add('is-puzzle2-level12-environment-pulse');
-    this.puzzle2Level12AmbientTimer = window.setTimeout(() => {
-      this.puzzle2Level12AmbientTimer = undefined;
-      this.longConnectionCharge.classList.remove('is-puzzle2-level12-environment-pulse');
-    }, duration);
-  }
-
-  private playPuzzle2Level12Propagation(
-    colorValue: number,
-    originClientX?: number,
-    originClientY?: number,
-  ): void {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const bounds = this.playScreen.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    const originX = Math.max(
-      0,
-      Math.min(bounds.width, (originClientX ?? bounds.left + bounds.width / 2) - bounds.left),
-    );
-    const originY = Math.max(
-      0,
-      Math.min(bounds.height, (originClientY ?? bounds.top + bounds.height / 2) - bounds.top),
-    );
-    const radius = Math.max(
-      Math.hypot(originX, originY),
-      Math.hypot(bounds.width - originX, originY),
-      Math.hypot(originX, bounds.height - originY),
-      Math.hypot(bounds.width - originX, bounds.height - originY),
-    );
-    const duration = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPropagationMs;
-    const root = document.createElement('span');
-    const halo = document.createElement('i');
-    root.className = 'puzzle2-level12-charge-propagation';
-    root.setAttribute('aria-hidden', 'true');
-    root.style.left = `${bounds.left}px`;
-    root.style.top = `${bounds.top}px`;
-    root.style.width = `${bounds.width}px`;
-    root.style.height = `${bounds.height}px`;
-    root.style.setProperty('--level12-propagation-color', chargeColorCss(colorValue));
-    root.style.setProperty('--level12-propagation-duration', `${duration}ms`);
-    halo.style.left = `${originX}px`;
-    halo.style.top = `${originY}px`;
-    halo.style.width = `${radius * 2}px`;
-    halo.style.height = `${radius * 2}px`;
-    root.append(halo);
-    document.body.append(root);
-    this.trackPuzzle2Level12Transient(root, duration + 40);
-  }
-
-  private playPuzzle2Level12Particles(
-    colorValue: number,
-    count: number,
-    stageComplete: boolean,
-  ): void {
-    if (
-      count <= 0
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) return;
-    const bounds = this.playScreen.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
-    const duration = stageComplete
-      ? config.stage4CompletionParticleDurationMs
-      : config.stage4ParticleDurationMs;
-    const root = document.createElement('span');
-    root.className = 'puzzle2-level12-charge-particles';
-    root.classList.toggle('is-stage-complete', stageComplete);
-    root.setAttribute('aria-hidden', 'true');
-    root.style.left = `${bounds.left}px`;
-    root.style.top = `${bounds.top}px`;
-    root.style.width = `${bounds.width}px`;
-    root.style.height = `${bounds.height}px`;
-    root.style.setProperty('--level12-particle-color', chargeColorCss(colorValue));
-    root.style.setProperty('--level12-particle-duration', `${duration}ms`);
-
-    const particlesPerSide = Math.ceil(count / 4);
-    for (let index = 0; index < count; index += 1) {
-      const particle = document.createElement('i');
-      const side = index % 4;
-      const sideIndex = Math.floor(index / 4);
-      const progress = (sideIndex + 1) / (particlesPerSide + 1);
-      const inset = 7;
-      let x = bounds.width * progress;
-      let y = inset;
-      let driftX = (sideIndex % 3 - 1) * 10;
-      let driftY = stageComplete ? 34 : 22;
-      if (side === 1) {
-        x = bounds.width - inset;
-        y = bounds.height * progress;
-        driftX = stageComplete ? -34 : -22;
-        driftY = (sideIndex % 3 - 1) * 10;
-      } else if (side === 2) {
-        y = bounds.height - inset;
-        driftY = stageComplete ? -34 : -22;
-      } else if (side === 3) {
-        x = inset;
-        y = bounds.height * progress;
-        driftX = stageComplete ? 34 : 22;
-        driftY = (sideIndex % 3 - 1) * 10;
-      }
-      particle.className = index % 3 === 0
-        ? 'puzzle2-level12-charge-particle--star'
-        : index % 3 === 1
-          ? 'puzzle2-level12-charge-particle--petal'
-          : 'puzzle2-level12-charge-particle--glow';
-      if (index % 3 === 0) particle.textContent = '✦';
-      particle.style.left = `${x}px`;
-      particle.style.top = `${y}px`;
-      particle.style.animationDelay = `${index % 4 * 24}ms`;
-      particle.style.setProperty('--level12-particle-drift-x', `${driftX}px`);
-      particle.style.setProperty('--level12-particle-drift-y', `${driftY}px`);
-      particle.style.setProperty(
-        '--level12-particle-rotation',
-        `${(index % 2 === 0 ? 1 : -1) * (90 + index * 23)}deg`,
-      );
-      root.append(particle);
-    }
-
-    document.body.append(root);
-    this.trackPuzzle2Level12Transient(root, duration + 120);
+    return stageChanged;
   }
 
   private playPuzzle2Level12WrongFeedback(): void {
-    this.stopPuzzle2Level12ColorPulse();
-    this.clearPuzzle2Level12TransientEffects();
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-      this.puzzle2Level12AmbientTimer = undefined;
-    }
     if (this.puzzle2Level12ErrorTimer !== undefined) {
       window.clearTimeout(this.puzzle2Level12ErrorTimer);
     }
-    this.longConnectionCharge.classList.remove(
-      'is-puzzle2-level12-environment-pulse',
-      'is-puzzle2-level12-error',
-    );
+    this.longConnectionCharge.classList.remove('is-puzzle2-level12-error');
     void this.longConnectionCharge.offsetWidth;
     this.longConnectionCharge.classList.add('is-puzzle2-level12-error');
     this.puzzle2Level12ErrorTimer = window.setTimeout(() => {
       this.puzzle2Level12ErrorTimer = undefined;
       this.longConnectionCharge.classList.remove('is-puzzle2-level12-error');
-    }, PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.errorDimMs);
+    }, PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.errorDimDurationMs);
   }
 
   private renderPuzzle2Level12Charge(
@@ -2068,29 +1929,11 @@ class NumberConnectApp {
   ): void {
     const visual = state.level12Visual;
     if (!visual) return;
-    this.configurePuzzle2Level12Charge(state, context);
-    if (visual.justPoweredOn) {
-      const previousProgress = (
-        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.chargeVisualProgress[
-          Math.max(0, visual.chargeCount - 1)
-        ] ?? 0
-      );
-      const previousFill = longConnectionChargeFill(
-        previousProgress * LONG_CONNECTION_MAX_STEPS,
-      );
-      this.longConnectionCharge.style.setProperty(
-        '--level12-power-on-start-horizontal',
-        String(previousFill.horizontal),
-      );
-      this.longConnectionCharge.style.setProperty(
-        '--level12-power-on-start-vertical',
-        String(previousFill.vertical),
-      );
-    }
+    const stageChanged = this.configurePuzzle2Level12Charge(state, context);
     const baseColor = this.puzzle2Level12BaseColor ?? state.color;
     this.applyLongConnectionChargeState({
       ...state,
-      color: baseColor,
+      color: visual.powerOn ? state.color : baseColor,
       rolledBack: false,
       visible: true,
       fullWidth: visual.powerOn,
@@ -2098,38 +1941,13 @@ class NumberConnectApp {
     this.longConnectionCharge.dataset.level12State = visual.state;
     this.longConnectionCharge.dataset.level12ChargeCount = String(visual.chargeCount);
     this.longConnectionCharge.classList.toggle(
-      'is-puzzle2-level12-power-on',
+      'is-puzzle2-level12-full',
       visual.powerOn,
     );
+    this.setPuzzle2Level12Progress(visual.chargeVisualProgress, stageChanged);
 
     if (visual.pulse === 'wrong') {
       this.playPuzzle2Level12WrongFeedback();
-      return;
-    }
-    if (visual.justPoweredOn) {
-      this.playPuzzle2Level12PowerOn();
-      return;
-    }
-    if (visual.pulse !== 'correct' || !visual.powerOn) return;
-
-    const stageVisuals = puzzle2Level12StageVisualSettings(context.stageIndex);
-    this.playPuzzle2Level12ColorPulse(state.color);
-    if (stageVisuals.environmentAlpha > 0) {
-      this.playPuzzle2Level12EnvironmentPulse();
-    }
-    if (stageVisuals.propagationEnabled) {
-      this.playPuzzle2Level12Propagation(
-        state.color,
-        visual.originClientX,
-        visual.originClientY,
-      );
-    }
-    if (stageVisuals.stage4ParticlesEnabled) {
-      this.playPuzzle2Level12Particles(
-        state.color,
-        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.stage4ParticleIntensity.correct,
-        false,
-      );
     }
   }
 
@@ -2140,42 +1958,17 @@ class NumberConnectApp {
       || run.levelId !== PUZZLE2_LEVEL_TWELVE_ID
     ) return false;
 
-    this.stopPuzzle2Level12ColorPulse();
-    this.clearPuzzle2Level12TransientEffects();
-    if (this.puzzle2Level12PowerOnTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
-      this.puzzle2Level12PowerOnTimer = undefined;
-    }
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-      this.puzzle2Level12AmbientTimer = undefined;
-    }
     if (this.puzzle2Level12ErrorTimer !== undefined) {
       window.clearTimeout(this.puzzle2Level12ErrorTimer);
       this.puzzle2Level12ErrorTimer = undefined;
     }
     this.longConnectionCharge.classList.remove(
       'is-stage-complete',
-      'is-puzzle2-level12-powering-on',
-      'is-puzzle2-level12-environment-pulse',
       'is-puzzle2-level12-error',
       'is-puzzle2-level12-stage-ending',
     );
-    this.longConnectionCharge.style.setProperty(
-      '--level12-pulse-color',
-      chargeColorCss(this.puzzle2Level12LastColor ?? this.puzzle2Level12BaseColor ?? 0x70d7ff),
-    );
     void this.longConnectionCharge.offsetWidth;
     this.longConnectionCharge.classList.add('is-puzzle2-level12-stage-ending');
-
-    const stageVisuals = puzzle2Level12StageVisualSettings(run.index);
-    if (stageVisuals.stage4ParticlesEnabled) {
-      this.playPuzzle2Level12Particles(
-        this.puzzle2Level12LastColor ?? this.puzzle2Level12BaseColor ?? 0x70d7ff,
-        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.stage4ParticleIntensity.stageComplete,
-        true,
-      );
-    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.resetPuzzle2Level12ChargeVisuals();
       return true;

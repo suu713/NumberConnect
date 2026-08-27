@@ -4430,7 +4430,6 @@ export class BoardScene extends Phaser.Scene {
     session = this.session,
     rolledBack = false,
     level12Pulse: Puzzle2Level12ChargePulse = 'none',
-    level12Origin?: { x: number; y: number },
   ): void {
     if (!session) return;
     const usesLevel12Charge = this.usesPuzzle2Level12Charge(session);
@@ -4462,8 +4461,6 @@ export class BoardScene extends Phaser.Scene {
         ? {
             ...this.puzzle2Level12ChargeState,
             pulse: level12Pulse,
-            originClientX: level12Origin?.x,
-            originClientY: level12Origin?.y,
           }
         : undefined,
     });
@@ -4521,14 +4518,10 @@ export class BoardScene extends Phaser.Scene {
       this.longConnectionChargeValue = advanceLongConnectionCharge(this.longConnectionChargeValue);
     }
     this.longConnectionChargeColor = this.connectionColorAt(index);
-    const level12Cell = this.usesPuzzle2Level12Charge(this.session)
-      ? this.session.level.solutionPath[index]
-      : undefined;
     this.emitLongConnectionCharge(
       this.session,
       false,
-      level12Cell ? 'correct' : 'none',
-      level12Cell ? this.cellClientPosition(level12Cell) : undefined,
+      this.usesPuzzle2Level12Charge(this.session) ? 'correct' : 'none',
     );
   }
 
