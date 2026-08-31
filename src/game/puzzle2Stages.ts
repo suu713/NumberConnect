@@ -1,6 +1,11 @@
 import { BoardShape, type Cell, type LevelData } from './types';
+import {
+  createPuzzle2Level13Stages,
+  PUZZLE2_LEVEL_THIRTEEN_ID,
+  PUZZLE2_LEVEL_THIRTEEN_STAGE_DEFINITIONS,
+} from './puzzle2Level13Stages';
 
-export const PUZZLE2_LEVEL_COUNT = 12;
+export const PUZZLE2_LEVEL_COUNT = 13;
 export const PUZZLE2_ARTWORK_LEVEL_COUNT = 12;
 export const PUZZLE2_TOTAL = 66;
 
@@ -83,6 +88,7 @@ const PUZZLE2_QUESTION_HINT_DELAYS_MS = [
   0,
   3000,
   3000,
+  0,
   0,
   0,
 ] as const;
@@ -203,6 +209,9 @@ export const puzzle2QuestionHintDelayMs = (levelIdValue: number): number => (
 
 export const puzzle2StageDefinitions = (levelIdValue: number) => {
   const levelId = normalizedPuzzle2LevelId(levelIdValue);
+  if (levelId === PUZZLE2_LEVEL_THIRTEEN_ID) {
+    return PUZZLE2_LEVEL_THIRTEEN_STAGE_DEFINITIONS;
+  }
   if (levelId === 12) return PUZZLE2_LEVEL_TWELVE_STAGE_DEFINITIONS;
   if (levelId === 11) return PUZZLE2_LEVEL_ELEVEN_STAGE_DEFINITIONS;
   if (levelId === 10) return PUZZLE2_LEVEL_TEN_STAGE_DEFINITIONS;
@@ -223,6 +232,7 @@ export const puzzle2TotalForLevel = (levelIdValue: number): number => (
 
 export const createPuzzle2Stages = (levelIdValue: number): LevelData[] => {
   const levelId = normalizedPuzzle2LevelId(levelIdValue);
+  if (levelId === PUZZLE2_LEVEL_THIRTEEN_ID) return createPuzzle2Level13Stages();
   const transforms = PUZZLE2_LEVEL_PATH_TRANSFORMS[levelId - 1];
   return puzzle2StageDefinitions(levelId).map((definition, index) => {
     const { columns, rows } = definition;

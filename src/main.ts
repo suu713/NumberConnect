@@ -139,8 +139,8 @@ import {
 } from './game/longConnectionCharge';
 import { levelBallColor, levelBallColorCss } from './game/levelTheme';
 import {
+  choosePaintBucketReveal,
   chooseWatercolorReveal,
-  paintBucketRevealCells,
   type PowerUpId,
 } from './game/powerUps';
 import {
@@ -164,8 +164,15 @@ import {
 import {
   PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG,
   PUZZLE2_LEVEL_TWELVE_ID,
+  puzzle2Level12EdgeProgress,
+  puzzle2Level12EndpointPosition,
   puzzle2Level12StageVisualSettings,
 } from './game/puzzle2Level12Charge';
+import {
+  PUZZLE2_LEVEL12_DEFAULT_MATERIAL,
+  puzzle2Level12MaterialForKey,
+  type Puzzle2Level12Material,
+} from './game/puzzle2Level12Materials';
 import { puzzle2StageChestProgressForLevel } from './game/puzzle2StageChest';
 import { PUZZLE2_ARTWORK_LEVEL_COUNT } from './game/puzzle2Stages';
 import {
@@ -201,6 +208,7 @@ import {
   type InputMode,
   type LevelData,
   type LongConnectionChargeState,
+  type PowerUpTutorial,
   type PuzzleBallMaterial,
   type TouchPreviewSize,
   type UiTheme,
@@ -359,7 +367,6 @@ const PUZZLE2_STAGE_MOSAIC_IMAGE_DELAY_MS = 360;
 const PUZZLE2_STAGE_MOSAIC_IMAGE_DURATION_MS = 280;
 const PUZZLE2_LEVEL_ELEVEN_FINAL_STATE_HOLD_MS = 100;
 const PUZZLE2_LEVEL_ELEVEN_NODE_TO_TILE_MS = 200;
-const PUZZLE2_LEVEL_ELEVEN_TILE_HOLD_MS = 100;
 const PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS = 320;
 const PUZZLE2_LEVEL_ELEVEN_MOSAIC_HOLD_MS = 100;
 const PUZZLE2_LEVEL_ELEVEN_IMAGE_REVEAL_MS =
@@ -1263,6 +1270,8 @@ class NumberConnectApp {
   private readonly undoStepButton = query<HTMLButtonElement>('#undo-step-button');
   private readonly watercolorBrushButton = query<HTMLButtonElement>('#watercolor-brush-button');
   private readonly paintBucketButton = query<HTMLButtonElement>('#paint-bucket-button');
+  private readonly powerUpTutorial = query<HTMLElement>('#power-up-tutorial');
+  private readonly powerUpTutorialMessage = query<HTMLElement>('#power-up-tutorial-message');
   private readonly solutionToggle = query<HTMLInputElement>('#solution-toggle');
   private readonly touchPreview = query<HTMLElement>('#touch-preview');
   private readonly touchPreviewSurface = query<HTMLElement>('#touch-preview-surface');
@@ -1404,18 +1413,21 @@ class NumberConnectApp {
   private longConnectionChargeEffectTimer?: number;
   private puzzle2Level12StageKey?: string;
   private puzzle2Level12BaseColor?: number;
-  private puzzle2Level12LastColor?: number;
-  private puzzle2Level12PowerOnTimer?: number;
-  private puzzle2Level12AmbientTimer?: number;
   private puzzle2Level12ErrorTimer?: number;
   private puzzle2Level12StageCompletionTimer?: number;
   private puzzle2Level12StageCompletionResolve?: (completed: boolean) => void;
-  private readonly puzzle2Level12TransientElements = new Set<HTMLElement>();
-  private readonly puzzle2Level12TransientTimers = new Set<number>();
-  private readonly puzzle2Level12ColorAnimations = new Map<HTMLElement, Animation>();
+  private puzzle2Level12Endpoint?: HTMLElement;
+  private puzzle2Level12ProgressAnimationFrame?: number;
+  private puzzle2Level12DisplayedProgress = 0;
+  private puzzle2Level12TargetProgress = 0;
+  private puzzle2Level12Material: Puzzle2Level12Material = (
+    PUZZLE2_LEVEL12_DEFAULT_MATERIAL
+  );
   private solutionRevealed = false;
-  private activePowerUp?: PowerUpId;
   private animatingPowerUp?: PowerUpId;
+  private activePowerUpTutorial?: PowerUpTutorial;
+  private completedPowerUpTutorial?: PowerUpTutorial;
+  private powerUpTutorialToken = 0;
   private powerUpMessage?: string;
   private powerUpMessageTone: 'neutral' | 'active' | 'success' = 'neutral';
   private videoViews: VideoViewRecord[] = loadVideoViews();
@@ -1509,7 +1521,40 @@ class NumberConnectApp {
         this.renderNeighborhoodPreview(this.activeNeighborhoodPreview);
       }
       this.repositionTouchPreview();
+      this.repositionPowerUpTutorial();
     }));
+    window.addEventListener('keydown', (event) => {
+      this.handlePuzzle2Level12MaterialHotkey(event);
+    });
+  }
+
+  private handlePuzzle2Level12MaterialHotkey(event: KeyboardEvent): void {
+    const target = event.target;
+    if (
+      event.defaultPrevented
+      || event.ctrlKey
+      || event.metaKey
+      || event.altKey
+      || document.querySelector('dialog[open]')
+      || target instanceof HTMLInputElement
+      || target instanceof HTMLTextAreaElement
+      || target instanceof HTMLSelectElement
+      || (target instanceof HTMLElement && target.isContentEditable)
+    ) return;
+
+    const material = puzzle2Level12MaterialForKey(event.key);
+    const run = this.puzzleStageRun;
+    if (
+      !material
+      || this.currentScreen !== 'play'
+      || !run
+      || run.gameplayMode !== 'puzzle2'
+      || run.levelId !== PUZZLE2_LEVEL_TWELVE_ID
+    ) return;
+
+    if (this.boardScene.setPuzzle2Level12Material(material)) {
+      this.puzzle2Level12Material = material;
+    }
   }
 
   public async initialize(): Promise<void> {
@@ -1649,7 +1694,19 @@ class NumberConnectApp {
     this.quickCompleteStageButton.addEventListener('click', () => this.quickCompleteCurrentStage());
     this.undoStepButton.addEventListener('click', () => this.undoLastConnectionStep());
     this.watercolorBrushButton.addEventListener('click', () => void this.useWatercolorBrush());
-    this.paintBucketButton.addEventListener('click', () => this.togglePaintBucket());
+    this.paintBucketButton.addEventListener('click', () => void this.usePaintBucket());
+    (['pointerdown', 'pointerup', 'click'] as const).forEach((eventName) => {
+      this.playScreen.addEventListener(
+        eventName,
+        (event) => this.guardPowerUpTutorialInteraction(event),
+        true,
+      );
+    });
+    window.addEventListener(
+      'keydown',
+      (event) => this.guardPowerUpTutorialKeyboard(event),
+      true,
+    );
     this.bindSingleTouchInput();
     this.bindTouchPreviewDrag();
     this.bindTouchPreviewViewportDrag();
@@ -1702,32 +1759,77 @@ class NumberConnectApp {
     this.longConnectionCharge.classList.add('is-rollback');
   }
 
-  private puzzle2Level12ChargeEdges(): HTMLElement[] {
-    return Array.from(
-      this.longConnectionCharge.querySelectorAll<HTMLElement>('.long-connection-charge-edge'),
-    );
+  private ensurePuzzle2Level12Endpoint(): HTMLElement {
+    if (this.puzzle2Level12Endpoint) return this.puzzle2Level12Endpoint;
+    const endpoint = document.createElement('i');
+    endpoint.className = 'puzzle2-level12-charge-endpoint';
+    endpoint.setAttribute('aria-hidden', 'true');
+    this.longConnectionCharge.append(endpoint);
+    this.puzzle2Level12Endpoint = endpoint;
+    return endpoint;
   }
 
-  private stopPuzzle2Level12ColorPulse(): void {
-    this.puzzle2Level12ColorAnimations.forEach((animation) => animation.cancel());
-    this.puzzle2Level12ColorAnimations.clear();
+  private applyPuzzle2Level12Progress(progressValue: number): void {
+    const progress = Number.isFinite(progressValue)
+      ? Math.max(0, Math.min(1, progressValue))
+      : 0;
+    const edges = puzzle2Level12EdgeProgress(progress);
+    this.puzzle2Level12DisplayedProgress = progress;
+    this.longConnectionCharge.style.setProperty('--level12-top-progress', String(edges.top));
+    this.longConnectionCharge.style.setProperty('--level12-right-progress', String(edges.right));
+    this.longConnectionCharge.style.setProperty('--level12-bottom-progress', String(edges.bottom));
+    this.longConnectionCharge.style.setProperty('--level12-left-progress', String(edges.left));
+    this.longConnectionCharge.dataset.level12Progress = progress.toFixed(3);
+
+    if (progress <= 0 || progress >= 1) {
+      this.puzzle2Level12Endpoint?.classList.remove('is-visible');
+      return;
+    }
+    const endpoint = this.ensurePuzzle2Level12Endpoint();
+    const position = puzzle2Level12EndpointPosition(progress, 1, 1);
+    endpoint.style.left = `${position.x * 100}%`;
+    endpoint.style.top = `${position.y * 100}%`;
+    endpoint.classList.add('is-visible');
   }
 
-  private clearPuzzle2Level12TransientEffects(): void {
-    this.puzzle2Level12TransientTimers.forEach((timer) => window.clearTimeout(timer));
-    this.puzzle2Level12TransientTimers.clear();
-    this.puzzle2Level12TransientElements.forEach((element) => element.remove());
-    this.puzzle2Level12TransientElements.clear();
+  private cancelPuzzle2Level12ProgressAnimation(): void {
+    if (this.puzzle2Level12ProgressAnimationFrame === undefined) return;
+    window.cancelAnimationFrame(this.puzzle2Level12ProgressAnimationFrame);
+    this.puzzle2Level12ProgressAnimationFrame = undefined;
   }
 
-  private trackPuzzle2Level12Transient(element: HTMLElement, durationMs: number): void {
-    this.puzzle2Level12TransientElements.add(element);
-    const timer = window.setTimeout(() => {
-      this.puzzle2Level12TransientTimers.delete(timer);
-      this.puzzle2Level12TransientElements.delete(element);
-      element.remove();
-    }, Math.max(0, durationMs));
-    this.puzzle2Level12TransientTimers.add(timer);
+  private setPuzzle2Level12Progress(progressValue: number, immediate = false): void {
+    const target = Number.isFinite(progressValue)
+      ? Math.max(0, Math.min(1, progressValue))
+      : 0;
+    if (!immediate && target === this.puzzle2Level12TargetProgress) return;
+
+    this.cancelPuzzle2Level12ProgressAnimation();
+    this.puzzle2Level12TargetProgress = target;
+    if (
+      immediate
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      || Math.abs(target - this.puzzle2Level12DisplayedProgress) < .001
+    ) {
+      this.applyPuzzle2Level12Progress(target);
+      return;
+    }
+
+    const start = this.puzzle2Level12DisplayedProgress;
+    const startTime = performance.now();
+    const duration = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.chargeMoveDurationMs;
+    const tick = (now: number): void => {
+      const elapsed = Math.max(0, now - startTime);
+      const linearProgress = Math.min(1, elapsed / duration);
+      const easedProgress = 1 - (1 - linearProgress) ** 3;
+      this.applyPuzzle2Level12Progress(start + (target - start) * easedProgress);
+      if (linearProgress < 1) {
+        this.puzzle2Level12ProgressAnimationFrame = window.requestAnimationFrame(tick);
+      } else {
+        this.puzzle2Level12ProgressAnimationFrame = undefined;
+      }
+    };
+    this.puzzle2Level12ProgressAnimationFrame = window.requestAnimationFrame(tick);
   }
 
   private resetPuzzle2Level12ChargeVisuals(force = false): void {
@@ -1742,14 +1844,6 @@ class NumberConnectApp {
       window.clearTimeout(this.longConnectionChargeCompletionTimer);
       this.longConnectionChargeCompletionTimer = undefined;
     }
-    if (this.puzzle2Level12PowerOnTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
-      this.puzzle2Level12PowerOnTimer = undefined;
-    }
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-      this.puzzle2Level12AmbientTimer = undefined;
-    }
     if (this.puzzle2Level12ErrorTimer !== undefined) {
       window.clearTimeout(this.puzzle2Level12ErrorTimer);
       this.puzzle2Level12ErrorTimer = undefined;
@@ -1763,8 +1857,9 @@ class NumberConnectApp {
     stageCompletionResolve?.(false);
 
     this.pendingLongConnectionChargeState = undefined;
-    this.stopPuzzle2Level12ColorPulse();
-    this.clearPuzzle2Level12TransientEffects();
+    this.cancelPuzzle2Level12ProgressAnimation();
+    this.puzzle2Level12Endpoint?.remove();
+    this.puzzle2Level12Endpoint = undefined;
     this.clearLongConnectionChargeEffect();
     this.longConnectionCharge.classList.remove(
       'is-active',
@@ -1773,293 +1868,116 @@ class NumberConnectApp {
       'is-stage-complete',
       'is-rollback',
       'is-puzzle2-level12',
-      'is-puzzle2-level12-power-on',
-      'is-puzzle2-level12-powering-on',
-      'is-puzzle2-level12-environment-pulse',
+      'is-puzzle2-level12-full',
       'is-puzzle2-level12-error',
       'is-puzzle2-level12-stage-ending',
     );
     delete this.longConnectionCharge.dataset.level12Stage;
     delete this.longConnectionCharge.dataset.level12State;
     delete this.longConnectionCharge.dataset.level12ChargeCount;
-    this.longConnectionCharge.style.removeProperty('--level12-pulse-color');
-    this.longConnectionCharge.style.removeProperty('--level12-environment-alpha');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-duration');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-peak-edge-size');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-settled-edge-size');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-start-horizontal');
-    this.longConnectionCharge.style.removeProperty('--level12-power-on-start-vertical');
-    this.longConnectionCharge.style.removeProperty('--level12-color-pulse-duration');
-    this.longConnectionCharge.style.removeProperty('--level12-error-duration');
-    this.longConnectionCharge.style.removeProperty('--level12-stage-complete-duration');
+    delete this.longConnectionCharge.dataset.level12Progress;
+    [
+      '--level12-top-progress',
+      '--level12-right-progress',
+      '--level12-bottom-progress',
+      '--level12-left-progress',
+      '--level12-normal-border-width',
+      '--level12-full-border-width',
+      '--level12-full-width-duration',
+      '--level12-color-transition-duration',
+      '--level12-normal-saturation',
+      '--level12-full-saturation',
+      '--level12-inner-line-alpha',
+      '--level12-endpoint-size',
+      '--level12-endpoint-white-mix',
+      '--level12-error-duration',
+      '--level12-error-brightness',
+      '--level12-stage-complete-duration',
+    ].forEach((property) => this.longConnectionCharge.style.removeProperty(property));
     this.puzzle2Level12StageKey = undefined;
     this.puzzle2Level12BaseColor = undefined;
-    this.puzzle2Level12LastColor = undefined;
+    this.puzzle2Level12DisplayedProgress = 0;
+    this.puzzle2Level12TargetProgress = 0;
   }
 
   private configurePuzzle2Level12Charge(
     state: LongConnectionChargeState,
     context: PuzzleChargeCompletionContext,
-  ): void {
+  ): boolean {
     const stageKey = `${context.levelId}:${context.stageIndex}`;
-    if (this.puzzle2Level12StageKey !== stageKey) {
+    const stageChanged = this.puzzle2Level12StageKey !== stageKey;
+    if (stageChanged) {
       this.resetPuzzle2Level12ChargeVisuals(true);
       this.puzzle2Level12StageKey = stageKey;
       this.puzzle2Level12BaseColor = state.color;
-      this.puzzle2Level12LastColor = state.color;
     }
 
     const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
     const stageVisuals = puzzle2Level12StageVisualSettings(context.stageIndex);
-    const powerOnDuration = config.powerOnExpandMs + config.powerOnSettleMs;
-    const colorPulseDuration = (
-      config.colorPulseInMs + config.colorPulseHoldMs + config.colorPulseOutMs
-    );
     this.longConnectionCharge.classList.add('is-puzzle2-level12');
     this.longConnectionCharge.dataset.level12Stage = String(context.stageIndex + 1);
     this.longConnectionCharge.style.setProperty(
-      '--level12-environment-alpha',
-      String(stageVisuals.environmentAlpha),
+      '--level12-normal-border-width',
+      `${config.normalBorderWidthPx}px`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-power-on-duration',
-      `${powerOnDuration}ms`,
+      '--level12-full-border-width',
+      `${stageVisuals.fullBorderWidthPx}px`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-power-on-peak-edge-size',
-      `${5 * config.powerOnWidthPeak}px`,
+      '--level12-full-width-duration',
+      `${config.fullWidthTransitionDurationMs}ms`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-power-on-settled-edge-size',
-      `${5 * config.powerOnWidthSettled}px`,
+      '--level12-color-transition-duration',
+      `${config.colorTransitionDurationMs}ms`,
     );
     this.longConnectionCharge.style.setProperty(
-      '--level12-color-pulse-duration',
-      `${colorPulseDuration}ms`,
+      '--level12-normal-saturation',
+      String(config.normalSaturation),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-full-saturation',
+      String(stageVisuals.fullSaturation),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-inner-line-alpha',
+      String(stageVisuals.innerLineAlpha),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-endpoint-size',
+      `${config.endpointSizePx}px`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-endpoint-white-mix',
+      `${config.endpointWhiteMix * 100}%`,
     );
     this.longConnectionCharge.style.setProperty(
       '--level12-error-duration',
-      `${config.errorDimMs}ms`,
+      `${config.errorDimDurationMs}ms`,
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--level12-error-brightness',
+      String(config.errorDimBrightness),
     );
     this.longConnectionCharge.style.setProperty(
       '--level12-stage-complete-duration',
       `${config.stageCompleteDurationMs}ms`,
     );
-  }
-
-  private playPuzzle2Level12PowerOn(): void {
-    if (this.puzzle2Level12PowerOnTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
-    }
-    const duration = (
-      PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.powerOnExpandMs
-      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.powerOnSettleMs
-    );
-    this.longConnectionCharge.classList.remove(
-      'is-stage-complete',
-      'is-puzzle2-level12-powering-on',
-    );
-    void this.longConnectionCharge.offsetWidth;
-    this.longConnectionCharge.classList.add(
-      'is-stage-complete',
-      'is-puzzle2-level12-powering-on',
-    );
-    this.puzzle2Level12PowerOnTimer = window.setTimeout(() => {
-      this.puzzle2Level12PowerOnTimer = undefined;
-      this.longConnectionCharge.classList.remove(
-        'is-stage-complete',
-        'is-puzzle2-level12-powering-on',
-      );
-    }, duration);
-  }
-
-  private playPuzzle2Level12ColorPulse(colorValue: number): void {
-    this.puzzle2Level12LastColor = colorValue;
-    const pulseColor = chargeColorCss(colorValue);
-    const baseColor = chargeColorCss(this.puzzle2Level12BaseColor ?? colorValue);
-    this.longConnectionCharge.style.setProperty('--level12-pulse-color', pulseColor);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
-    const duration = config.colorPulseInMs + config.colorPulseHoldMs + config.colorPulseOutMs;
-    const peakOffset = config.colorPulseInMs / duration;
-    const holdOffset = (config.colorPulseInMs + config.colorPulseHoldMs) / duration;
-    this.puzzle2Level12ChargeEdges().forEach((edge) => {
-      const currentColor = getComputedStyle(edge).color || baseColor;
-      this.puzzle2Level12ColorAnimations.get(edge)?.cancel();
-      const animation = edge.animate([
-        { color: currentColor, filter: 'brightness(1.12)', offset: 0 },
-        { color: pulseColor, filter: 'brightness(1.48)', offset: peakOffset },
-        { color: pulseColor, filter: 'brightness(1.34)', offset: holdOffset },
-        { color: baseColor, filter: 'brightness(1.12)', offset: 1 },
-      ], {
-        duration,
-        easing: 'cubic-bezier(.2,.72,.28,1)',
-      });
-      this.puzzle2Level12ColorAnimations.set(edge, animation);
-      const clearAnimation = (): void => {
-        if (this.puzzle2Level12ColorAnimations.get(edge) === animation) {
-          this.puzzle2Level12ColorAnimations.delete(edge);
-        }
-      };
-      animation.addEventListener('finish', clearAnimation, { once: true });
-      animation.addEventListener('cancel', clearAnimation, { once: true });
-    });
-  }
-
-  private playPuzzle2Level12EnvironmentPulse(): void {
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-    }
-    const duration = (
-      PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseInMs
-      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseHoldMs
-      + PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPulseOutMs
-    );
-    this.longConnectionCharge.classList.remove('is-puzzle2-level12-environment-pulse');
-    void this.longConnectionCharge.offsetWidth;
-    this.longConnectionCharge.classList.add('is-puzzle2-level12-environment-pulse');
-    this.puzzle2Level12AmbientTimer = window.setTimeout(() => {
-      this.puzzle2Level12AmbientTimer = undefined;
-      this.longConnectionCharge.classList.remove('is-puzzle2-level12-environment-pulse');
-    }, duration);
-  }
-
-  private playPuzzle2Level12Propagation(
-    colorValue: number,
-    originClientX?: number,
-    originClientY?: number,
-  ): void {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const bounds = this.playScreen.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    const originX = Math.max(
-      0,
-      Math.min(bounds.width, (originClientX ?? bounds.left + bounds.width / 2) - bounds.left),
-    );
-    const originY = Math.max(
-      0,
-      Math.min(bounds.height, (originClientY ?? bounds.top + bounds.height / 2) - bounds.top),
-    );
-    const radius = Math.max(
-      Math.hypot(originX, originY),
-      Math.hypot(bounds.width - originX, originY),
-      Math.hypot(originX, bounds.height - originY),
-      Math.hypot(bounds.width - originX, bounds.height - originY),
-    );
-    const duration = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.colorPropagationMs;
-    const root = document.createElement('span');
-    const halo = document.createElement('i');
-    root.className = 'puzzle2-level12-charge-propagation';
-    root.setAttribute('aria-hidden', 'true');
-    root.style.left = `${bounds.left}px`;
-    root.style.top = `${bounds.top}px`;
-    root.style.width = `${bounds.width}px`;
-    root.style.height = `${bounds.height}px`;
-    root.style.setProperty('--level12-propagation-color', chargeColorCss(colorValue));
-    root.style.setProperty('--level12-propagation-duration', `${duration}ms`);
-    halo.style.left = `${originX}px`;
-    halo.style.top = `${originY}px`;
-    halo.style.width = `${radius * 2}px`;
-    halo.style.height = `${radius * 2}px`;
-    root.append(halo);
-    document.body.append(root);
-    this.trackPuzzle2Level12Transient(root, duration + 40);
-  }
-
-  private playPuzzle2Level12Particles(
-    colorValue: number,
-    count: number,
-    stageComplete: boolean,
-  ): void {
-    if (
-      count <= 0
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) return;
-    const bounds = this.playScreen.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    const config = PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG;
-    const duration = stageComplete
-      ? config.stage4CompletionParticleDurationMs
-      : config.stage4ParticleDurationMs;
-    const root = document.createElement('span');
-    root.className = 'puzzle2-level12-charge-particles';
-    root.classList.toggle('is-stage-complete', stageComplete);
-    root.setAttribute('aria-hidden', 'true');
-    root.style.left = `${bounds.left}px`;
-    root.style.top = `${bounds.top}px`;
-    root.style.width = `${bounds.width}px`;
-    root.style.height = `${bounds.height}px`;
-    root.style.setProperty('--level12-particle-color', chargeColorCss(colorValue));
-    root.style.setProperty('--level12-particle-duration', `${duration}ms`);
-
-    const particlesPerSide = Math.ceil(count / 4);
-    for (let index = 0; index < count; index += 1) {
-      const particle = document.createElement('i');
-      const side = index % 4;
-      const sideIndex = Math.floor(index / 4);
-      const progress = (sideIndex + 1) / (particlesPerSide + 1);
-      const inset = 7;
-      let x = bounds.width * progress;
-      let y = inset;
-      let driftX = (sideIndex % 3 - 1) * 10;
-      let driftY = stageComplete ? 34 : 22;
-      if (side === 1) {
-        x = bounds.width - inset;
-        y = bounds.height * progress;
-        driftX = stageComplete ? -34 : -22;
-        driftY = (sideIndex % 3 - 1) * 10;
-      } else if (side === 2) {
-        y = bounds.height - inset;
-        driftY = stageComplete ? -34 : -22;
-      } else if (side === 3) {
-        x = inset;
-        y = bounds.height * progress;
-        driftX = stageComplete ? 34 : 22;
-        driftY = (sideIndex % 3 - 1) * 10;
-      }
-      particle.className = index % 3 === 0
-        ? 'puzzle2-level12-charge-particle--star'
-        : index % 3 === 1
-          ? 'puzzle2-level12-charge-particle--petal'
-          : 'puzzle2-level12-charge-particle--glow';
-      if (index % 3 === 0) particle.textContent = '✦';
-      particle.style.left = `${x}px`;
-      particle.style.top = `${y}px`;
-      particle.style.animationDelay = `${index % 4 * 24}ms`;
-      particle.style.setProperty('--level12-particle-drift-x', `${driftX}px`);
-      particle.style.setProperty('--level12-particle-drift-y', `${driftY}px`);
-      particle.style.setProperty(
-        '--level12-particle-rotation',
-        `${(index % 2 === 0 ? 1 : -1) * (90 + index * 23)}deg`,
-      );
-      root.append(particle);
-    }
-
-    document.body.append(root);
-    this.trackPuzzle2Level12Transient(root, duration + 120);
+    return stageChanged;
   }
 
   private playPuzzle2Level12WrongFeedback(): void {
-    this.stopPuzzle2Level12ColorPulse();
-    this.clearPuzzle2Level12TransientEffects();
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-      this.puzzle2Level12AmbientTimer = undefined;
-    }
     if (this.puzzle2Level12ErrorTimer !== undefined) {
       window.clearTimeout(this.puzzle2Level12ErrorTimer);
     }
-    this.longConnectionCharge.classList.remove(
-      'is-puzzle2-level12-environment-pulse',
-      'is-puzzle2-level12-error',
-    );
+    this.longConnectionCharge.classList.remove('is-puzzle2-level12-error');
     void this.longConnectionCharge.offsetWidth;
     this.longConnectionCharge.classList.add('is-puzzle2-level12-error');
     this.puzzle2Level12ErrorTimer = window.setTimeout(() => {
       this.puzzle2Level12ErrorTimer = undefined;
       this.longConnectionCharge.classList.remove('is-puzzle2-level12-error');
-    }, PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.errorDimMs);
+    }, PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.errorDimDurationMs);
   }
 
   private renderPuzzle2Level12Charge(
@@ -2068,29 +1986,11 @@ class NumberConnectApp {
   ): void {
     const visual = state.level12Visual;
     if (!visual) return;
-    this.configurePuzzle2Level12Charge(state, context);
-    if (visual.justPoweredOn) {
-      const previousProgress = (
-        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.chargeVisualProgress[
-          Math.max(0, visual.chargeCount - 1)
-        ] ?? 0
-      );
-      const previousFill = longConnectionChargeFill(
-        previousProgress * LONG_CONNECTION_MAX_STEPS,
-      );
-      this.longConnectionCharge.style.setProperty(
-        '--level12-power-on-start-horizontal',
-        String(previousFill.horizontal),
-      );
-      this.longConnectionCharge.style.setProperty(
-        '--level12-power-on-start-vertical',
-        String(previousFill.vertical),
-      );
-    }
+    const stageChanged = this.configurePuzzle2Level12Charge(state, context);
     const baseColor = this.puzzle2Level12BaseColor ?? state.color;
     this.applyLongConnectionChargeState({
       ...state,
-      color: baseColor,
+      color: visual.powerOn ? state.color : baseColor,
       rolledBack: false,
       visible: true,
       fullWidth: visual.powerOn,
@@ -2098,38 +1998,13 @@ class NumberConnectApp {
     this.longConnectionCharge.dataset.level12State = visual.state;
     this.longConnectionCharge.dataset.level12ChargeCount = String(visual.chargeCount);
     this.longConnectionCharge.classList.toggle(
-      'is-puzzle2-level12-power-on',
+      'is-puzzle2-level12-full',
       visual.powerOn,
     );
+    this.setPuzzle2Level12Progress(visual.chargeVisualProgress, stageChanged);
 
     if (visual.pulse === 'wrong') {
       this.playPuzzle2Level12WrongFeedback();
-      return;
-    }
-    if (visual.justPoweredOn) {
-      this.playPuzzle2Level12PowerOn();
-      return;
-    }
-    if (visual.pulse !== 'correct' || !visual.powerOn) return;
-
-    const stageVisuals = puzzle2Level12StageVisualSettings(context.stageIndex);
-    this.playPuzzle2Level12ColorPulse(state.color);
-    if (stageVisuals.environmentAlpha > 0) {
-      this.playPuzzle2Level12EnvironmentPulse();
-    }
-    if (stageVisuals.propagationEnabled) {
-      this.playPuzzle2Level12Propagation(
-        state.color,
-        visual.originClientX,
-        visual.originClientY,
-      );
-    }
-    if (stageVisuals.stage4ParticlesEnabled) {
-      this.playPuzzle2Level12Particles(
-        state.color,
-        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.stage4ParticleIntensity.correct,
-        false,
-      );
     }
   }
 
@@ -2140,42 +2015,17 @@ class NumberConnectApp {
       || run.levelId !== PUZZLE2_LEVEL_TWELVE_ID
     ) return false;
 
-    this.stopPuzzle2Level12ColorPulse();
-    this.clearPuzzle2Level12TransientEffects();
-    if (this.puzzle2Level12PowerOnTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12PowerOnTimer);
-      this.puzzle2Level12PowerOnTimer = undefined;
-    }
-    if (this.puzzle2Level12AmbientTimer !== undefined) {
-      window.clearTimeout(this.puzzle2Level12AmbientTimer);
-      this.puzzle2Level12AmbientTimer = undefined;
-    }
     if (this.puzzle2Level12ErrorTimer !== undefined) {
       window.clearTimeout(this.puzzle2Level12ErrorTimer);
       this.puzzle2Level12ErrorTimer = undefined;
     }
     this.longConnectionCharge.classList.remove(
       'is-stage-complete',
-      'is-puzzle2-level12-powering-on',
-      'is-puzzle2-level12-environment-pulse',
       'is-puzzle2-level12-error',
       'is-puzzle2-level12-stage-ending',
     );
-    this.longConnectionCharge.style.setProperty(
-      '--level12-pulse-color',
-      chargeColorCss(this.puzzle2Level12LastColor ?? this.puzzle2Level12BaseColor ?? 0x70d7ff),
-    );
     void this.longConnectionCharge.offsetWidth;
     this.longConnectionCharge.classList.add('is-puzzle2-level12-stage-ending');
-
-    const stageVisuals = puzzle2Level12StageVisualSettings(run.index);
-    if (stageVisuals.stage4ParticlesEnabled) {
-      this.playPuzzle2Level12Particles(
-        this.puzzle2Level12LastColor ?? this.puzzle2Level12BaseColor ?? 0x70d7ff,
-        PUZZLE2_LEVEL_TWELVE_CHARGE_CONFIG.stage4ParticleIntensity.stageComplete,
-        true,
-      );
-    }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.resetPuzzle2Level12ChargeVisuals();
       return true;
@@ -3999,6 +3849,7 @@ class NumberConnectApp {
   private showScreen(name: ScreenName): void {
     const previousScreen = this.currentScreen;
     this.cancelPrimaryActionTransition();
+    if (name !== 'play') this.cancelPowerUpTutorial();
     if (name !== 'play') this.resetPuzzle2Level12ChargeVisuals();
     this.currentScreen = name;
     this.screenRouter.show(name);
@@ -4126,11 +3977,6 @@ class NumberConnectApp {
     ) return;
     this.levelPickerSource = source;
     this.refreshLevelOptions();
-    if (this.activePowerUp === 'paint-bucket') {
-      this.cancelPowerUpTargeting();
-      this.setPowerUpMessage('已取消油漆桶选择。');
-      this.renderPowerUps();
-    }
     if (!this.playScreen.hidden) this.boardScene.setPaused(true);
     this.levelPickerDialog.showModal();
   }
@@ -4171,7 +4017,6 @@ class NumberConnectApp {
   }
 
   private setSolutionReveal(revealed: boolean): void {
-    if (revealed && this.activePowerUp === 'paint-bucket') this.cancelPowerUpTargeting();
     this.solutionRevealed = revealed;
     this.solutionToggle.checked = revealed;
     this.boardScene.setSolutionReveal(revealed);
@@ -4454,6 +4299,13 @@ class NumberConnectApp {
           ? stagedLevel.index + 1
           : undefined,
     };
+    const level12TestMaterial = (
+      puzzleStage
+      && this.puzzleStageRun?.gameplayMode === 'puzzle2'
+      && puzzleStage.levelId === PUZZLE2_LEVEL_TWELVE_ID
+    )
+      ? this.puzzle2Level12Material
+      : undefined;
     return {
       level,
       hiddenCells,
@@ -4464,7 +4316,7 @@ class NumberConnectApp {
           ? undefined
           : artworkBallColor(puzzleArtworkLevel),
       puzzleBallMaterial: puzzleStage
-        ? puzzleBallMaterialForLevel(puzzleStage.levelId)
+        ? level12TestMaterial ?? puzzleBallMaterialForLevel(puzzleStage.levelId)
         : undefined,
       paletteCollectibleIndex,
       boardCollectibleIndex,
@@ -4757,6 +4609,7 @@ class NumberConnectApp {
     this.renderProgress();
     this.boardScene.setBoard(this.makeSession(boardLevel, profile));
     this.renderPowerUps();
+    this.schedulePowerUpTutorial();
     if (this.playContext !== 'editor-playtest') {
       this.events.emit('level.started', {
         mode: this.mode,
@@ -5348,33 +5201,152 @@ class NumberConnectApp {
     this.powerUpMessageTone = message ? tone : 'neutral';
   }
 
+  private powerUpTutorialButton(
+    tutorial = this.activePowerUpTutorial ?? this.completedPowerUpTutorial,
+  ): HTMLButtonElement | undefined {
+    if (tutorial?.powerUp === 'watercolor-brush') return this.watercolorBrushButton;
+    if (tutorial?.powerUp === 'paint-bucket') return this.paintBucketButton;
+    return undefined;
+  }
+
+  private powerUpTutorialIsCurrent(tutorial: PowerUpTutorial): boolean {
+    const level = this.currentLevel;
+    const targetCell = level?.solutionPath[tutorial.targetNumber - 1];
+    return Boolean(
+      this.currentScreen === 'play'
+      && this.playContext === 'normal'
+      && this.mode === 'normal'
+      && level?.powerUpTutorial === tutorial
+      && targetCell
+      && !this.solutionRevealed
+      && this.boardScene.concealedCellKeys().has(cellKey(targetCell)),
+    );
+  }
+
+  private cancelPowerUpTutorial(): void {
+    this.powerUpTutorialToken += 1;
+    this.activePowerUpTutorial = undefined;
+    this.completedPowerUpTutorial = undefined;
+    this.playScreen.classList.remove('is-power-up-tutorial');
+    delete this.playScreen.dataset.powerUpTutorial;
+    this.powerUpTutorial.classList.remove('is-using', 'is-complete');
+    this.powerUpTutorial.hidden = true;
+  }
+
+  private completePowerUpTutorial(tutorial: PowerUpTutorial): void {
+    if (this.activePowerUpTutorial !== tutorial) return;
+    this.powerUpTutorialToken += 1;
+    this.activePowerUpTutorial = undefined;
+    this.completedPowerUpTutorial = tutorial;
+    this.playScreen.classList.remove('is-power-up-tutorial');
+    delete this.playScreen.dataset.powerUpTutorial;
+    this.powerUpTutorial.classList.remove('is-using');
+    this.powerUpTutorial.classList.add('is-complete');
+    this.powerUpTutorialMessage.textContent = tutorial.completionMessage;
+    this.powerUpTutorial.hidden = false;
+    this.repositionPowerUpTutorial();
+    requestAnimationFrame(() => this.repositionPowerUpTutorial());
+  }
+
+  private schedulePowerUpTutorial(): void {
+    this.cancelPowerUpTutorial();
+    const tutorial = this.currentLevel?.powerUpTutorial;
+    if (!tutorial || !this.powerUpTutorialIsCurrent(tutorial)) return;
+    const token = ++this.powerUpTutorialToken;
+
+    void (async () => {
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        if (
+          token !== this.powerUpTutorialToken
+          || !this.powerUpTutorialIsCurrent(tutorial)
+        ) return;
+        if (this.boardScene.canUsePowerUp()) {
+          this.activePowerUpTutorial = tutorial;
+          this.powerUpTutorialMessage.textContent = tutorial.message;
+          this.powerUpTutorial.hidden = false;
+          this.powerUpTutorial.classList.remove('is-complete');
+          this.playScreen.classList.add('is-power-up-tutorial');
+          this.playScreen.dataset.powerUpTutorial = tutorial.powerUp;
+          this.setPowerUpMessage(tutorial.message, 'active');
+          this.renderPowerUps();
+          this.repositionPowerUpTutorial();
+          requestAnimationFrame(() => this.repositionPowerUpTutorial());
+          this.powerUpTutorialButton(tutorial)?.focus({ preventScroll: true });
+          return;
+        }
+        await waitFor(50);
+      }
+    })();
+  }
+
+  private repositionPowerUpTutorial(): void {
+    const tutorial = this.activePowerUpTutorial ?? this.completedPowerUpTutorial;
+    const button = this.powerUpTutorialButton(tutorial);
+    if (!tutorial || !button || this.powerUpTutorial.hidden) return;
+    const playBounds = this.playScreen.getBoundingClientRect();
+    const buttonBounds = button.getBoundingClientRect();
+    const messageBounds = this.powerUpTutorialMessage.getBoundingClientRect();
+    const scaleX = playBounds.width / this.playScreen.offsetWidth || 1;
+    const scaleY = playBounds.height / this.playScreen.offsetHeight || 1;
+    const buttonTop = (buttonBounds.top - playBounds.top) / scaleY;
+    const messageHeight = messageBounds.height / scaleY;
+    this.powerUpTutorial.style.setProperty(
+      '--power-up-tutorial-x',
+      `${(buttonBounds.left - playBounds.left + buttonBounds.width * .5) / scaleX}px`,
+    );
+    this.powerUpTutorial.style.setProperty(
+      '--power-up-tutorial-y',
+      `${(buttonBounds.top - playBounds.top + buttonBounds.height * .5) / scaleY}px`,
+    );
+    this.powerUpTutorial.style.setProperty(
+      '--power-up-tutorial-message-y',
+      `${Math.max(82, buttonTop - messageHeight * .5 - 44)}px`,
+    );
+  }
+
+  private guardPowerUpTutorialInteraction(event: Event): void {
+    if (!this.activePowerUpTutorial) return;
+    const button = this.powerUpTutorialButton();
+    if (button && event.target instanceof Node && button.contains(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    button?.focus({ preventScroll: true });
+  }
+
+  private guardPowerUpTutorialKeyboard(event: KeyboardEvent): void {
+    if (!this.activePowerUpTutorial) return;
+    const button = this.powerUpTutorialButton();
+    const targetIsButton = button && event.target instanceof Node && button.contains(event.target);
+    if (targetIsButton && (event.key === 'Enter' || event.key === ' ')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    button?.focus({ preventScroll: true });
+  }
+
   private resetPowerUps(): void {
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.setPowerUpMessage();
   }
 
   private quickCompleteCurrentStage(): void {
     if (this.animatingPowerUp) return;
-    this.cancelPowerUpTargeting();
     if (!this.boardScene.quickComplete()) {
       this.setPowerUpMessage('当前阶段正在切换，请稍后再试。');
     }
     this.renderPowerUps();
   }
 
-  private cancelPowerUpTargeting(): void {
-    this.activePowerUp = undefined;
-    this.boardScene.setCellSelectionHandler(undefined);
-    this.playScreen.classList.remove('is-paint-targeting');
-    this.paintBucketButton.classList.remove('is-active');
-    this.paintBucketButton.setAttribute('aria-pressed', 'false');
-  }
-
   private renderPowerUps(): void {
     const concealedCount = this.boardScene.concealedCellKeys().size;
     const noRevealTargets = !this.currentLevel || this.solutionRevealed || concealedCount === 0;
-    const bucketActive = this.activePowerUp === 'paint-bucket';
     const animationBusy = this.animatingPowerUp !== undefined;
+    const tutorialActive = this.activePowerUpTutorial !== undefined;
+    const tutorialPowerUp = this.activePowerUpTutorial?.powerUp;
+    const hiddenPowerUps = new Set(this.currentLevel?.hiddenPowerUps ?? []);
+    const brushHidden = hiddenPowerUps.has('watercolor-brush');
+    const bucketHidden = hiddenPowerUps.has('paint-bucket');
     const undoAvailable = !this.solutionRevealed && this.boardScene.canUndoStep();
     const artworkRun = this.activeArtworkStageRun();
     const puzzleRun = this.puzzleStageRun;
@@ -5401,39 +5373,47 @@ class NumberConnectApp {
       stageComplete
       || stageBusy
       || animationBusy
+      || tutorialActive
       || this.solutionRevealed
     );
-    this.undoStepButton.disabled = !undoAvailable || animationBusy;
-    this.watercolorBrushButton.disabled = noRevealTargets || animationBusy;
-    this.paintBucketButton.disabled = noRevealTargets || animationBusy;
-    this.paintBucketButton.classList.toggle('is-active', bucketActive);
-    this.paintBucketButton.setAttribute('aria-pressed', String(bucketActive));
+    this.undoStepButton.disabled = !undoAvailable || animationBusy || tutorialActive;
+    this.watercolorBrushButton.hidden = brushHidden;
+    this.paintBucketButton.hidden = bucketHidden;
+    this.watercolorBrushButton.disabled = (
+      brushHidden
+      || noRevealTargets
+      || animationBusy
+      || (tutorialActive && tutorialPowerUp !== 'watercolor-brush')
+    );
+    this.paintBucketButton.disabled = (
+      bucketHidden
+      || noRevealTargets
+      || animationBusy
+      || (tutorialActive && tutorialPowerUp !== 'paint-bucket')
+    );
+    this.paintBucketButton.classList.remove('is-active');
     this.watercolorBrushButton.setAttribute(
       'aria-label',
       this.animatingPowerUp === 'watercolor-brush'
-        ? '水彩笔，正在显示随机空位'
-        : '水彩笔，随机显示一个空位，可重复使用',
+        ? '水彩笔，正在显示下一个空白数字'
+        : '水彩笔，显示最小的空白数字，可重复使用',
     );
     this.paintBucketButton.setAttribute(
       'aria-label',
       this.animatingPowerUp === 'paint-bucket'
-        ? '油漆桶，正在显示选中位置的 3×3 范围空位'
-        : `油漆桶，选择中心位置并显示 3×3 范围空位，可重复使用${bucketActive ? '，正在选择中心位置' : ''}`,
+        ? '油漆桶，正在显示空白数最多的 3×3 范围'
+        : '油漆桶，自动显示空白数最多的 3×3 范围，可重复使用',
     );
     this.undoStepButton.setAttribute(
       'aria-label',
       undoAvailable ? '撤回道具，撤回上一步连接' : '撤回道具，当前没有可撤回的连接',
     );
-    this.playScreen.classList.toggle('is-paint-targeting', bucketActive);
     this.playScreen.classList.toggle('is-power-up-animating', animationBusy);
     this.playScreen.setAttribute('aria-busy', String(animationBusy));
 
     let message = this.powerUpMessage;
     let tone = this.powerUpMessageTone;
-    if (bucketActive) {
-      message ??= '请选择一个中心格，再显示其 3×3 范围内的空位。';
-      tone = 'active';
-    } else if (!message && this.solutionRevealed) {
+    if (!message && this.solutionRevealed) {
       message = '答案显示时，道具暂不可用。';
     } else if (!message && concealedCount === 0 && !undoAvailable) {
       message = '当前没有可用的道具目标。';
@@ -5446,7 +5426,6 @@ class NumberConnectApp {
   }
 
   private undoLastConnectionStep(): void {
-    if (this.activePowerUp === 'paint-bucket') this.cancelPowerUpTargeting();
     if (!this.boardScene.undoLastStep()) {
       this.setPowerUpMessage('当前没有可撤回的连接。');
       this.renderPowerUps();
@@ -5614,7 +5593,6 @@ class NumberConnectApp {
 
   private async useWatercolorBrush(): Promise<void> {
     if (this.animatingPowerUp) return;
-    this.cancelPowerUpTargeting();
     if (!this.currentLevel || this.solutionRevealed) {
       this.setPowerUpMessage('当前无法使用水彩笔。');
       this.renderPowerUps();
@@ -5626,8 +5604,12 @@ class NumberConnectApp {
       return;
     }
 
+    const level = this.currentLevel;
+    const guidedTutorial = this.activePowerUpTutorial?.powerUp === 'watercolor-brush'
+      ? this.activePowerUpTutorial
+      : undefined;
     const cell = chooseWatercolorReveal(
-      this.currentLevel.solutionPath,
+      level.solutionPath,
       this.boardScene.concealedCellKeys(),
     );
     if (!cell) {
@@ -5635,7 +5617,8 @@ class NumberConnectApp {
       this.renderPowerUps();
       return;
     }
-    this.setPowerUpMessage('水彩笔正在前往随机空位。', 'active');
+    if (guidedTutorial) this.powerUpTutorial.classList.add('is-using');
+    this.setPowerUpMessage('水彩笔正在前往最小的空白数字。', 'active');
     const revealed = await this.animatePowerUpUse(
       'watercolor-brush',
       this.watercolorBrushButton,
@@ -5643,73 +5626,77 @@ class NumberConnectApp {
       () => this.boardScene.revealCells([cell]),
     );
     if (revealed.length === 0) {
-      this.setPowerUpMessage('这次没有显示空位，请再试一次。');
+      this.powerUpTutorial.classList.remove('is-using');
+      this.setPowerUpMessage(
+        guidedTutorial?.message ?? '这次没有显示空位，请再试一次。',
+        guidedTutorial ? 'active' : 'neutral',
+      );
       this.renderPowerUps();
       return;
     }
 
-    this.setPowerUpMessage('水彩笔随机显示了 1 个空位。', 'success');
+    const revealedNumber = level.solutionPath.findIndex((pathCell) => (
+      cellKey(pathCell) === cellKey(revealed[0])
+    )) + 1;
+    const tutorialTarget = guidedTutorial
+      ? level.solutionPath[guidedTutorial.targetNumber - 1]
+      : undefined;
+    if (
+      guidedTutorial
+      && tutorialTarget
+      && revealed.some((revealedCell) => cellKey(revealedCell) === cellKey(tutorialTarget))
+    ) {
+      this.completePowerUpTutorial(guidedTutorial);
+    }
+    this.setPowerUpMessage(`水彩笔显示了数字 ${revealedNumber}。`, 'success');
     this.renderPowerUps();
   }
 
-  private togglePaintBucket(): void {
+  private async usePaintBucket(): Promise<void> {
     if (this.animatingPowerUp) return;
-    if (this.activePowerUp === 'paint-bucket') {
-      this.cancelPowerUpTargeting();
-      this.setPowerUpMessage('已取消油漆桶选择。');
-      this.renderPowerUps();
-      return;
-    }
     if (!this.currentLevel || this.solutionRevealed || this.boardScene.concealedCellKeys().size === 0) {
       this.setPowerUpMessage('当前没有需要显示的空位。');
       this.renderPowerUps();
       return;
     }
-
-    this.activePowerUp = 'paint-bucket';
-    const armed = this.boardScene.setCellSelectionHandler((center) => void this.applyPaintBucket(center));
-    if (!armed) {
-      this.activePowerUp = undefined;
+    if (!this.boardScene.canUsePowerUp()) {
       this.setPowerUpMessage('棋盘正在准备，请稍后再试。');
       this.renderPowerUps();
       return;
     }
-    this.setPowerUpMessage('请选择一个中心格，再显示其 3×3 范围内的空位。', 'active');
-    this.renderPowerUps();
-  }
 
-  private async applyPaintBucket(center: Cell): Promise<void> {
-    if (
-      this.animatingPowerUp
-      || this.activePowerUp !== 'paint-bucket'
-      || !this.currentLevel
-    ) return;
-
-    const cells = paintBucketRevealCells(
+    const guidedTutorial = this.activePowerUpTutorial?.powerUp === 'paint-bucket'
+      ? this.activePowerUpTutorial
+      : undefined;
+    const selection = choosePaintBucketReveal(
       this.currentLevel.solutionPath,
       this.boardScene.concealedCellKeys(),
-      center,
     );
-    if (cells.length === 0) {
-      this.setPowerUpMessage('这个 3×3 范围没有空位，请换一个中心格。', 'active');
+    if (!selection) {
+      this.setPowerUpMessage('当前没有需要显示的空位。');
       this.renderPowerUps();
       return;
     }
 
-    const target = this.boardScene.cellClientPosition(center);
-    this.cancelPowerUpTargeting();
-    this.setPowerUpMessage('油漆桶正在前往选中的位置。', 'active');
+    const target = this.boardScene.cellClientPosition(selection.center);
+    if (guidedTutorial) this.powerUpTutorial.classList.add('is-using');
+    this.setPowerUpMessage('油漆桶正在前往空白数最多的 3×3 范围。', 'active');
     const revealed = await this.animatePowerUpUse(
       'paint-bucket',
       this.paintBucketButton,
       target,
-      () => this.boardScene.revealCells(cells),
+      () => this.boardScene.revealCells(selection.cells),
     );
     if (revealed.length === 0) {
-      this.setPowerUpMessage('这次没有显示空位，请重新选择油漆桶。');
+      this.powerUpTutorial.classList.remove('is-using');
+      this.setPowerUpMessage(
+        guidedTutorial?.message ?? '这次没有显示空位，请再试一次。',
+        guidedTutorial ? 'active' : 'neutral',
+      );
       this.renderPowerUps();
       return;
     }
+    if (guidedTutorial) this.completePowerUpTutorial(guidedTutorial);
     this.setPowerUpMessage(`油漆桶显示了 ${revealed.length} 个空位。`, 'success');
     this.renderPowerUps();
   }
@@ -6003,7 +5990,7 @@ class NumberConnectApp {
   }
 
   private handleLifeDepleted(): void {
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.renderPowerUps();
     this.boardScene.setPaused(true);
     this.resultContext = 'life-depleted';
@@ -6431,8 +6418,7 @@ class NumberConnectApp {
       const animatedTiles: Array<{
         element: HTMLElement;
         number: HTMLElement;
-        boardTransform: string;
-        boardPeakTransform: string;
+        startTransform: string;
         targetTransform: string;
       }> = [];
       cells.forEach(({ cell, pathIndex, position }) => {
@@ -6447,8 +6433,6 @@ class NumberConnectApp {
         const color = levelThreeArtworkCssColor(tileColor);
         const sourceLeft = position.x - circleSize * .5;
         const sourceTop = position.y - circleSize * .5;
-        const boardLeft = position.x - imageCellWidth * .5;
-        const boardTop = position.y - imageCellHeight * .5;
         const targetLeft = rewardLeft + cell.x * targetCellWidth;
         const targetTop = rewardTop + cell.y * targetCellHeight;
         const transformFor = (
@@ -6460,18 +6444,6 @@ class NumberConnectApp {
           `translate3d(${left}px, ${top}px, 0) scaleX(${width / circleSize}) scaleY(${height / circleSize})`
         );
         const startTransform = transformFor(sourceLeft, sourceTop, circleSize, circleSize);
-        const boardTransform = transformFor(
-          boardLeft,
-          boardTop,
-          imageCellWidth,
-          imageCellHeight,
-        );
-        const boardPeakTransform = transformFor(
-          boardLeft - imageCellWidth * .015,
-          boardTop - imageCellHeight * .015,
-          imageCellWidth * 1.03,
-          imageCellHeight * 1.03,
-        );
         const targetTransform = transformFor(
           targetLeft,
           targetTop,
@@ -6518,8 +6490,7 @@ class NumberConnectApp {
         animatedTiles.push({
           element: tile,
           number,
-          boardTransform,
-          boardPeakTransform,
+          startTransform,
           targetTransform,
         });
       });
@@ -6527,9 +6498,11 @@ class NumberConnectApp {
       document.body.append(layer);
       void layer.offsetWidth;
       this.gameHost.classList.add(PUZZLE2_LEVEL_ELEVEN_COMPLETION_CLASS);
-      const shapeAnimations: Animation[] = [];
+      const assemblyAnimations: Animation[] = [];
       animatedTiles.forEach((tile) => {
-        shapeAnimations.push(tile.element.animate([
+        // Morphing into a square tile and shrinking into the reward mosaic
+        // begin on the same frame, so there is no full-size color-block pause.
+        assemblyAnimations.push(tile.element.animate([
           {
             borderRadius: '50%',
             boxShadow: 'inset 0 -2px 5px rgba(11,34,45,.14), 0 3px 8px rgba(33,62,73,.2)',
@@ -6537,19 +6510,25 @@ class NumberConnectApp {
           {
             offset: .56,
             borderRadius: '10%',
-            transform: tile.boardPeakTransform,
           },
           {
             borderRadius: '0%',
             boxShadow: 'none',
-            transform: tile.boardTransform,
           },
         ], {
           duration: PUZZLE2_LEVEL_ELEVEN_NODE_TO_TILE_MS,
           easing: 'cubic-bezier(.2,.76,.22,1)',
           fill: 'forwards',
         }));
-        shapeAnimations.push(tile.number.animate([
+        assemblyAnimations.push(tile.element.animate([
+          { transform: tile.startTransform },
+          { transform: tile.targetTransform },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS,
+          easing: 'cubic-bezier(.18,.72,.22,1)',
+          fill: 'forwards',
+        }));
+        assemblyAnimations.push(tile.number.animate([
           { opacity: 1 },
           { offset: .72, opacity: 0 },
           { opacity: 0 },
@@ -6559,29 +6538,19 @@ class NumberConnectApp {
           fill: 'forwards',
         }));
       });
-      await Promise.all(shapeAnimations.map((animation) => animation.finished.catch(() => undefined)));
+      await Promise.all(assemblyAnimations.map((animation) => (
+        animation.finished.catch(() => undefined)
+      )));
       animatedTiles.forEach((tile) => {
         tile.element.style.borderRadius = '0';
         tile.element.style.borderColor = 'transparent';
         tile.element.style.boxShadow = 'none';
-        tile.element.style.transform = tile.boardTransform;
+        tile.element.style.transform = tile.targetTransform;
         tile.number.remove();
       });
-      shapeAnimations.forEach((animation) => animation.cancel());
-      await waitFor(PUZZLE2_LEVEL_ELEVEN_TILE_HOLD_MS);
-
-      const gatherAnimations = animatedTiles.map((tile) => tile.element.animate([
-        { transform: tile.boardTransform },
-        { transform: tile.targetTransform },
-      ], {
-        duration: PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS,
-        easing: 'cubic-bezier(.18,.72,.22,1)',
-        fill: 'forwards',
-      }));
-      await Promise.all(gatherAnimations.map((animation) => animation.finished.catch(() => undefined)));
       rewardCard.style.opacity = '1';
       motionMosaic.style.opacity = '0';
-      gatherAnimations.forEach((animation) => animation.cancel());
+      assemblyAnimations.forEach((animation) => animation.cancel());
       await waitFor(PUZZLE2_LEVEL_ELEVEN_MOSAIC_HOLD_MS);
 
       await imageReady;
@@ -7505,6 +7474,7 @@ class NumberConnectApp {
         run.transitioning = false;
         this.setPowerUpMessage();
         this.renderPowerUps();
+        this.schedulePowerUpTutorial();
       }
     }
   }
@@ -7862,7 +7832,7 @@ class NumberConnectApp {
     this.playContext = 'normal';
     this.resultOverlay.hidden = true;
     this.playScreen.classList.remove('is-completion-reward-visible');
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.boardScene.setPaused(true);
     this.showScreen('lobby');
   }
@@ -7870,7 +7840,7 @@ class NumberConnectApp {
   private leavePlayScreen(): void {
     this.resultOverlay.hidden = true;
     this.playScreen.classList.remove('is-completion-reward-visible');
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.boardScene.setPaused(true);
     if (this.playContext === 'bead') {
       this.currentBeadReward = [];
@@ -7904,11 +7874,6 @@ class NumberConnectApp {
   private openSettings(context: 'lobby' | 'play'): void {
     this.settingsContext = context;
     if (context === 'play') {
-      if (this.activePowerUp === 'paint-bucket') {
-        this.cancelPowerUpTargeting();
-        this.setPowerUpMessage('已取消油漆桶选择。');
-        this.renderPowerUps();
-      }
       this.boardScene.setPaused(true);
     }
     this.populateSettingsForm();

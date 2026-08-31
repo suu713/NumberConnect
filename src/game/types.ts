@@ -50,6 +50,13 @@ export interface LevelAlgorithmData {
   parameters: Record<string, unknown>;
 }
 
+export interface PowerUpTutorial {
+  powerUp: 'watercolor-brush' | 'paint-bucket';
+  targetNumber: number;
+  message: string;
+  completionMessage: string;
+}
+
 export interface LevelData {
   levelId: number;
   boardShape: BoardShape;
@@ -59,6 +66,8 @@ export interface LevelData {
   solutionPath: Cell[];
   pathSource?: 'generated' | 'manual';
   hiddenCells?: Cell[];
+  hiddenPowerUps?: Array<PowerUpTutorial['powerUp']>;
+  powerUpTutorial?: PowerUpTutorial;
   algorithm?: LevelAlgorithmData;
   backgroundResourcePath?: string;
   createdAtUtc?: string;
@@ -187,7 +196,17 @@ export interface BoardTutorialTrace {
   nextStepHintDelayMs?: number;
 }
 
-export type PuzzleBallMaterial = 'pom-pom' | 'water-drop' | 'glass-bead' | 'jelly';
+export type Puzzle2Level12Material =
+  | 'level12-satin-porcelain'
+  | 'level12-glazed-ceramic'
+  | 'level12-matte-enamel';
+
+export type PuzzleBallMaterial =
+  | 'pom-pom'
+  | 'water-drop'
+  | 'glass-bead'
+  | 'jelly'
+  | Puzzle2Level12Material;
 
 export interface LongConnectionChargeState {
   value: number;

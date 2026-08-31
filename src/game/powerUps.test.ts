@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cellKey, type Cell } from './types';
-import { chooseWatercolorReveal, paintBucketRevealCells } from './powerUps';
+import { choosePaintBucketReveal, chooseWatercolorReveal } from './powerUps';
 
 const squarePath: Cell[] = Array.from({ length: 16 }, (_, index) => ({
   x: index % 4,
@@ -8,30 +8,42 @@ const squarePath: Cell[] = Array.from({ length: 16 }, (_, index) => ({
 }));
 
 describe('power-up reveal selection', () => {
-  it('selects a concealed cell with deterministic random bounds', () => {
-    const concealed = new Set([cellKey(squarePath[2]), cellKey(squarePath[7])]);
+  it('selects the smallest concealed number for the watercolor brush', () => {
+    const concealed = new Set([cellKey(squarePath[7]), cellKey(squarePath[2])]);
 
-    expect(chooseWatercolorReveal(squarePath, concealed, () => 0)).toEqual(squarePath[2]);
-    expect(chooseWatercolorReveal(squarePath, concealed, () => 1)).toEqual(squarePath[7]);
-    expect(chooseWatercolorReveal(squarePath, new Set(), () => 0)).toBeUndefined();
+    expect(chooseWatercolorReveal(squarePath, concealed)).toEqual(squarePath[2]);
+    expect(chooseWatercolorReveal(squarePath, new Set())).toBeUndefined();
   });
 
-  it('reveals only concealed cells inside the selected 3 by 3 area', () => {
+  it('automatically chooses the 3 by 3 area with the most concealed cells', () => {
     const concealed = new Set(squarePath.map(cellKey));
     concealed.delete('1,1');
 
-    expect(paintBucketRevealCells(squarePath, concealed, { x: 1, y: 1 }).map(cellKey)).toEqual([
+    const selection = choosePaintBucketReveal(squarePath, concealed);
+
+    expect(selection?.center).toEqual({ x: 1, y: 1 });
+    expect(selection?.cells.map(cellKey)).toEqual([
       '0,0', '1,0', '2,0',
       '0,1', '2,1',
       '0,2', '1,2', '2,2',
     ]);
   });
 
-  it('clips the 3 by 3 area at the board edge', () => {
-    const concealed = new Set(squarePath.map(cellKey));
+  it('keeps the earliest path center when maximum 3 by 3 counts tie', () => {
+    const concealed = new Set([
+      '0,0', '1,0',
+      '0,1', '1,1',
+    ]);
 
-    expect(paintBucketRevealCells(squarePath, concealed, { x: 0, y: 0 }).map(cellKey)).toEqual([
+    const selection = choosePaintBucketReveal(squarePath, concealed);
+
+    expect(selection?.center).toEqual({ x: 0, y: 0 });
+    expect(selection?.cells.map(cellKey)).toEqual([
       '0,0', '1,0', '0,1', '1,1',
     ]);
+  });
+
+  it('returns no paint-bucket selection when nothing is concealed', () => {
+    expect(choosePaintBucketReveal(squarePath, new Set())).toBeUndefined();
   });
 });

@@ -12,11 +12,24 @@ import {
 } from './puzzle2Stages';
 import { cellKey } from './types';
 
+const visibleNumberGrid = (stage: ReturnType<typeof createPuzzle2Stages>[number]) => {
+  const hidden = new Set(stage.hiddenCells?.map(cellKey));
+  const numberAt = new Map(
+    stage.solutionPath.map((cell, index) => [cellKey(cell), index + 1]),
+  );
+  return Array.from({ length: stage.rows }, (_, y) => (
+    Array.from({ length: stage.columns }, (__, x) => {
+      const key = cellKey({ x, y });
+      return hidden.has(key) ? null : numberAt.get(key);
+    })
+  ));
+};
+
 describe('puzzle 2 stages', () => {
-  it('starts as an independent copy of the four-stage puzzle campaign', () => {
+  it('keeps every campaign path complete and connected', () => {
     for (let levelId = 1; levelId <= PUZZLE2_LEVEL_COUNT; levelId += 1) {
       const stages = createPuzzle2Stages(levelId);
-      expect(stages).toHaveLength(4);
+      expect(stages).toHaveLength(levelId === 13 ? 2 : 4);
       expect(stages.every((stage) => (
         new Set(stage.solutionPath.map(cellKey)).size === stage.columns * stage.rows
         && stage.solutionPath.every((cell, index) => (
@@ -132,9 +145,57 @@ describe('puzzle 2 stages', () => {
     expect(levelTwelve[0]?.solutionPath).not.toBe(levelEleven[0]?.solutionPath);
   });
 
+  it('authors level 13 as exactly the two supplied number layouts', () => {
+    const stages = createPuzzle2Stages(13);
+
+    expect(stages).toHaveLength(2);
+    expect(stages.map(({ columns, rows, pathSource }) => ({ columns, rows, pathSource }))).toEqual([
+      { columns: 3, rows: 4, pathSource: 'manual' },
+      { columns: 5, rows: 5, pathSource: 'manual' },
+    ]);
+    expect(puzzle2StageDefinitions(13)).toEqual([
+      { columns: 3, rows: 4, numberOffset: 0, progressOffset: 0 },
+      { columns: 5, rows: 5, numberOffset: 0, progressOffset: 12 },
+    ]);
+    expect(puzzle2TotalForLevel(13)).toBe(37);
+    expect(stages.map((stage) => stage.powerUpTutorial)).toEqual([
+      {
+        powerUp: 'watercolor-brush',
+        targetNumber: 2,
+        message: '显示下一个空白数字！',
+        completionMessage: '继续连接所有数字！',
+      },
+      {
+        powerUp: 'paint-bucket',
+        targetNumber: 3,
+        message: '显示空白最多的3×3区域内所有数字！',
+        completionMessage: '继续连接所有数字！',
+      },
+    ]);
+    expect(stages.map((stage) => stage.hiddenPowerUps)).toEqual([
+      ['paint-bucket'],
+      undefined,
+    ]);
+    expect(stages.map(visibleNumberGrid)).toEqual([
+      [
+        [null, 3, 12],
+        [null, null, null],
+        [6, 1, null],
+        [null, null, 9],
+      ],
+      [
+        [null, 25, null, 8, null],
+        [23, null, null, null, 6],
+        [22, 2, 1, null, 12],
+        [null, 18, null, 13, 11],
+        [null, 20, 16, 15, null],
+      ],
+    ]);
+  });
+
   it('uses immediate question hints for the first two levels and staggered idle delays after that', () => {
     expect(Array.from({ length: PUZZLE2_LEVEL_COUNT }, (_, index) => (
       puzzle2QuestionHintDelayMs(index + 1)
-    ))).toEqual([0, 0, 1000, 2000, 3000, 2000, 0, 0, 3000, 3000, 0, 0]);
+    ))).toEqual([0, 0, 1000, 2000, 3000, 2000, 0, 0, 3000, 3000, 0, 0, 0]);
   });
 });
