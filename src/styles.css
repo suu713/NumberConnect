@@ -2628,8 +2628,63 @@ html[data-theme="night"] .lobby-coin-balance {
   pointer-events: none;
   transition: opacity .28s ease;
 }
-.play-screen.is-tutorial-focus::after { opacity: 1; }
-.play-screen.is-tutorial-focus .game-host { position: relative; z-index: 16; }
+.play-screen.is-tutorial-focus::after,
+.play-screen.is-power-up-tutorial::after,
+.play-screen.is-paint-bucket-selecting::after { opacity: 1; }
+.play-screen.is-tutorial-focus .game-host,
+.play-screen.is-power-up-tutorial[data-power-up-tutorial="watercolor-brush"] .game-host,
+.play-screen.is-paint-bucket-selecting .game-host { position: relative; z-index: 16; }
+.power-up-tutorial {
+  --power-up-tutorial-x: 50%;
+  --power-up-tutorial-y: calc(100% - 72px);
+  --power-up-tutorial-message-y: 144px;
+  position: absolute;
+  z-index: 18;
+  inset: 0;
+  pointer-events: none;
+}
+.power-up-tutorial-message {
+  width: max-content;
+  max-width: calc(100% - 44px);
+  margin: 0;
+  padding: 10px 20px;
+  position: absolute;
+  top: var(--power-up-tutorial-message-y);
+  left: 50%;
+  border: 1px solid rgba(174, 210, 241, .9);
+  border-radius: 18px;
+  color: #2b659f;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 10px 28px rgba(18, 45, 76, .24), inset 0 1px rgba(255,255,255,.98);
+  font-size: clamp(1rem, 4.2vw, 1.24rem);
+  font-weight: 950;
+  line-height: 1.25;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+.power-up-tutorial-finger {
+  position: absolute;
+  top: var(--power-up-tutorial-y);
+  left: var(--power-up-tutorial-x);
+  z-index: 2;
+  display: block;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif;
+  font-size: 58px;
+  line-height: 1;
+  filter: drop-shadow(0 7px 8px rgba(20, 31, 48, .36));
+  transform-origin: 50% 8%;
+  animation: power-up-tutorial-finger-tap 1.15s cubic-bezier(.4,0,.2,1) infinite;
+  transition: opacity .14s ease;
+}
+.power-up-tutorial.is-using .power-up-tutorial-finger { opacity: 0; }
+.power-up-tutorial.is-complete .power-up-tutorial-finger { display: none; }
+.power-up-tutorial.is-selecting .power-up-tutorial-finger { display: none; }
+@keyframes power-up-tutorial-finger-tap {
+  0%, 18%, 100% { transform: translate(-50%, 71%) rotate(173deg) scale(1); }
+  44% { transform: translate(-50%, 57%) rotate(176deg) scale(.94); }
+  58% { transform: translate(-50%, 61%) rotate(176deg) scale(.91); }
+  76% { transform: translate(-50%, 71%) rotate(173deg) scale(1); }
+}
 .game-header { position: relative; display: grid; grid-template-columns: 52px 1fr 52px; align-items: start; width: min(100%, 920px); margin: 0 auto; }
 .play-coin-balance { grid-column: 1; grid-row: 1; align-self: start; justify-self: start; min-width: 66px; height: 38px; padding: 3px 9px 3px 3px; border-color: rgba(86,119,151,.14); color: #40566e; box-shadow: 0 7px 18px rgba(63,89,116,.13), inset 0 1px rgba(255,255,255,.96); }
 .play-screen.is-completion-reward-visible .play-coin-balance { position: relative; z-index: 31; animation: coin-balance-completion-in .24s cubic-bezier(.2,.82,.22,1.12) both; }
@@ -3906,7 +3961,6 @@ html[data-theme="night"] .lobby-coin-balance {
 .game-host { width: calc(100% + 28px); min-height: 0; height: 100%; margin: 0 -14px; overflow: hidden; background: transparent; box-shadow: none; touch-action: none; }
 .game-host canvas { display: block; width: 100% !important; height: 100% !important; }
 .play-screen.is-click-input .game-host canvas { cursor: pointer; }
-.play-screen.is-paint-targeting .game-host canvas { cursor: crosshair; }
 
 .power-up-bar { width: min(100%, 920px); min-width: 0; margin: 0 auto; position: relative; z-index: 3; }
 .power-up-status { width: 1px; height: 1px; position: absolute; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); border: 0; white-space: nowrap; }
@@ -3950,6 +4004,7 @@ html[data-theme="night"] .lobby-coin-balance {
 .quick-complete-stage-button:disabled { cursor: default; opacity: .42; filter: grayscale(.3); }
 .power-up-actions { display: flex; justify-content: flex-end; gap: 12px; padding-right: 4px; }
 .power-up-button { width: 64px; height: 64px; padding: 6px; position: relative; isolation: isolate; display: grid; place-items: center; overflow: visible; border: 0; border-radius: 50%; color: #294058; background: transparent; box-shadow: none; touch-action: manipulation; transition: transform .16s ease, opacity .16s ease, filter .16s ease; }
+.power-up-button[hidden] { display: none; }
 .power-up-button::before { content: ""; position: absolute; z-index: 0; inset: 4px; border: 1px solid rgba(81,107,136,.12); border-radius: 50%; background: linear-gradient(180deg, rgba(255,255,255,.76), rgba(222,232,242,.7)); box-shadow: inset 0 3px 7px rgba(58,82,108,.17), inset 0 -1px rgba(255,255,255,.96), 0 2px 5px rgba(57,80,105,.09); transition: box-shadow .16s ease, background .16s ease; }
 .power-up-icon { width: 52px; height: 52px; position: relative; z-index: 1; display: grid; place-items: center; transition: opacity .1s ease; }
 .power-up-icon img { width: 49px; height: 49px; display: block; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(38,57,78,.2)); user-select: none; }
@@ -3959,6 +4014,37 @@ html[data-theme="night"] .lobby-coin-balance {
 .power-up-button.is-active { filter: drop-shadow(0 0 5px rgba(240,162,58,.42)); }
 .power-up-button.is-active::before { border-color: rgba(235,158,53,.34); background: linear-gradient(180deg, rgba(255,248,224,.9), rgba(247,220,161,.76)); box-shadow: inset 0 3px 7px rgba(162,101,30,.18), inset 0 -1px rgba(255,255,255,.96), 0 2px 5px rgba(160,104,35,.1); }
 .power-up-button:disabled { cursor: default; opacity: .43; filter: grayscale(.42); }
+.play-screen.is-power-up-tutorial .power-up-bar { z-index: 16; }
+.play-screen.is-power-up-tutorial .quick-complete-stage-button,
+.play-screen.is-power-up-tutorial #undo-step-button,
+.play-screen.is-power-up-tutorial #watercolor-brush-button,
+.play-screen.is-power-up-tutorial #paint-bucket-button {
+  opacity: 0;
+  filter: grayscale(.7) brightness(.72);
+}
+.play-screen.is-power-up-tutorial[data-power-up-tutorial="watercolor-brush"] #watercolor-brush-button,
+.play-screen.is-power-up-tutorial[data-power-up-tutorial="paint-bucket"] #paint-bucket-button {
+  z-index: 2;
+  opacity: 1;
+  filter: drop-shadow(0 0 12px rgba(255, 223, 98, .92));
+}
+.play-screen.is-power-up-tutorial[data-power-up-tutorial="watercolor-brush"] #watercolor-brush-button::after,
+.play-screen.is-power-up-tutorial[data-power-up-tutorial="paint-bucket"] #paint-bucket-button::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 1px;
+  border: 3px solid rgba(255, 218, 69, .96);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(255, 239, 153, .3), 0 0 18px rgba(255, 218, 69, .74);
+  pointer-events: none;
+  animation: power-up-tutorial-brush-pulse 1.15s ease-in-out infinite;
+}
+.power-up-tutorial.is-using ~ .power-up-bar .power-up-button::after { opacity: 0; }
+@keyframes power-up-tutorial-brush-pulse {
+  0%, 100% { transform: scale(.94); opacity: .78; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
 
 .power-up-flight-layer { position: fixed; inset: 0; z-index: 1000; overflow: hidden; pointer-events: auto; cursor: wait; }
 .power-up-flight-tool { position: absolute; left: 0; top: 0; display: block; object-fit: contain; pointer-events: none; filter: drop-shadow(0 8px 9px rgba(34,55,82,.24)); user-select: none; will-change: transform; }
@@ -3974,6 +4060,9 @@ html[data-theme="night"] .lobby-coin-balance {
 @media (prefers-reduced-motion: reduce) {
   .power-up-button { transition: none; }
   .power-up-icon { transition: none; }
+  .power-up-tutorial-finger,
+  .play-screen.is-power-up-tutorial .power-up-button::after { animation: none; }
+  .power-up-tutorial-finger { transform: translate(-50%, 57%) rotate(175deg); }
 }
 
 .touch-preview { --touch-preview-size: 144px; width: var(--touch-preview-size); aspect-ratio: 1; position: absolute; top: 126px; right: 24px; z-index: 12; touch-action: none; cursor: grab; user-select: none; will-change: transform; }

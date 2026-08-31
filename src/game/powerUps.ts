@@ -5,22 +5,32 @@ export type PowerUpId = 'watercolor-brush' | 'paint-bucket';
 export const chooseWatercolorReveal = (
   solutionPath: ReadonlyArray<Cell>,
   concealedCellKeys: ReadonlySet<string>,
-  random: () => number = Math.random,
 ): Cell | undefined => {
-  const candidates = solutionPath.filter((cell) => concealedCellKeys.has(cellKey(cell)));
-  if (candidates.length === 0) return undefined;
-  const randomValue = Math.max(0, Math.min(0.999999999, random()));
-  return { ...candidates[Math.floor(randomValue * candidates.length)] };
+  const cell = solutionPath.find((candidate) => (
+    concealedCellKeys.has(cellKey(candidate))
+  ));
+  return cell ? { ...cell } : undefined;
 };
 
-export const paintBucketRevealCells = (
+export interface PaintBucketRevealSelection {
+  center: Cell;
+  cells: Cell[];
+}
+
+export const choosePaintBucketReveal = (
   solutionPath: ReadonlyArray<Cell>,
   concealedCellKeys: ReadonlySet<string>,
-  center: Cell,
-): Cell[] => solutionPath
-  .filter((cell) => (
-    concealedCellKeys.has(cellKey(cell))
-    && Math.abs(cell.x - center.x) <= 1
-    && Math.abs(cell.y - center.y) <= 1
-  ))
-  .map((cell) => ({ ...cell }));
+  selectedCenter: Cell,
+): PaintBucketRevealSelection | undefined => {
+  const center = solutionPath.find((cell) => cellKey(cell) === cellKey(selectedCenter));
+  if (!center) return undefined;
+
+  const cells = solutionPath
+    .filter((cell) => (
+      concealedCellKeys.has(cellKey(cell))
+      && Math.abs(cell.x - center.x) <= 1
+      && Math.abs(cell.y - center.y) <= 1
+    ))
+    .map((cell) => ({ ...cell }));
+  return cells.length > 0 ? { center: { ...center }, cells } : undefined;
+};

@@ -280,6 +280,10 @@
           </div>
           <button id="play-settings-button" class="header-settings-image-button play-settings-image-button" aria-label="打开设置"><img src="./theme-default/settings.png" alt="" draggable="false" /></button>
         </header>
+        <aside id="power-up-tutorial" class="power-up-tutorial" role="status" aria-live="assertive" aria-atomic="true" hidden>
+          <p id="power-up-tutorial-message" class="power-up-tutorial-message">使用提示，显示下一个隐藏数字</p>
+          <span class="power-up-tutorial-finger" aria-hidden="true">👇</span>
+        </aside>
         <div id="level-one-painting-reveal" class="level-one-painting-reveal" role="status" aria-live="assertive" hidden>
           <span class="artwork-completion-confetti" aria-hidden="true">
             <i style="--confetti-x: 7%; --confetti-delay: 0ms; --confetti-drift: 34px; --confetti-color: #ffdc54;"></i>
@@ -398,7 +402,7 @@
             <button id="watercolor-brush-button" class="power-up-button power-up-button--brush" type="button" aria-describedby="power-up-status">
               <span class="power-up-icon" aria-hidden="true"><img src="./ui/powerups/watercolor-brush.png" alt="" draggable="false" /></span>
             </button>
-            <button id="paint-bucket-button" class="power-up-button power-up-button--bucket" type="button" aria-describedby="power-up-status" aria-pressed="false">
+            <button id="paint-bucket-button" class="power-up-button power-up-button--bucket" type="button" aria-describedby="power-up-status">
               <span class="power-up-icon" aria-hidden="true"><img src="./ui/powerups/paint-bucket.png" alt="" draggable="false" /></span>
             </button>
           </div>

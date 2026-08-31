@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
-    "build:sites": "npm run build && node scripts/prepare-sites-build.mjs",
+    "build": "tsc -b && vite build && node scripts/prepare-sites-build.mjs",
+    "build:sites": "npm run build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "heatmaps": "node scripts/generate-difficulty-heatmaps.mjs",

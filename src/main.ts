@@ -139,8 +139,8 @@ import {
 } from './game/longConnectionCharge';
 import { levelBallColor, levelBallColorCss } from './game/levelTheme';
 import {
+  choosePaintBucketReveal,
   chooseWatercolorReveal,
-  paintBucketRevealCells,
   type PowerUpId,
 } from './game/powerUps';
 import {
@@ -168,6 +168,11 @@ import {
   puzzle2Level12EndpointPosition,
   puzzle2Level12StageVisualSettings,
 } from './game/puzzle2Level12Charge';
+import {
+  PUZZLE2_LEVEL12_DEFAULT_MATERIAL,
+  puzzle2Level12MaterialForKey,
+  type Puzzle2Level12Material,
+} from './game/puzzle2Level12Materials';
 import { puzzle2StageChestProgressForLevel } from './game/puzzle2StageChest';
 import { PUZZLE2_ARTWORK_LEVEL_COUNT } from './game/puzzle2Stages';
 import {
@@ -203,6 +208,7 @@ import {
   type InputMode,
   type LevelData,
   type LongConnectionChargeState,
+  type PowerUpTutorial,
   type PuzzleBallMaterial,
   type TouchPreviewSize,
   type UiTheme,
@@ -361,7 +367,6 @@ const PUZZLE2_STAGE_MOSAIC_IMAGE_DELAY_MS = 360;
 const PUZZLE2_STAGE_MOSAIC_IMAGE_DURATION_MS = 280;
 const PUZZLE2_LEVEL_ELEVEN_FINAL_STATE_HOLD_MS = 100;
 const PUZZLE2_LEVEL_ELEVEN_NODE_TO_TILE_MS = 200;
-const PUZZLE2_LEVEL_ELEVEN_TILE_HOLD_MS = 100;
 const PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS = 320;
 const PUZZLE2_LEVEL_ELEVEN_MOSAIC_HOLD_MS = 100;
 const PUZZLE2_LEVEL_ELEVEN_IMAGE_REVEAL_MS =
@@ -1265,6 +1270,8 @@ class NumberConnectApp {
   private readonly undoStepButton = query<HTMLButtonElement>('#undo-step-button');
   private readonly watercolorBrushButton = query<HTMLButtonElement>('#watercolor-brush-button');
   private readonly paintBucketButton = query<HTMLButtonElement>('#paint-bucket-button');
+  private readonly powerUpTutorial = query<HTMLElement>('#power-up-tutorial');
+  private readonly powerUpTutorialMessage = query<HTMLElement>('#power-up-tutorial-message');
   private readonly solutionToggle = query<HTMLInputElement>('#solution-toggle');
   private readonly touchPreview = query<HTMLElement>('#touch-preview');
   private readonly touchPreviewSurface = query<HTMLElement>('#touch-preview-surface');
@@ -1413,9 +1420,15 @@ class NumberConnectApp {
   private puzzle2Level12ProgressAnimationFrame?: number;
   private puzzle2Level12DisplayedProgress = 0;
   private puzzle2Level12TargetProgress = 0;
+  private puzzle2Level12Material: Puzzle2Level12Material = (
+    PUZZLE2_LEVEL12_DEFAULT_MATERIAL
+  );
   private solutionRevealed = false;
-  private activePowerUp?: PowerUpId;
   private animatingPowerUp?: PowerUpId;
+  private paintBucketSelectionActive = false;
+  private activePowerUpTutorial?: PowerUpTutorial;
+  private completedPowerUpTutorial?: PowerUpTutorial;
+  private powerUpTutorialToken = 0;
   private powerUpMessage?: string;
   private powerUpMessageTone: 'neutral' | 'active' | 'success' = 'neutral';
   private videoViews: VideoViewRecord[] = loadVideoViews();
@@ -1509,7 +1522,40 @@ class NumberConnectApp {
         this.renderNeighborhoodPreview(this.activeNeighborhoodPreview);
       }
       this.repositionTouchPreview();
+      this.repositionPowerUpTutorial();
     }));
+    window.addEventListener('keydown', (event) => {
+      this.handlePuzzle2Level12MaterialHotkey(event);
+    });
+  }
+
+  private handlePuzzle2Level12MaterialHotkey(event: KeyboardEvent): void {
+    const target = event.target;
+    if (
+      event.defaultPrevented
+      || event.ctrlKey
+      || event.metaKey
+      || event.altKey
+      || document.querySelector('dialog[open]')
+      || target instanceof HTMLInputElement
+      || target instanceof HTMLTextAreaElement
+      || target instanceof HTMLSelectElement
+      || (target instanceof HTMLElement && target.isContentEditable)
+    ) return;
+
+    const material = puzzle2Level12MaterialForKey(event.key);
+    const run = this.puzzleStageRun;
+    if (
+      !material
+      || this.currentScreen !== 'play'
+      || !run
+      || run.gameplayMode !== 'puzzle2'
+      || run.levelId !== PUZZLE2_LEVEL_TWELVE_ID
+    ) return;
+
+    if (this.boardScene.setPuzzle2Level12Material(material)) {
+      this.puzzle2Level12Material = material;
+    }
   }
 
   public async initialize(): Promise<void> {
@@ -1649,7 +1695,19 @@ class NumberConnectApp {
     this.quickCompleteStageButton.addEventListener('click', () => this.quickCompleteCurrentStage());
     this.undoStepButton.addEventListener('click', () => this.undoLastConnectionStep());
     this.watercolorBrushButton.addEventListener('click', () => void this.useWatercolorBrush());
-    this.paintBucketButton.addEventListener('click', () => this.togglePaintBucket());
+    this.paintBucketButton.addEventListener('click', () => void this.usePaintBucket());
+    (['pointerdown', 'pointerup', 'click'] as const).forEach((eventName) => {
+      this.playScreen.addEventListener(
+        eventName,
+        (event) => this.guardPowerUpTutorialInteraction(event),
+        true,
+      );
+    });
+    window.addEventListener(
+      'keydown',
+      (event) => this.guardPowerUpTutorialKeyboard(event),
+      true,
+    );
     this.bindSingleTouchInput();
     this.bindTouchPreviewDrag();
     this.bindTouchPreviewViewportDrag();
@@ -3792,6 +3850,7 @@ class NumberConnectApp {
   private showScreen(name: ScreenName): void {
     const previousScreen = this.currentScreen;
     this.cancelPrimaryActionTransition();
+    if (name !== 'play') this.cancelPowerUpTutorial();
     if (name !== 'play') this.resetPuzzle2Level12ChargeVisuals();
     this.currentScreen = name;
     this.screenRouter.show(name);
@@ -3919,11 +3978,6 @@ class NumberConnectApp {
     ) return;
     this.levelPickerSource = source;
     this.refreshLevelOptions();
-    if (this.activePowerUp === 'paint-bucket') {
-      this.cancelPowerUpTargeting();
-      this.setPowerUpMessage('已取消油漆桶选择。');
-      this.renderPowerUps();
-    }
     if (!this.playScreen.hidden) this.boardScene.setPaused(true);
     this.levelPickerDialog.showModal();
   }
@@ -3964,7 +4018,6 @@ class NumberConnectApp {
   }
 
   private setSolutionReveal(revealed: boolean): void {
-    if (revealed && this.activePowerUp === 'paint-bucket') this.cancelPowerUpTargeting();
     this.solutionRevealed = revealed;
     this.solutionToggle.checked = revealed;
     this.boardScene.setSolutionReveal(revealed);
@@ -4247,6 +4300,13 @@ class NumberConnectApp {
           ? stagedLevel.index + 1
           : undefined,
     };
+    const level12TestMaterial = (
+      puzzleStage
+      && this.puzzleStageRun?.gameplayMode === 'puzzle2'
+      && puzzleStage.levelId === PUZZLE2_LEVEL_TWELVE_ID
+    )
+      ? this.puzzle2Level12Material
+      : undefined;
     return {
       level,
       hiddenCells,
@@ -4257,7 +4317,7 @@ class NumberConnectApp {
           ? undefined
           : artworkBallColor(puzzleArtworkLevel),
       puzzleBallMaterial: puzzleStage
-        ? puzzleBallMaterialForLevel(puzzleStage.levelId)
+        ? level12TestMaterial ?? puzzleBallMaterialForLevel(puzzleStage.levelId)
         : undefined,
       paletteCollectibleIndex,
       boardCollectibleIndex,
@@ -4550,6 +4610,7 @@ class NumberConnectApp {
     this.renderProgress();
     this.boardScene.setBoard(this.makeSession(boardLevel, profile));
     this.renderPowerUps();
+    this.schedulePowerUpTutorial();
     if (this.playContext !== 'editor-playtest') {
       this.events.emit('level.started', {
         mode: this.mode,
@@ -5141,33 +5202,228 @@ class NumberConnectApp {
     this.powerUpMessageTone = message ? tone : 'neutral';
   }
 
+  private powerUpTutorialButton(
+    tutorial = this.activePowerUpTutorial ?? this.completedPowerUpTutorial,
+  ): HTMLButtonElement | undefined {
+    if (tutorial?.powerUp === 'watercolor-brush') return this.watercolorBrushButton;
+    if (tutorial?.powerUp === 'paint-bucket') return this.paintBucketButton;
+    return undefined;
+  }
+
+  private powerUpTutorialIsCurrent(tutorial: PowerUpTutorial): boolean {
+    const level = this.currentLevel;
+    const targetCell = level?.solutionPath[tutorial.targetNumber - 1];
+    return Boolean(
+      this.currentScreen === 'play'
+      && this.playContext === 'normal'
+      && this.mode === 'normal'
+      && level?.powerUpTutorial === tutorial
+      && targetCell
+      && !this.solutionRevealed
+      && this.boardScene.concealedCellKeys().has(cellKey(targetCell)),
+    );
+  }
+
+  private cancelPowerUpTutorial(): void {
+    this.stopPaintBucketSelection();
+    this.powerUpTutorialToken += 1;
+    this.activePowerUpTutorial = undefined;
+    this.completedPowerUpTutorial = undefined;
+    this.playScreen.classList.remove('is-power-up-tutorial', 'is-paint-bucket-selecting');
+    delete this.playScreen.dataset.powerUpTutorial;
+    this.powerUpTutorial.classList.remove('is-using', 'is-complete', 'is-selecting');
+    this.powerUpTutorial.hidden = true;
+  }
+
+  private completePowerUpTutorial(tutorial: PowerUpTutorial): void {
+    if (this.activePowerUpTutorial !== tutorial) return;
+    this.stopPaintBucketSelection();
+    this.powerUpTutorialToken += 1;
+    this.activePowerUpTutorial = undefined;
+    this.completedPowerUpTutorial = tutorial;
+    this.playScreen.classList.remove('is-power-up-tutorial');
+    delete this.playScreen.dataset.powerUpTutorial;
+    this.powerUpTutorial.classList.remove('is-using', 'is-selecting');
+    this.powerUpTutorial.classList.add('is-complete');
+    this.powerUpTutorialMessage.textContent = tutorial.completionMessage;
+    this.powerUpTutorial.hidden = false;
+    this.repositionPowerUpTutorial();
+    requestAnimationFrame(() => this.repositionPowerUpTutorial());
+  }
+
+  private schedulePowerUpTutorial(): void {
+    this.cancelPowerUpTutorial();
+    const tutorial = this.currentLevel?.powerUpTutorial;
+    if (!tutorial || !this.powerUpTutorialIsCurrent(tutorial)) return;
+    const token = ++this.powerUpTutorialToken;
+
+    void (async () => {
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        if (
+          token !== this.powerUpTutorialToken
+          || !this.powerUpTutorialIsCurrent(tutorial)
+        ) return;
+        if (this.boardScene.canUsePowerUp()) {
+          this.activePowerUpTutorial = tutorial;
+          this.powerUpTutorialMessage.textContent = tutorial.message;
+          this.powerUpTutorial.hidden = false;
+          this.powerUpTutorial.classList.remove('is-complete', 'is-selecting', 'is-using');
+          this.playScreen.classList.add('is-power-up-tutorial');
+          this.playScreen.dataset.powerUpTutorial = tutorial.powerUp;
+          this.setPowerUpMessage(tutorial.message, 'active');
+          this.renderPowerUps();
+          this.repositionPowerUpTutorial();
+          requestAnimationFrame(() => this.repositionPowerUpTutorial());
+          this.powerUpTutorialButton(tutorial)?.focus({ preventScroll: true });
+          return;
+        }
+        await waitFor(50);
+      }
+    })();
+  }
+
+  private repositionPowerUpTutorial(): void {
+    this.powerUpTutorial.style.setProperty('--power-up-tutorial-message-y', '144px');
+    if (this.paintBucketSelectionActive) {
+      this.powerUpTutorial.style.setProperty('--power-up-tutorial-x', '50%');
+      return;
+    }
+    const tutorial = this.activePowerUpTutorial ?? this.completedPowerUpTutorial;
+    const button = this.powerUpTutorialButton(tutorial);
+    if (!tutorial || !button || this.powerUpTutorial.hidden) return;
+    const playBounds = this.playScreen.getBoundingClientRect();
+    const buttonBounds = button.getBoundingClientRect();
+    const scaleX = playBounds.width / this.playScreen.offsetWidth || 1;
+    const scaleY = playBounds.height / this.playScreen.offsetHeight || 1;
+    this.powerUpTutorial.style.setProperty(
+      '--power-up-tutorial-x',
+      `${(buttonBounds.left - playBounds.left + buttonBounds.width * .5) / scaleX}px`,
+    );
+    this.powerUpTutorial.style.setProperty(
+      '--power-up-tutorial-y',
+      `${(buttonBounds.top - playBounds.top + buttonBounds.height * .5) / scaleY}px`,
+    );
+  }
+
+  private beginPaintBucketSelection(): boolean {
+    const started = this.boardScene.setCellSelectionHandler(
+      (cell) => void this.applyPaintBucketSelection(cell),
+    );
+    if (!started) return false;
+
+    this.paintBucketSelectionActive = true;
+    this.playScreen.classList.remove('is-power-up-tutorial');
+    this.playScreen.classList.add('is-paint-bucket-selecting');
+    delete this.playScreen.dataset.powerUpTutorial;
+    this.powerUpTutorialMessage.textContent = '选择一个位置，显示区域内所有数字！';
+    this.powerUpTutorial.hidden = false;
+    this.powerUpTutorial.classList.remove('is-using', 'is-complete');
+    this.powerUpTutorial.classList.add('is-selecting');
+    this.setPowerUpMessage('选择一个位置，显示区域内所有数字！', 'active');
+    this.repositionPowerUpTutorial();
+    this.renderPowerUps();
+    return true;
+  }
+
+  private stopPaintBucketSelection(): void {
+    if (!this.paintBucketSelectionActive) return;
+    this.paintBucketSelectionActive = false;
+    this.boardScene.setCellSelectionHandler();
+    this.playScreen.classList.remove('is-paint-bucket-selecting');
+    this.powerUpTutorial.classList.remove('is-selecting');
+  }
+
+  private restorePowerUpTutorial(tutorial: PowerUpTutorial): void {
+    if (this.activePowerUpTutorial !== tutorial) return;
+    this.powerUpTutorialMessage.textContent = tutorial.message;
+    this.powerUpTutorial.hidden = false;
+    this.powerUpTutorial.classList.remove('is-using', 'is-complete', 'is-selecting');
+    this.playScreen.classList.remove('is-paint-bucket-selecting');
+    this.playScreen.classList.add('is-power-up-tutorial');
+    this.playScreen.dataset.powerUpTutorial = tutorial.powerUp;
+    this.setPowerUpMessage(tutorial.message, 'active');
+    this.renderPowerUps();
+    this.repositionPowerUpTutorial();
+    requestAnimationFrame(() => this.repositionPowerUpTutorial());
+    this.powerUpTutorialButton(tutorial)?.focus({ preventScroll: true });
+  }
+
+  private cancelPaintBucketSelection(): void {
+    if (!this.paintBucketSelectionActive) return;
+    const guidedTutorial = this.activePowerUpTutorial?.powerUp === 'paint-bucket'
+      ? this.activePowerUpTutorial
+      : undefined;
+    this.stopPaintBucketSelection();
+    if (guidedTutorial) {
+      this.restorePowerUpTutorial(guidedTutorial);
+      return;
+    }
+    this.powerUpTutorial.hidden = true;
+    this.setPowerUpMessage('已取消使用范围提示道具。');
+    this.renderPowerUps();
+  }
+
+  private guardPowerUpTutorialInteraction(event: Event): void {
+    if (this.paintBucketSelectionActive) {
+      const targetIsBoard = event.target instanceof Node && this.gameHost.contains(event.target);
+      if (targetIsBoard || event.type !== 'click') return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      this.cancelPaintBucketSelection();
+      return;
+    }
+    if (!this.activePowerUpTutorial) return;
+    const button = this.powerUpTutorialButton();
+    if (button && event.target instanceof Node && button.contains(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    button?.focus({ preventScroll: true });
+  }
+
+  private guardPowerUpTutorialKeyboard(event: KeyboardEvent): void {
+    if (this.paintBucketSelectionActive) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape') this.cancelPaintBucketSelection();
+      return;
+    }
+    if (!this.activePowerUpTutorial) return;
+    const button = this.powerUpTutorialButton();
+    const targetIsButton = button && event.target instanceof Node && button.contains(event.target);
+    if (targetIsButton && (event.key === 'Enter' || event.key === ' ')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    button?.focus({ preventScroll: true });
+  }
+
   private resetPowerUps(): void {
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.setPowerUpMessage();
   }
 
   private quickCompleteCurrentStage(): void {
-    if (this.animatingPowerUp) return;
-    this.cancelPowerUpTargeting();
+    if (this.animatingPowerUp || this.paintBucketSelectionActive) return;
     if (!this.boardScene.quickComplete()) {
       this.setPowerUpMessage('当前阶段正在切换，请稍后再试。');
     }
     this.renderPowerUps();
   }
 
-  private cancelPowerUpTargeting(): void {
-    this.activePowerUp = undefined;
-    this.boardScene.setCellSelectionHandler(undefined);
-    this.playScreen.classList.remove('is-paint-targeting');
-    this.paintBucketButton.classList.remove('is-active');
-    this.paintBucketButton.setAttribute('aria-pressed', 'false');
-  }
-
   private renderPowerUps(): void {
     const concealedCount = this.boardScene.concealedCellKeys().size;
     const noRevealTargets = !this.currentLevel || this.solutionRevealed || concealedCount === 0;
-    const bucketActive = this.activePowerUp === 'paint-bucket';
     const animationBusy = this.animatingPowerUp !== undefined;
+    const selectionBusy = this.paintBucketSelectionActive;
+    const powerUpBusy = animationBusy || selectionBusy;
+    const tutorialActive = this.activePowerUpTutorial !== undefined;
+    const tutorialPowerUp = this.activePowerUpTutorial?.powerUp;
+    const hiddenPowerUps = new Set(this.currentLevel?.hiddenPowerUps ?? []);
+    const brushHidden = hiddenPowerUps.has('watercolor-brush');
+    const bucketHidden = hiddenPowerUps.has('paint-bucket');
     const undoAvailable = !this.solutionRevealed && this.boardScene.canUndoStep();
     const artworkRun = this.activeArtworkStageRun();
     const puzzleRun = this.puzzleStageRun;
@@ -5193,40 +5449,50 @@ class NumberConnectApp {
     this.quickCompleteStageButton.disabled = (
       stageComplete
       || stageBusy
-      || animationBusy
+      || powerUpBusy
+      || tutorialActive
       || this.solutionRevealed
     );
-    this.undoStepButton.disabled = !undoAvailable || animationBusy;
-    this.watercolorBrushButton.disabled = noRevealTargets || animationBusy;
-    this.paintBucketButton.disabled = noRevealTargets || animationBusy;
-    this.paintBucketButton.classList.toggle('is-active', bucketActive);
-    this.paintBucketButton.setAttribute('aria-pressed', String(bucketActive));
+    this.undoStepButton.disabled = !undoAvailable || powerUpBusy || tutorialActive;
+    this.watercolorBrushButton.hidden = brushHidden;
+    this.paintBucketButton.hidden = bucketHidden;
+    this.watercolorBrushButton.disabled = (
+      brushHidden
+      || noRevealTargets
+      || powerUpBusy
+      || (tutorialActive && tutorialPowerUp !== 'watercolor-brush')
+    );
+    this.paintBucketButton.disabled = (
+      bucketHidden
+      || noRevealTargets
+      || powerUpBusy
+      || (tutorialActive && tutorialPowerUp !== 'paint-bucket')
+    );
+    this.paintBucketButton.classList.toggle('is-active', selectionBusy);
     this.watercolorBrushButton.setAttribute(
       'aria-label',
       this.animatingPowerUp === 'watercolor-brush'
-        ? '水彩笔，正在显示随机空位'
-        : '水彩笔，随机显示一个空位，可重复使用',
+        ? '水彩笔，正在显示下一个空白数字'
+        : '水彩笔，显示最小的空白数字，可重复使用',
     );
     this.paintBucketButton.setAttribute(
       'aria-label',
       this.animatingPowerUp === 'paint-bucket'
-        ? '油漆桶，正在显示选中位置的 3×3 范围空位'
-        : `油漆桶，选择中心位置并显示 3×3 范围空位，可重复使用${bucketActive ? '，正在选择中心位置' : ''}`,
+        ? '范围提示道具，正在显示所选位置和周围一圈数字'
+        : selectionBusy
+          ? '范围提示道具，等待选择一个位置'
+          : '范围提示道具，选择一个位置并显示该位置和周围一圈数字，可重复使用',
     );
     this.undoStepButton.setAttribute(
       'aria-label',
       undoAvailable ? '撤回道具，撤回上一步连接' : '撤回道具，当前没有可撤回的连接',
     );
-    this.playScreen.classList.toggle('is-paint-targeting', bucketActive);
     this.playScreen.classList.toggle('is-power-up-animating', animationBusy);
-    this.playScreen.setAttribute('aria-busy', String(animationBusy));
+    this.playScreen.setAttribute('aria-busy', String(powerUpBusy));
 
     let message = this.powerUpMessage;
     let tone = this.powerUpMessageTone;
-    if (bucketActive) {
-      message ??= '请选择一个中心格，再显示其 3×3 范围内的空位。';
-      tone = 'active';
-    } else if (!message && this.solutionRevealed) {
+    if (!message && this.solutionRevealed) {
       message = '答案显示时，道具暂不可用。';
     } else if (!message && concealedCount === 0 && !undoAvailable) {
       message = '当前没有可用的道具目标。';
@@ -5239,7 +5505,6 @@ class NumberConnectApp {
   }
 
   private undoLastConnectionStep(): void {
-    if (this.activePowerUp === 'paint-bucket') this.cancelPowerUpTargeting();
     if (!this.boardScene.undoLastStep()) {
       this.setPowerUpMessage('当前没有可撤回的连接。');
       this.renderPowerUps();
@@ -5406,8 +5671,7 @@ class NumberConnectApp {
   }
 
   private async useWatercolorBrush(): Promise<void> {
-    if (this.animatingPowerUp) return;
-    this.cancelPowerUpTargeting();
+    if (this.animatingPowerUp || this.paintBucketSelectionActive) return;
     if (!this.currentLevel || this.solutionRevealed) {
       this.setPowerUpMessage('当前无法使用水彩笔。');
       this.renderPowerUps();
@@ -5419,8 +5683,12 @@ class NumberConnectApp {
       return;
     }
 
+    const level = this.currentLevel;
+    const guidedTutorial = this.activePowerUpTutorial?.powerUp === 'watercolor-brush'
+      ? this.activePowerUpTutorial
+      : undefined;
     const cell = chooseWatercolorReveal(
-      this.currentLevel.solutionPath,
+      level.solutionPath,
       this.boardScene.concealedCellKeys(),
     );
     if (!cell) {
@@ -5428,7 +5696,8 @@ class NumberConnectApp {
       this.renderPowerUps();
       return;
     }
-    this.setPowerUpMessage('水彩笔正在前往随机空位。', 'active');
+    if (guidedTutorial) this.powerUpTutorial.classList.add('is-using');
+    this.setPowerUpMessage('水彩笔正在前往最小的空白数字。', 'active');
     const revealed = await this.animatePowerUpUse(
       'watercolor-brush',
       this.watercolorBrushButton,
@@ -5436,74 +5705,92 @@ class NumberConnectApp {
       () => this.boardScene.revealCells([cell]),
     );
     if (revealed.length === 0) {
-      this.setPowerUpMessage('这次没有显示空位，请再试一次。');
+      this.powerUpTutorial.classList.remove('is-using');
+      this.setPowerUpMessage(
+        guidedTutorial?.message ?? '这次没有显示空位，请再试一次。',
+        guidedTutorial ? 'active' : 'neutral',
+      );
       this.renderPowerUps();
       return;
     }
 
-    this.setPowerUpMessage('水彩笔随机显示了 1 个空位。', 'success');
+    const revealedNumber = level.solutionPath.findIndex((pathCell) => (
+      cellKey(pathCell) === cellKey(revealed[0])
+    )) + 1;
+    const tutorialTarget = guidedTutorial
+      ? level.solutionPath[guidedTutorial.targetNumber - 1]
+      : undefined;
+    if (
+      guidedTutorial
+      && tutorialTarget
+      && revealed.some((revealedCell) => cellKey(revealedCell) === cellKey(tutorialTarget))
+    ) {
+      this.completePowerUpTutorial(guidedTutorial);
+    }
+    this.setPowerUpMessage(`水彩笔显示了数字 ${revealedNumber}。`, 'success');
     this.renderPowerUps();
   }
 
-  private togglePaintBucket(): void {
-    if (this.animatingPowerUp) return;
-    if (this.activePowerUp === 'paint-bucket') {
-      this.cancelPowerUpTargeting();
-      this.setPowerUpMessage('已取消油漆桶选择。');
-      this.renderPowerUps();
-      return;
-    }
+  private usePaintBucket(): void {
+    if (this.animatingPowerUp || this.paintBucketSelectionActive) return;
     if (!this.currentLevel || this.solutionRevealed || this.boardScene.concealedCellKeys().size === 0) {
       this.setPowerUpMessage('当前没有需要显示的空位。');
       this.renderPowerUps();
       return;
     }
-
-    this.activePowerUp = 'paint-bucket';
-    const armed = this.boardScene.setCellSelectionHandler((center) => void this.applyPaintBucket(center));
-    if (!armed) {
-      this.activePowerUp = undefined;
+    if (!this.boardScene.canUsePowerUp()) {
       this.setPowerUpMessage('棋盘正在准备，请稍后再试。');
       this.renderPowerUps();
       return;
     }
-    this.setPowerUpMessage('请选择一个中心格，再显示其 3×3 范围内的空位。', 'active');
-    this.renderPowerUps();
+
+    if (!this.beginPaintBucketSelection()) {
+      this.setPowerUpMessage('棋盘正在准备，请稍后再试。');
+      this.renderPowerUps();
+    }
   }
 
-  private async applyPaintBucket(center: Cell): Promise<void> {
-    if (
-      this.animatingPowerUp
-      || this.activePowerUp !== 'paint-bucket'
-      || !this.currentLevel
-    ) return;
-
-    const cells = paintBucketRevealCells(
-      this.currentLevel.solutionPath,
+  private async applyPaintBucketSelection(center: Cell): Promise<void> {
+    if (!this.paintBucketSelectionActive || this.animatingPowerUp || !this.currentLevel) return;
+    const level = this.currentLevel;
+    const guidedTutorial = this.activePowerUpTutorial?.powerUp === 'paint-bucket'
+      ? this.activePowerUpTutorial
+      : undefined;
+    const selection = choosePaintBucketReveal(
+      level.solutionPath,
       this.boardScene.concealedCellKeys(),
       center,
     );
-    if (cells.length === 0) {
-      this.setPowerUpMessage('这个 3×3 范围没有空位，请换一个中心格。', 'active');
+    if (!selection) {
+      this.powerUpTutorialMessage.textContent = '该范围没有空白数字，请重新选择';
+      this.setPowerUpMessage('该范围没有空白数字，请重新选择。', 'active');
       this.renderPowerUps();
       return;
     }
 
-    const target = this.boardScene.cellClientPosition(center);
-    this.cancelPowerUpTargeting();
-    this.setPowerUpMessage('油漆桶正在前往选中的位置。', 'active');
+    this.stopPaintBucketSelection();
+    const target = this.boardScene.cellClientPosition(selection.center);
+    if (guidedTutorial) this.powerUpTutorial.classList.add('is-using');
+    this.powerUpTutorial.hidden = true;
+    this.setPowerUpMessage('范围提示道具正在显示所选位置和周围一圈数字。', 'active');
     const revealed = await this.animatePowerUpUse(
       'paint-bucket',
       this.paintBucketButton,
       target,
-      () => this.boardScene.revealCells(cells),
+      () => this.boardScene.revealCells(selection.cells),
     );
     if (revealed.length === 0) {
-      this.setPowerUpMessage('这次没有显示空位，请重新选择油漆桶。');
+      this.powerUpTutorial.classList.remove('is-using');
+      if (guidedTutorial) {
+        this.restorePowerUpTutorial(guidedTutorial);
+      } else {
+        this.setPowerUpMessage('这次没有显示空位，请再试一次。');
+      }
       this.renderPowerUps();
       return;
     }
-    this.setPowerUpMessage(`油漆桶显示了 ${revealed.length} 个空位。`, 'success');
+    if (guidedTutorial) this.completePowerUpTutorial(guidedTutorial);
+    this.setPowerUpMessage(`范围提示道具显示了 ${revealed.length} 个空位。`, 'success');
     this.renderPowerUps();
   }
 
@@ -5796,7 +6083,7 @@ class NumberConnectApp {
   }
 
   private handleLifeDepleted(): void {
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.renderPowerUps();
     this.boardScene.setPaused(true);
     this.resultContext = 'life-depleted';
@@ -6224,8 +6511,7 @@ class NumberConnectApp {
       const animatedTiles: Array<{
         element: HTMLElement;
         number: HTMLElement;
-        boardTransform: string;
-        boardPeakTransform: string;
+        startTransform: string;
         targetTransform: string;
       }> = [];
       cells.forEach(({ cell, pathIndex, position }) => {
@@ -6240,8 +6526,6 @@ class NumberConnectApp {
         const color = levelThreeArtworkCssColor(tileColor);
         const sourceLeft = position.x - circleSize * .5;
         const sourceTop = position.y - circleSize * .5;
-        const boardLeft = position.x - imageCellWidth * .5;
-        const boardTop = position.y - imageCellHeight * .5;
         const targetLeft = rewardLeft + cell.x * targetCellWidth;
         const targetTop = rewardTop + cell.y * targetCellHeight;
         const transformFor = (
@@ -6253,18 +6537,6 @@ class NumberConnectApp {
           `translate3d(${left}px, ${top}px, 0) scaleX(${width / circleSize}) scaleY(${height / circleSize})`
         );
         const startTransform = transformFor(sourceLeft, sourceTop, circleSize, circleSize);
-        const boardTransform = transformFor(
-          boardLeft,
-          boardTop,
-          imageCellWidth,
-          imageCellHeight,
-        );
-        const boardPeakTransform = transformFor(
-          boardLeft - imageCellWidth * .015,
-          boardTop - imageCellHeight * .015,
-          imageCellWidth * 1.03,
-          imageCellHeight * 1.03,
-        );
         const targetTransform = transformFor(
           targetLeft,
           targetTop,
@@ -6311,8 +6583,7 @@ class NumberConnectApp {
         animatedTiles.push({
           element: tile,
           number,
-          boardTransform,
-          boardPeakTransform,
+          startTransform,
           targetTransform,
         });
       });
@@ -6320,9 +6591,11 @@ class NumberConnectApp {
       document.body.append(layer);
       void layer.offsetWidth;
       this.gameHost.classList.add(PUZZLE2_LEVEL_ELEVEN_COMPLETION_CLASS);
-      const shapeAnimations: Animation[] = [];
+      const assemblyAnimations: Animation[] = [];
       animatedTiles.forEach((tile) => {
-        shapeAnimations.push(tile.element.animate([
+        // Morphing into a square tile and shrinking into the reward mosaic
+        // begin on the same frame, so there is no full-size color-block pause.
+        assemblyAnimations.push(tile.element.animate([
           {
             borderRadius: '50%',
             boxShadow: 'inset 0 -2px 5px rgba(11,34,45,.14), 0 3px 8px rgba(33,62,73,.2)',
@@ -6330,19 +6603,25 @@ class NumberConnectApp {
           {
             offset: .56,
             borderRadius: '10%',
-            transform: tile.boardPeakTransform,
           },
           {
             borderRadius: '0%',
             boxShadow: 'none',
-            transform: tile.boardTransform,
           },
         ], {
           duration: PUZZLE2_LEVEL_ELEVEN_NODE_TO_TILE_MS,
           easing: 'cubic-bezier(.2,.76,.22,1)',
           fill: 'forwards',
         }));
-        shapeAnimations.push(tile.number.animate([
+        assemblyAnimations.push(tile.element.animate([
+          { transform: tile.startTransform },
+          { transform: tile.targetTransform },
+        ], {
+          duration: PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS,
+          easing: 'cubic-bezier(.18,.72,.22,1)',
+          fill: 'forwards',
+        }));
+        assemblyAnimations.push(tile.number.animate([
           { opacity: 1 },
           { offset: .72, opacity: 0 },
           { opacity: 0 },
@@ -6352,29 +6631,19 @@ class NumberConnectApp {
           fill: 'forwards',
         }));
       });
-      await Promise.all(shapeAnimations.map((animation) => animation.finished.catch(() => undefined)));
+      await Promise.all(assemblyAnimations.map((animation) => (
+        animation.finished.catch(() => undefined)
+      )));
       animatedTiles.forEach((tile) => {
         tile.element.style.borderRadius = '0';
         tile.element.style.borderColor = 'transparent';
         tile.element.style.boxShadow = 'none';
-        tile.element.style.transform = tile.boardTransform;
+        tile.element.style.transform = tile.targetTransform;
         tile.number.remove();
       });
-      shapeAnimations.forEach((animation) => animation.cancel());
-      await waitFor(PUZZLE2_LEVEL_ELEVEN_TILE_HOLD_MS);
-
-      const gatherAnimations = animatedTiles.map((tile) => tile.element.animate([
-        { transform: tile.boardTransform },
-        { transform: tile.targetTransform },
-      ], {
-        duration: PUZZLE2_LEVEL_ELEVEN_MOSAIC_FORM_MS,
-        easing: 'cubic-bezier(.18,.72,.22,1)',
-        fill: 'forwards',
-      }));
-      await Promise.all(gatherAnimations.map((animation) => animation.finished.catch(() => undefined)));
       rewardCard.style.opacity = '1';
       motionMosaic.style.opacity = '0';
-      gatherAnimations.forEach((animation) => animation.cancel());
+      assemblyAnimations.forEach((animation) => animation.cancel());
       await waitFor(PUZZLE2_LEVEL_ELEVEN_MOSAIC_HOLD_MS);
 
       await imageReady;
@@ -7298,6 +7567,7 @@ class NumberConnectApp {
         run.transitioning = false;
         this.setPowerUpMessage();
         this.renderPowerUps();
+        this.schedulePowerUpTutorial();
       }
     }
   }
@@ -7655,7 +7925,7 @@ class NumberConnectApp {
     this.playContext = 'normal';
     this.resultOverlay.hidden = true;
     this.playScreen.classList.remove('is-completion-reward-visible');
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.boardScene.setPaused(true);
     this.showScreen('lobby');
   }
@@ -7663,7 +7933,7 @@ class NumberConnectApp {
   private leavePlayScreen(): void {
     this.resultOverlay.hidden = true;
     this.playScreen.classList.remove('is-completion-reward-visible');
-    this.cancelPowerUpTargeting();
+    this.cancelPowerUpTutorial();
     this.boardScene.setPaused(true);
     if (this.playContext === 'bead') {
       this.currentBeadReward = [];
@@ -7697,11 +7967,6 @@ class NumberConnectApp {
   private openSettings(context: 'lobby' | 'play'): void {
     this.settingsContext = context;
     if (context === 'play') {
-      if (this.activePowerUp === 'paint-bucket') {
-        this.cancelPowerUpTargeting();
-        this.setPowerUpMessage('已取消油漆桶选择。');
-        this.renderPowerUps();
-      }
       this.boardScene.setPaused(true);
     }
     this.populateSettingsForm();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cellKey, type Cell } from './types';
-import { chooseWatercolorReveal, paintBucketRevealCells } from './powerUps';
+import { choosePaintBucketReveal, chooseWatercolorReveal } from './powerUps';
 
 const squarePath: Cell[] = Array.from({ length: 16 }, (_, index) => ({
   x: index % 4,
@@ -8,30 +8,42 @@ const squarePath: Cell[] = Array.from({ length: 16 }, (_, index) => ({
 }));
 
 describe('power-up reveal selection', () => {
-  it('selects a concealed cell with deterministic random bounds', () => {
-    const concealed = new Set([cellKey(squarePath[2]), cellKey(squarePath[7])]);
+  it('selects the smallest concealed number for the watercolor brush', () => {
+    const concealed = new Set([cellKey(squarePath[7]), cellKey(squarePath[2])]);
 
-    expect(chooseWatercolorReveal(squarePath, concealed, () => 0)).toEqual(squarePath[2]);
-    expect(chooseWatercolorReveal(squarePath, concealed, () => 1)).toEqual(squarePath[7]);
-    expect(chooseWatercolorReveal(squarePath, new Set(), () => 0)).toBeUndefined();
+    expect(chooseWatercolorReveal(squarePath, concealed)).toEqual(squarePath[2]);
+    expect(chooseWatercolorReveal(squarePath, new Set())).toBeUndefined();
   });
 
-  it('reveals only concealed cells inside the selected 3 by 3 area', () => {
+  it('reveals concealed cells in the selected 3 by 3 area', () => {
     const concealed = new Set(squarePath.map(cellKey));
     concealed.delete('1,1');
 
-    expect(paintBucketRevealCells(squarePath, concealed, { x: 1, y: 1 }).map(cellKey)).toEqual([
+    const selection = choosePaintBucketReveal(squarePath, concealed, { x: 1, y: 1 });
+
+    expect(selection?.center).toEqual({ x: 1, y: 1 });
+    expect(selection?.cells.map(cellKey)).toEqual([
       '0,0', '1,0', '2,0',
       '0,1', '2,1',
       '0,2', '1,2', '2,2',
     ]);
   });
 
-  it('clips the 3 by 3 area at the board edge', () => {
-    const concealed = new Set(squarePath.map(cellKey));
-
-    expect(paintBucketRevealCells(squarePath, concealed, { x: 0, y: 0 }).map(cellKey)).toEqual([
-      '0,0', '1,0', '0,1', '1,1',
+  it('uses the player-selected center instead of choosing the fullest area', () => {
+    const concealed = new Set([
+      '0,0', '1,0',
+      '0,1', '1,1',
+      '3,3',
     ]);
+
+    const selection = choosePaintBucketReveal(squarePath, concealed, { x: 3, y: 3 });
+
+    expect(selection?.center).toEqual({ x: 3, y: 3 });
+    expect(selection?.cells.map(cellKey)).toEqual(['3,3']);
+  });
+
+  it('returns no paint-bucket selection for an empty area or invalid center', () => {
+    expect(choosePaintBucketReveal(squarePath, new Set(), { x: 1, y: 1 })).toBeUndefined();
+    expect(choosePaintBucketReveal(squarePath, new Set(['0,0']), { x: 8, y: 8 })).toBeUndefined();
   });
 });

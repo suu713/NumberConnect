@@ -52,6 +52,14 @@ import {
   type Puzzle2Level12ChargePulse,
   type Puzzle2Level12ChargeState,
 } from './puzzle2Level12Charge';
+import {
+  isPuzzle2Level12Material,
+  PUZZLE2_LEVEL12_MATERIAL_GEOMETRY,
+  PUZZLE2_LEVEL12_MATERIAL_TEXT_COLOR,
+  PUZZLE2_LEVEL12_MATERIAL_VISUALS,
+  puzzle2Level12MaterialColor,
+  type Puzzle2Level12Material,
+} from './puzzle2Level12Materials';
 import { projectCell } from './topology';
 import {
   BoardShape,
@@ -199,6 +207,15 @@ const readableTextColor = (color: number): string => {
     ? '#19354a'
     : COLORS.selectedText;
 };
+
+const puzzleMaterialTextColor = (
+  material: PuzzleBallMaterial | undefined,
+  color: number,
+): string => (
+  isPuzzle2Level12Material(material)
+    ? PUZZLE2_LEVEL12_MATERIAL_TEXT_COLOR
+    : readableTextColor(color)
+);
 
 const liquidBallRadius = (radius: number): number => radius + Math.max(1.5, radius * 0.055);
 
@@ -388,6 +405,7 @@ const puzzleMaterialCellColor = (
   cellIndex: number,
   fallbackColor: number,
 ): number => {
+  if (isPuzzle2Level12Material(material)) return puzzle2Level12MaterialColor(cellIndex);
   if (material === 'pom-pom') return POM_POM_IDLE_COLOR;
   if (material === 'water-drop') return WATER_DROP_IDLE_COLOR;
   if (material === 'jelly') return JELLY_COLORS[cellIndex % JELLY_COLORS.length];
@@ -417,6 +435,9 @@ const puzzleMaterialOutlineColor = (
   material: PuzzleBallMaterial | undefined,
   color: number,
 ): number => {
+  if (isPuzzle2Level12Material(material)) {
+    return darkenedColor(color, PUZZLE2_LEVEL12_MATERIAL_VISUALS[material].edgeDarken);
+  }
   if (material === 'pom-pom') return darkenedColor(color, 0.32);
   if (material === 'water-drop') return darkenedColor(color, 0.2);
   return color;
@@ -445,6 +466,25 @@ const drawCellDepthSurface = (
 ): void => {
   graphics.clear();
   const shadow = darkenedColor(color, material === 'pom-pom' ? 0.28 : 0.5);
+
+  if (isPuzzle2Level12Material(material)) {
+    const geometry = PUZZLE2_LEVEL12_MATERIAL_GEOMETRY;
+    graphics.fillStyle(darkenedColor(color, .2), geometry.contactShadowAlpha);
+    graphics.fillEllipse(
+      0,
+      radius * geometry.contactShadowOffsetY,
+      radius * geometry.contactShadowWidthScale,
+      radius * geometry.contactShadowHeightScale,
+    );
+    graphics.fillStyle(lightenedColor(color, .08), .12);
+    graphics.fillEllipse(
+      -radius * .025,
+      -radius * .035,
+      radius * 1.94,
+      radius * 1.92,
+    );
+    return;
+  }
 
   if (material === 'pom-pom') {
     // Plush fibres need only a soft contact shadow. A pale rim reads as the
@@ -536,6 +576,64 @@ const drawStandardOrbSurface = (
   );
 };
 
+const drawPuzzle2Level12MaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  material: Puzzle2Level12Material,
+  color: number,
+  radius: number,
+  centerX = 0,
+  centerY = 0,
+): void => {
+  const geometry = PUZZLE2_LEVEL12_MATERIAL_GEOMETRY;
+  const settings = PUZZLE2_LEVEL12_MATERIAL_VISUALS[material];
+  const edgeColor = darkenedColor(color, settings.edgeDarken);
+  const faceColor = lightenedColor(color, settings.faceLighten);
+  const faceRadius = radius * geometry.faceRadiusScale;
+
+  graphics.fillStyle(edgeColor, 1);
+  graphics.fillCircle(centerX, centerY, faceRadius);
+
+  const layerCount = 12;
+  for (let layer = 0; layer < layerCount; layer += 1) {
+    const progress = layer / (layerCount - 1);
+    const layerRadius = radius * (.91 - progress * .12);
+    const layerColor = mixRgbColor(
+      faceColor,
+      edgeColor,
+      settings.surfaceRollStrength * (1 - progress),
+    );
+    const lightShift = radius * progress;
+    graphics.fillStyle(layerColor, 1);
+    graphics.fillCircle(
+      centerX - lightShift * .018,
+      centerY - lightShift * .025,
+      layerRadius,
+    );
+  }
+
+  if (settings.highlightAlpha > 0) {
+    const highlightColor = lightenedColor(color, settings.highlightLighten);
+    const highlightLayers = 6;
+    for (let layer = 0; layer < highlightLayers; layer += 1) {
+      const progress = layer / (highlightLayers - 1);
+      graphics.fillStyle(highlightColor, settings.highlightAlpha / highlightLayers);
+      graphics.fillEllipse(
+        centerX - radius * (material === 'level12-glazed-ceramic' ? .2 : .1),
+        centerY - radius * (material === 'level12-glazed-ceramic' ? .28 : .25),
+        radius * settings.highlightWidthScale * (1 - progress * .32),
+        radius * settings.highlightHeightScale * (1 - progress * .4),
+      );
+    }
+  }
+
+  graphics.lineStyle(
+    Math.max(1, radius * .042),
+    edgeColor,
+    settings.rimAlpha,
+  );
+  graphics.strokeCircle(centerX, centerY, faceRadius - Math.max(.5, radius * .02));
+};
+
 const drawMaterialOrb = (
   graphics: Phaser.GameObjects.Graphics,
   material: PuzzleBallMaterial,
@@ -549,6 +647,18 @@ const drawMaterialOrb = (
   const highlight = lightenedColor(color, 0.72);
   const dark = darkenedColor(color, 0.38);
   const deep = darkenedColor(color, 0.62);
+
+  if (isPuzzle2Level12Material(material)) {
+    drawPuzzle2Level12MaterialOrb(
+      graphics,
+      material,
+      color,
+      radius,
+      centerX,
+      centerY,
+    );
+    return;
+  }
 
   if (material === 'pom-pom') {
     // A clean short-pile centre surrounded by longer irregular fibres reads as
@@ -791,7 +901,7 @@ const drawMaterialBridge = (
   toY: number,
   toRadius: number,
 ): void => {
-  if (!material) {
+  if (!material || isPuzzle2Level12Material(material)) {
     fillMaterialBridgeLayer(
       graphics,
       color,
@@ -1132,6 +1242,7 @@ export class BoardScene extends Phaser.Scene {
     this.stopTutorialFocusPulse(this.view);
     this.view?.root.destroy(true);
     this.session = session;
+    this.syncPuzzle2Level12MaterialDataset();
     this.tutorialTraceCompleted = false;
     this.passiveTutorialIdleHintActive = false;
     this.passiveTutorialSegmentCelebrated = false;
@@ -1396,6 +1507,24 @@ export class BoardScene extends Phaser.Scene {
     if (!this.locked && this.neighborhoodPreviewIndex !== undefined) {
       this.emitNeighborhoodPreview(this.neighborhoodPreviewIndex);
     }
+  }
+
+  public setPuzzle2Level12Material(material: Puzzle2Level12Material): boolean {
+    if (!this.session || !this.view || !this.usesPuzzle2Level12Charge(this.session)) return false;
+    this.session.puzzleBallMaterial = material;
+    this.syncPuzzle2Level12MaterialDataset();
+    this.refreshView();
+    this.redrawLiquidConnections();
+    return true;
+  }
+
+  private syncPuzzle2Level12MaterialDataset(): void {
+    const material = this.session?.puzzleBallMaterial;
+    if (this.usesPuzzle2Level12Charge(this.session) && isPuzzle2Level12Material(material)) {
+      this.sys.game.canvas.dataset.level12MaterialTest = material;
+      return;
+    }
+    delete this.sys.game.canvas.dataset.level12MaterialTest;
   }
 
   private cellBaseEntranceTargets(
@@ -2458,12 +2587,12 @@ export class BoardScene extends Phaser.Scene {
             session.emphasizeEndpointCells === true
             && (index === 0 || index === session.level.solutionPath.length - 1)
           )
-            ? readableTextColor(initialCellColor)
+            ? puzzleMaterialTextColor(session.puzzleBallMaterial, initialCellColor)
             : COLORS.text,
           align: 'center',
         },
       ).setOrigin(0.5);
-      if (session.puzzleBallMaterial) {
+      if (session.puzzleBallMaterial && !isPuzzle2Level12Material(session.puzzleBallMaterial)) {
         label.setShadow(0, Math.max(1, radius * 0.045), 'rgba(8,22,38,.5)', Math.max(1, radius * 0.055));
       } else {
         label.setShadow(0, Math.max(1, radius * 0.04), 'rgba(8,22,38,.3)', Math.max(1, radius * 0.045));
@@ -2876,7 +3005,12 @@ export class BoardScene extends Phaser.Scene {
       const showQuestion = passiveTutorialQuestion || (
         usesPuzzle2QuestionHints ? puzzle2StepQuestion : adjacentConcealedQuestion
       );
-      const artworkColor = selected
+      const level12MaterialColor = isPuzzle2Level12Material(
+        this.session!.puzzleBallMaterial,
+      )
+        ? puzzle2Level12MaterialColor(cellView.index)
+        : undefined;
+      const artworkColor = selected && level12MaterialColor === undefined
         ? this.session!.artworkCellColors?.[cellView.index]
         : undefined;
       const idleCellColor = puzzleIdleCellColor(
@@ -2884,7 +3018,7 @@ export class BoardScene extends Phaser.Scene {
         cellView.index,
         this.view!.ballColor,
       );
-      const cellColor = artworkColor ?? idleCellColor;
+      const cellColor = level12MaterialColor ?? artworkColor ?? idleCellColor;
       const faceColor = tutorialEmphasized ? COLORS.tutorialEmphasis : cellColor;
       const emphasizedEndpoint = this.session!.emphasizeEndpointCells === true
         && !selected
@@ -2959,7 +3093,7 @@ export class BoardScene extends Phaser.Scene {
       cellView.label.setAlpha(1);
       cellView.label.setColor(
         selected || emphasizedEndpoint || this.session!.puzzleBallMaterial
-          ? readableTextColor(cellColor)
+          ? puzzleMaterialTextColor(this.session!.puzzleBallMaterial, cellColor)
           : revealedHidden
             ? COLORS.revealedHiddenText
             : COLORS.text,
@@ -3290,12 +3424,14 @@ export class BoardScene extends Phaser.Scene {
       // A connection inherits the color of the circle it leaves. The color
       // changes only after reaching the next circle, matching the visual rule
       // "7 -> 8 uses 7's color; the next segment starts with 8's color".
-      const segmentColor = this.session.artworkCellColors?.[fromIndex]
-        ?? puzzleMaterialCellColor(
-          this.session.puzzleBallMaterial,
-          fromIndex,
-          this.view.ballColor,
-        );
+      const segmentColor = isPuzzle2Level12Material(this.session.puzzleBallMaterial)
+        ? puzzle2Level12MaterialColor(fromIndex)
+        : this.session.artworkCellColors?.[fromIndex]
+          ?? puzzleMaterialCellColor(
+            this.session.puzzleBallMaterial,
+            fromIndex,
+            this.view.ballColor,
+          );
       drawMaterialBridge(
         this.view.lines,
         this.session.puzzleBallMaterial,
@@ -4335,12 +4471,14 @@ export class BoardScene extends Phaser.Scene {
       0.01,
       (Math.abs(from.liquidRing.scaleX) + Math.abs(from.liquidRing.scaleY)) * 0.5,
     );
-    const pointerColor = this.session.artworkCellColors?.[activeIndex]
-      ?? puzzleMaterialCellColor(
-        this.session.puzzleBallMaterial,
-        activeIndex,
-        this.view.ballColor,
-      );
+    const pointerColor = isPuzzle2Level12Material(this.session.puzzleBallMaterial)
+      ? puzzle2Level12MaterialColor(activeIndex)
+      : this.session.artworkCellColors?.[activeIndex]
+        ?? puzzleMaterialCellColor(
+          this.session.puzzleBallMaterial,
+          activeIndex,
+          this.view.ballColor,
+        );
     drawMaterialBridge(
       pointerLine,
       this.session.puzzleBallMaterial,
