@@ -17,10 +17,13 @@ export type UiTheme = typeof UI_THEMES[number];
 export const INPUT_MODES = ['drag', 'click', 'auto-click'] as const;
 export type InputMode = typeof INPUT_MODES[number];
 
-export const GAMEPLAY_MODES = ['drawing', 'puzzle', 'puzzle2'] as const;
+export const GAMEPLAY_MODES = ['drawing', 'puzzle', 'puzzle2', 'puzzle3'] as const;
 export type GameplayMode = typeof GAMEPLAY_MODES[number];
 
-export type LongConnectionChargeBehavior = 'legacy' | 'puzzle2-stage-capacity';
+export type LongConnectionChargeBehavior =
+  | 'legacy'
+  | 'puzzle2-stage-capacity'
+  | 'puzzle3-stage-final';
 
 export const isTouchPreviewSize = (value: unknown): value is TouchPreviewSize => (
   typeof value === 'string' && (TOUCH_PREVIEW_SIZES as readonly string[]).includes(value)
@@ -83,6 +86,7 @@ export interface GameSettings {
   selectedLevelId: number;
   selectedPuzzleLevelId: number;
   selectedPuzzle2LevelId: number;
+  selectedPuzzle3LevelId: number;
   gameplayMode: GameplayMode;
   hiddenPercent: number;
   maxHiddenRun: number;
@@ -206,6 +210,18 @@ export type PuzzleBallMaterial =
   | 'water-drop'
   | 'glass-bead'
   | 'jelly'
+  | 'cookie'
+  | 'wood'
+  | 'candy'
+  | 'yarn-ball'
+  | 'marshmallow'
+  | 'dandelion'
+  | 'vine'
+  | 'cheese-ball'
+  | 'sprinkle-candy'
+  | 'terrazzo'
+  | 'mother-of-pearl'
+  | 'sugar-crystal'
   | Puzzle2Level12Material;
 
 export interface LongConnectionChargeState {
@@ -215,6 +231,7 @@ export interface LongConnectionChargeState {
   visible?: boolean;
   justFilled?: boolean;
   cycleCompleted?: boolean;
+  completedFills?: number;
   fullWidth?: boolean;
   level12Visual?: Puzzle2Level12ChargeEmission;
 }
@@ -276,6 +293,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   selectedLevelId: 1,
   selectedPuzzleLevelId: 1,
   selectedPuzzle2LevelId: 1,
+  selectedPuzzle3LevelId: 1,
   gameplayMode: 'drawing',
   hiddenPercent: 35,
   maxHiddenRun: 3,

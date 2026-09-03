@@ -4,21 +4,28 @@ import {
   puzzle2PetalBloomSettings,
   puzzle2ScreenTintSettings,
   puzzle2StageChargeCompletionEffect,
+  puzzle3ScreenTintSettings,
+  puzzle3StageChargeCompletionEffect,
   puzzleGameplayDefinition,
 } from './puzzleGameplay';
 
 describe('puzzle gameplay definitions', () => {
-  it('keeps玩法1 and玩法2 on separate level factories and level collections', () => {
+  it('keeps all three puzzle modes on separate level factories and collections', () => {
     const puzzle1 = puzzleGameplayDefinition('puzzle')!;
     const puzzle2 = puzzleGameplayDefinition('puzzle2')!;
+    const puzzle3 = puzzleGameplayDefinition('puzzle3')!;
 
     expect(puzzle1.levels).not.toBe(puzzle2.levels);
+    expect(puzzle2.levels).not.toBe(puzzle3.levels);
     expect(puzzle1.createStages).not.toBe(puzzle2.createStages);
+    expect(puzzle2.createStages).not.toBe(puzzle3.createStages);
     expect(puzzle1.stageDefinitions).not.toBe(puzzle2.stageDefinitions);
+    expect(puzzle2.stageDefinitions).not.toBe(puzzle3.stageDefinitions);
     expect(puzzle1.createStages(1)).not.toBe(puzzle2.createStages(1));
+    expect(puzzle2.createStages(1)).not.toBe(puzzle3.createStages(1));
   });
 
-  it('assigns the new visuals and charge behavior only to玩法2', () => {
+  it('assigns each mode its own charge and completion behavior', () => {
     expect(puzzleGameplayDefinition('puzzle')).toMatchObject({
       milestoneIcon: 'puzzle-piece',
       minimumNumberHalo: false,
@@ -31,6 +38,13 @@ describe('puzzle gameplay definitions', () => {
       minimumNumberHalo: true,
       emphasizeEndpointCells: true,
       chargeBehavior: 'puzzle2-stage-capacity',
+      completionPresentation: 'fast-artwork-card',
+    });
+    expect(puzzleGameplayDefinition('puzzle3')).toMatchObject({
+      milestoneIcon: 'star',
+      minimumNumberHalo: true,
+      emphasizeEndpointCells: true,
+      chargeBehavior: 'puzzle3-stage-final',
       completionPresentation: 'fast-artwork-card',
     });
     expect(puzzleGameplayDefinition('puzzle')?.ambiguousStepQuestionDelayMs(3)).toBeUndefined();
@@ -56,6 +70,20 @@ describe('puzzle gameplay definitions', () => {
     expect(puzzleGameplayDefinition('puzzle2')?.chargeCompletionEffect(8)).toBe('none');
     expect(puzzleGameplayDefinition('puzzle2')?.chargeCompletionEffect(12)).toBe('none');
     expect(puzzleGameplayDefinition('puzzle2')?.chargeCompletionEffect(13)).toBe('none');
+    expect(puzzleGameplayDefinition('puzzle3')?.chargeCompletionEffect(1)).toBe('screen-tint');
+  });
+
+  it('uses the level-11 mosaic transition for every玩法3 level', () => {
+    const puzzle1 = puzzleGameplayDefinition('puzzle')!;
+    const puzzle2 = puzzleGameplayDefinition('puzzle2')!;
+    const puzzle3 = puzzleGameplayDefinition('puzzle3')!;
+
+    expect(puzzle1.stageCompletionPresentation(11)).toBe('default');
+    expect(puzzle2.stageCompletionPresentation(10)).toBe('default');
+    expect(puzzle2.stageCompletionPresentation(11)).toBe('level-eleven-mosaic');
+    expect(Array.from({ length: 10 }, (_, index) => (
+      puzzle3.stageCompletionPresentation(index + 1)
+    ))).toEqual(Array(10).fill('level-eleven-mosaic'));
   });
 
   it('progresses level 4 from width-only to tint and finally petals', () => {
@@ -111,5 +139,20 @@ describe('puzzle gameplay definitions', () => {
     expect([0, 1, 2, 3].map((stageIndex) => (
       puzzle2ScreenTintSettings(6, stageIndex).peakAlpha
     ))).toEqual([.12, .18, .26, .36]);
+  });
+
+  it('keeps puzzle 3 stage one width-only and strengthens the screen tint afterwards', () => {
+    expect([0, 1, 2, 3].map(puzzle3StageChargeCompletionEffect)).toEqual([
+      'none',
+      'screen-tint',
+      'screen-tint',
+      'screen-tint',
+    ]);
+    expect([0, 1, 2, 3].map(puzzle3ScreenTintSettings)).toEqual([
+      { peakAlpha: 0, middleAlpha: 0, tailAlpha: 0 },
+      { peakAlpha: .18, middleAlpha: .13, tailAlpha: .06 },
+      { peakAlpha: .26, middleAlpha: .19, tailAlpha: .085 },
+      { peakAlpha: .36, middleAlpha: .27, tailAlpha: .12 },
+    ]);
   });
 });

@@ -151,6 +151,8 @@ import {
   puzzle2PetalBloomSettings,
   puzzle2ScreenTintSettings,
   puzzle2StageChargeCompletionEffect,
+  puzzle3ScreenTintSettings,
+  puzzle3StageChargeCompletionEffect,
   puzzleGameplayDefinition,
   type PuzzleChargeCompletionEffect,
   type PuzzleGameplayMode,
@@ -175,6 +177,8 @@ import {
 } from './game/puzzle2Level12Materials';
 import { puzzle2StageChestProgressForLevel } from './game/puzzle2StageChest';
 import { PUZZLE2_ARTWORK_LEVEL_COUNT } from './game/puzzle2Stages';
+import { puzzle3ChargePraiseMessage } from './game/puzzle3Charge';
+import { puzzle3BallMaterialForStage } from './game/puzzle3Stages';
 import {
   getNextLevelId,
   loadBuiltInLevels,
@@ -311,7 +315,7 @@ const puzzle2ChargeReleaseTier = (
   return Math.max(1, Math.min(4, Math.round(normalizedStage * 3) + 1)) as 1 | 2 | 3 | 4;
 };
 const LIFE_LOSS_DELAY_MS = 320;
-const LIFE_LOSS_ANIMATION_MS = 520;
+const LIFE_LOSS_ANIMATION_MS = 860;
 const LIFE_REVIVE_OVERLAY_FADE_MS = 180;
 const LIFE_REVIVE_LAUNCH_DELAY_MS = 140;
 const LIFE_REVIVE_FLIGHT_MS = 720;
@@ -844,7 +848,7 @@ const puzzleArtworkImagePathForMode = (
   gameplayMode: PuzzleGameplayMode,
   levelId: PuzzleArtworkLevelId,
 ): string => (
-  gameplayMode === 'puzzle2'
+  gameplayMode === 'puzzle2' || gameplayMode === 'puzzle3'
     ? puzzle2ArtworkDefinitionForLevel(levelId).imagePath
     : puzzleArtworkImagePath(levelId)
 );
@@ -1044,7 +1048,7 @@ const puzzleArtworkColorForStageCell = (
   rows: number,
 ): number => {
   const artworkLevelId = puzzleArtworkLevelId(levelId);
-  const definition = gameplayMode === 'puzzle2'
+  const definition = gameplayMode === 'puzzle2' || gameplayMode === 'puzzle3'
     ? puzzle2ArtworkDefinitionForLevel(levelId)
     : artworkMosaicDefinition(artworkLevelId);
   if (!definition) return artworkBallColor(artworkLevelId);
@@ -1104,6 +1108,7 @@ interface PuzzleChargeCompletionContext {
   levelId: number;
   stageIndex: number;
   stageCount: number;
+  totalNumbers: number;
 }
 
 interface ClientPoint {
@@ -1411,6 +1416,10 @@ class NumberConnectApp {
   private pendingLongConnectionChargeState?: LongConnectionChargeState;
   private longConnectionChargeEffectElement?: HTMLElement;
   private longConnectionChargeEffectTimer?: number;
+  private puzzle3LevelTenChargeStageKey?: string;
+  private puzzle3LevelTenRetainedChargeColor?: number;
+  private puzzle3LevelTenReverseChargeActive = false;
+  private puzzle3LevelTenReverseChargeValue = 0;
   private puzzle2Level12StageKey?: string;
   private puzzle2Level12BaseColor?: number;
   private puzzle2Level12ErrorTimer?: number;
@@ -1758,6 +1767,90 @@ class NumberConnectApp {
     this.longConnectionCharge.classList.remove('is-rollback');
     void this.longConnectionCharge.offsetWidth;
     this.longConnectionCharge.classList.add('is-rollback');
+  }
+
+  private resetPuzzle3LevelTenReverseChargeVisuals(): void {
+    this.puzzle3LevelTenChargeStageKey = undefined;
+    this.puzzle3LevelTenRetainedChargeColor = undefined;
+    this.puzzle3LevelTenReverseChargeActive = false;
+    this.puzzle3LevelTenReverseChargeValue = 0;
+    this.longConnectionCharge.classList.remove('is-puzzle3-level-ten-reverse-charge');
+    this.longConnectionCharge.style.removeProperty('--long-charge-reverse-horizontal');
+    this.longConnectionCharge.style.removeProperty('--long-charge-reverse-vertical');
+    this.longConnectionCharge.style.removeProperty('--long-charge-reverse-color');
+    delete this.longConnectionCharge.dataset.reverseChargeValue;
+  }
+
+  private configurePuzzle3LevelTenReverseCharge(
+    isPuzzle3Charge: boolean,
+    context?: PuzzleChargeCompletionContext,
+  ): boolean {
+    const usesReverseCharge = (
+      isPuzzle3Charge
+      && context?.levelId === 10
+      && context.totalNumbers > 25
+    );
+    if (!usesReverseCharge) {
+      if (
+        this.puzzle3LevelTenChargeStageKey !== undefined
+        || this.longConnectionCharge.classList.contains('is-puzzle3-level-ten-reverse-charge')
+      ) {
+        this.resetPuzzle3LevelTenReverseChargeVisuals();
+      }
+      return false;
+    }
+
+    const stageKey = `${context.levelId}:${context.stageIndex}`;
+    if (this.puzzle3LevelTenChargeStageKey !== stageKey) {
+      this.resetPuzzle3LevelTenReverseChargeVisuals();
+      this.puzzle3LevelTenChargeStageKey = stageKey;
+    }
+    return true;
+  }
+
+  private applyPuzzle3LevelTenReverseChargeState(state: LongConnectionChargeState): void {
+    if (
+      state.value < LONG_CONNECTION_MAX_STEPS
+      || state.justFilled === true
+      || this.puzzle3LevelTenReverseChargeValue > 0
+    ) {
+      this.puzzle3LevelTenReverseChargeValue = Math.max(
+        0,
+        Math.min(LONG_CONNECTION_MAX_STEPS, state.value),
+      );
+    }
+    const reverseFill = longConnectionChargeFill(this.puzzle3LevelTenReverseChargeValue);
+    const retainedColor = chargeColorCss(
+      this.puzzle3LevelTenRetainedChargeColor ?? state.color,
+    );
+    this.longConnectionCharge.style.setProperty('--long-charge-horizontal', '1');
+    this.longConnectionCharge.style.setProperty('--long-charge-vertical', '1');
+    this.longConnectionCharge.style.setProperty('--long-charge-color', retainedColor);
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-reverse-horizontal',
+      String(reverseFill.vertical),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-reverse-vertical',
+      String(reverseFill.horizontal),
+    );
+    this.longConnectionCharge.style.setProperty(
+      '--long-charge-reverse-color',
+      chargeColorCss(state.color),
+    );
+    this.longConnectionCharge.dataset.chargeValue = String(state.value);
+    this.longConnectionCharge.dataset.reverseChargeValue = String(
+      this.puzzle3LevelTenReverseChargeValue,
+    );
+    this.longConnectionCharge.classList.add(
+      'is-puzzle3-level-ten-reverse-charge',
+      'is-charge-full',
+    );
+    this.longConnectionCharge.classList.toggle(
+      'is-active',
+      state.visible ?? state.value > 0,
+    );
+    this.longConnectionCharge.classList.remove('is-rollback');
   }
 
   private ensurePuzzle2Level12Endpoint(): HTMLElement {
@@ -2320,6 +2413,15 @@ class NumberConnectApp {
     const releaseTier = puzzle2ChargeReleaseTier(context);
     const playsStageCelebration = this.reservePuzzle2StageChargeCelebration(effect, context);
     const isProgressiveEffect = effect === 'progressive-stage';
+    const isPuzzle3PetalBloomEffect = (
+      effect === 'petal-bloom'
+      && this.puzzleStageRun?.gameplayMode === 'puzzle3'
+      && (context?.totalNumbers ?? 0) > 50
+    );
+    const isPuzzle3ScreenTintEffect = (
+      (effect === 'screen-tint' || isPuzzle3PetalBloomEffect)
+      && this.puzzleStageRun?.gameplayMode === 'puzzle3'
+    );
     const duration = isProgressiveEffect
       ? PUZZLE2_PROGRESSIVE_CHARGE_EFFECT_DURATIONS_MS[releaseTier - 1]
       : effect === 'confetti' && playsStageCelebration
@@ -2376,6 +2478,7 @@ class NumberConnectApp {
 
     const usesStageScreenTint = (
       effect === 'screen-tint'
+      || isPuzzle3PetalBloomEffect
       || (
         effect === 'petal-bloom'
         && (
@@ -2385,10 +2488,12 @@ class NumberConnectApp {
       )
     );
     if (usesStageScreenTint) {
-      const tintSettings = puzzle2ScreenTintSettings(
-        context?.levelId ?? 0,
-        context?.stageIndex ?? 0,
-      );
+      const tintSettings = isPuzzle3ScreenTintEffect
+        ? puzzle3ScreenTintSettings(context?.stageIndex ?? 0)
+        : puzzle2ScreenTintSettings(
+            context?.levelId ?? 0,
+            context?.stageIndex ?? 0,
+          );
       if (effect !== 'screen-tint') {
         root.classList.add('long-charge-completion-effect--with-screen-tint');
       }
@@ -2396,7 +2501,10 @@ class NumberConnectApp {
         '--long-charge-screen-tint-color',
         colorValue === undefined
           ? defaultEffectColor.glow
-          : paleChargeColorCss(colorValue, context?.levelId === 6 ? .62 : .28),
+          : paleChargeColorCss(
+              colorValue,
+              context?.levelId === 6 || isPuzzle3ScreenTintEffect ? .62 : .28,
+            ),
       );
       root.style.setProperty('--long-charge-screen-tint-duration', '720ms');
       root.style.setProperty(
@@ -2718,6 +2826,21 @@ class NumberConnectApp {
     if (this.puzzle2Level12StageKey !== undefined) {
       this.resetPuzzle2Level12ChargeVisuals();
     }
+    const isPuzzle3Charge = this.puzzleStageRun?.gameplayMode === 'puzzle3';
+    const usesPuzzle3LevelTenReverseCharge = this.configurePuzzle3LevelTenReverseCharge(
+      isPuzzle3Charge,
+      context,
+    );
+    const applyChargeState = (nextState: LongConnectionChargeState): void => {
+      if (
+        usesPuzzle3LevelTenReverseCharge
+        && this.puzzle3LevelTenReverseChargeActive
+      ) {
+        this.applyPuzzle3LevelTenReverseChargeState(nextState);
+        return;
+      }
+      this.applyLongConnectionChargeState(nextState);
+    };
     const resolvedCompletionEffect = this.resolvePuzzle2ChargeCompletionEffect(
       state,
       completionEffect,
@@ -2726,7 +2849,8 @@ class NumberConnectApp {
     if (
       state.rolledBack
       && state.value <= 0
-      && this.puzzleStageRun?.gameplayMode === 'puzzle2'
+      && this.puzzleStageRun !== undefined
+      && puzzleGameplayDefinition(this.puzzleStageRun.gameplayMode)?.chargeBehavior !== 'legacy'
     ) {
       if (this.longConnectionChargeCompletionTimer !== undefined) {
         window.clearTimeout(this.longConnectionChargeCompletionTimer);
@@ -2735,11 +2859,60 @@ class NumberConnectApp {
       this.pendingLongConnectionChargeState = undefined;
       this.clearLongConnectionChargeEffect();
       this.longConnectionCharge.classList.remove('is-stage-complete', 'is-cycle-fading');
-      this.applyLongConnectionChargeState({
+      applyChargeState({
         ...state,
         rolledBack: false,
         visible: false,
         fullWidth: false,
+      });
+      return;
+    }
+
+    if (isPuzzle3Charge && state.cycleCompleted) {
+      if (usesPuzzle3LevelTenReverseCharge) {
+        if (this.longConnectionChargeCompletionTimer !== undefined) {
+          window.clearTimeout(this.longConnectionChargeCompletionTimer);
+          this.longConnectionChargeCompletionTimer = undefined;
+        }
+        this.pendingLongConnectionChargeState = undefined;
+        this.clearLongConnectionChargeEffect();
+        this.longConnectionCharge.classList.remove('is-stage-complete', 'is-cycle-fading');
+        this.puzzle3LevelTenRetainedChargeColor = state.color;
+        this.puzzle3LevelTenReverseChargeActive = true;
+        this.puzzle3LevelTenReverseChargeValue = 0;
+        applyChargeState({
+          ...state,
+          rolledBack: false,
+          fullWidth: true,
+          cycleCompleted: false,
+        });
+        return;
+      }
+      const praiseMessage = puzzle3ChargePraiseMessage(
+        context?.totalNumbers ?? 0,
+        state.completedFills ?? 0,
+        state.justFilled === true,
+        state.cycleCompleted === true,
+      );
+      if (praiseMessage) {
+        this.boardScene.showStagePraise(praiseMessage, {
+          showSparkles: false,
+          placement: 'progress-board-gap',
+        });
+      }
+      if (this.longConnectionChargeCompletionTimer !== undefined) {
+        window.clearTimeout(this.longConnectionChargeCompletionTimer);
+        this.longConnectionChargeCompletionTimer = undefined;
+      }
+      this.pendingLongConnectionChargeState = undefined;
+      this.clearLongConnectionChargeEffect();
+      this.longConnectionCharge.classList.remove('is-stage-complete', 'is-cycle-fading');
+      applyChargeState({
+        ...state,
+        rolledBack: false,
+        visible: false,
+        fullWidth: false,
+        cycleCompleted: false,
       });
       return;
     }
@@ -2749,7 +2922,7 @@ class NumberConnectApp {
         window.clearTimeout(this.longConnectionChargeCompletionTimer);
       }
       this.pendingLongConnectionChargeState = undefined;
-      this.applyLongConnectionChargeState({
+      applyChargeState({
         ...state,
         value: LONG_CONNECTION_MAX_STEPS,
         visible: true,
@@ -2776,8 +2949,8 @@ class NumberConnectApp {
         this.longConnectionCharge.classList.remove('is-cycle-fading');
         const pendingState = this.pendingLongConnectionChargeState;
         this.pendingLongConnectionChargeState = undefined;
-        if (pendingState) this.applyLongConnectionChargeState(pendingState);
-        else this.applyLongConnectionChargeState({
+        if (pendingState) applyChargeState(pendingState);
+        else applyChargeState({
           ...state,
           cycleCompleted: false,
           visible: false,
@@ -2788,6 +2961,24 @@ class NumberConnectApp {
     }
 
     if (state.justFilled) {
+      const praiseMessage = isPuzzle3Charge
+        ? puzzle3ChargePraiseMessage(
+            context?.totalNumbers ?? 0,
+            state.completedFills ?? 0,
+            true,
+            false,
+          )
+        : undefined;
+      const playsPuzzle3FinalPetalBloom = (
+        praiseMessage === 'Perfect!'
+        && (context?.totalNumbers ?? 0) > 50
+      );
+      if (praiseMessage) {
+        this.boardScene.showStagePraise(praiseMessage, {
+          showSparkles: false,
+          placement: 'progress-board-gap',
+        });
+      }
       if (this.longConnectionChargeCompletionTimer !== undefined) {
         window.clearTimeout(this.longConnectionChargeCompletionTimer);
       }
@@ -2802,7 +2993,7 @@ class NumberConnectApp {
         this.longConnectionCharge.style.removeProperty('--long-charge-release-near-glow');
         this.longConnectionCharge.style.removeProperty('--long-charge-release-far-glow');
       }
-      this.applyLongConnectionChargeState({
+      applyChargeState({
         ...state,
         value: LONG_CONNECTION_MAX_STEPS,
         visible: true,
@@ -2817,14 +3008,18 @@ class NumberConnectApp {
       ) {
         this.syncPuzzle2ChargeProgressColor(state.color);
       }
-      this.playLongConnectionChargeEffect(resolvedCompletionEffect, context, state.color);
+      this.playLongConnectionChargeEffect(
+        playsPuzzle3FinalPetalBloom ? 'petal-bloom' : resolvedCompletionEffect,
+        context,
+        state.color,
+      );
       this.longConnectionChargeCompletionTimer = window.setTimeout(() => {
         this.longConnectionChargeCompletionTimer = undefined;
         this.longConnectionCharge.classList.remove('is-stage-complete');
         const pendingState = this.pendingLongConnectionChargeState;
         this.pendingLongConnectionChargeState = undefined;
-        if (pendingState) this.applyLongConnectionChargeState(pendingState);
-        else this.applyLongConnectionChargeState({
+        if (pendingState) applyChargeState(pendingState);
+        else applyChargeState({
           ...state,
           justFilled: false,
           fullWidth: true,
@@ -2835,8 +3030,13 @@ class NumberConnectApp {
 
     if (this.longConnectionChargeCompletionTimer !== undefined) {
       this.pendingLongConnectionChargeState = { ...state };
+      if (isPuzzle3Charge) {
+        this.longConnectionCharge.classList.remove('is-stage-complete', 'is-cycle-fading');
+        applyChargeState(state);
+        return;
+      }
       if (state.fullWidth && state.value >= LONG_CONNECTION_MAX_STEPS) {
-        this.applyLongConnectionChargeState({
+        applyChargeState({
           ...state,
           visible: true,
           fullWidth: true,
@@ -2845,7 +3045,7 @@ class NumberConnectApp {
       return;
     }
 
-    this.applyLongConnectionChargeState(state);
+    applyChargeState(state);
   }
 
   private setCoinRewardChip(chip: HTMLElement, amount: number): void {
@@ -3774,6 +3974,7 @@ class NumberConnectApp {
   private selectedNormalLevelId(): number {
     if (this.settings.gameplayMode === 'puzzle') return this.settings.selectedPuzzleLevelId;
     if (this.settings.gameplayMode === 'puzzle2') return this.settings.selectedPuzzle2LevelId;
+    if (this.settings.gameplayMode === 'puzzle3') return this.settings.selectedPuzzle3LevelId;
     return this.settings.selectedLevelId;
   }
 
@@ -3782,6 +3983,8 @@ class NumberConnectApp {
       this.settings.selectedPuzzleLevelId = levelId;
     } else if (this.settings.gameplayMode === 'puzzle2') {
       this.settings.selectedPuzzle2LevelId = levelId;
+    } else if (this.settings.gameplayMode === 'puzzle3') {
+      this.settings.selectedPuzzle3LevelId = levelId;
     } else {
       this.settings.selectedLevelId = levelId;
     }
@@ -3844,6 +4047,10 @@ class NumberConnectApp {
     const puzzle2 = puzzleGameplayDefinition('puzzle2')!;
     if (!puzzle2.levels.some((level) => level.levelId === this.settings.selectedPuzzle2LevelId)) {
       this.settings.selectedPuzzle2LevelId = puzzle2.levels[0]?.levelId ?? 1;
+    }
+    const puzzle3 = puzzleGameplayDefinition('puzzle3')!;
+    if (!puzzle3.levels.some((level) => level.levelId === this.settings.selectedPuzzle3LevelId)) {
+      this.settings.selectedPuzzle3LevelId = puzzle3.levels[0]?.levelId ?? 1;
     }
   }
 
@@ -4317,7 +4524,13 @@ class NumberConnectApp {
           ? undefined
           : artworkBallColor(puzzleArtworkLevel),
       puzzleBallMaterial: puzzleStage
-        ? level12TestMaterial ?? puzzleBallMaterialForLevel(puzzleStage.levelId)
+        ? level12TestMaterial
+          ?? (
+            this.puzzleStageRun?.gameplayMode === 'puzzle3'
+              ? puzzle3BallMaterialForStage(puzzleStage.levelId, puzzleStage.index)
+              : undefined
+          )
+          ?? puzzleBallMaterialForLevel(puzzleStage.levelId)
         : undefined,
       paletteCollectibleIndex,
       boardCollectibleIndex,
@@ -4398,12 +4611,15 @@ class NumberConnectApp {
         state,
         puzzleStage && puzzleGameplay?.mode === 'puzzle2'
           ? puzzle2StageChargeCompletionEffect(puzzleStage.levelId, puzzleStage.index)
-          : puzzleGameplay?.chargeCompletionEffect(level.levelId) ?? 'none',
+          : puzzleStage && puzzleGameplay?.mode === 'puzzle3'
+            ? puzzle3StageChargeCompletionEffect(puzzleStage.index)
+            : puzzleGameplay?.chargeCompletionEffect(level.levelId) ?? 'none',
         puzzleStage
           ? {
               levelId: puzzleStage.levelId,
               stageIndex: puzzleStage.index,
               stageCount: puzzleStage.stageCount,
+              totalNumbers: level.solutionPath.length,
             }
           : undefined,
       ),
@@ -4499,10 +4715,16 @@ class NumberConnectApp {
         chargeFillsInStage: 0,
       };
       if (
-        puzzleGameplay.mode === 'puzzle2'
-        && (level.levelId === 4 || level.levelId === 6 || level.levelId === 11)
+        puzzleGameplay.stageCompletionPresentation(level.levelId) === 'level-eleven-mosaic'
+        || (
+          puzzleGameplay.mode === 'puzzle2'
+          && (level.levelId === 4 || level.levelId === 6)
+        )
       ) {
-        void preloadArtworkImage(puzzle2ArtworkDefinitionForLevel(level.levelId).imagePath);
+        void preloadArtworkImage(puzzleArtworkImagePathForMode(
+          puzzleGameplay.mode,
+          level.levelId as PuzzleArtworkLevelId,
+        ));
       }
       this.artworkStageRun = undefined;
       [boardLevel] = stages;
@@ -4683,7 +4905,8 @@ class NumberConnectApp {
       puzzleRun?.gameplayMode === 'puzzle2'
       && usesPuzzle2FixedChargeCycle(puzzleRun.levelId)
     );
-    this.progressLabel.hidden = false;
+    const hidesPuzzleProgressNumbers = puzzleRun?.gameplayMode === 'puzzle3';
+    this.progressLabel.hidden = hidesPuzzleProgressNumbers;
     this.renderArtworkPaletteProgress(artworkRun);
     const stagedLevelId = artworkRun?.levelId;
     const staged = stagedLevelId !== undefined || puzzleRun !== undefined;
@@ -4897,7 +5120,7 @@ class NumberConnectApp {
       marker.dataset.milestone = String(milestone);
       marker.style.setProperty('--milestone-position', `${milestone / total * 100}%`);
       if (label) {
-        label.hidden = false;
+        label.hidden = run.gameplayMode === 'puzzle3';
         label.textContent = String(milestone);
       }
       marker.classList.toggle('is-earned', earned);
@@ -4921,7 +5144,10 @@ class NumberConnectApp {
       piece.classList.toggle('is-filled', filled);
     });
     const frameLabel = this.puzzleProgressFrame.querySelector<HTMLElement>('small');
-    if (frameLabel) frameLabel.textContent = String(total);
+    if (frameLabel) {
+      frameLabel.hidden = run.gameplayMode === 'puzzle3';
+      frameLabel.textContent = String(total);
+    }
     this.puzzleProgressFrame.classList.toggle('has-progress', completed > 0);
     this.puzzleProgressFrame.classList.toggle('is-complete', completed === run.stages.length);
     this.puzzleProgressFrame.setAttribute(
@@ -5826,7 +6052,7 @@ class NumberConnectApp {
     const hearts = Array.from({ length: 3 }, (_, index) => {
       const heart = document.createElement('span');
       heart.className = 'life-counter-heart';
-      heart.textContent = '♥';
+      heart.textContent = '';
       heart.setAttribute('aria-hidden', 'true');
       if (index >= lives) heart.classList.add('is-empty');
       return heart;
@@ -5887,10 +6113,10 @@ class NumberConnectApp {
     const targetBounds = target.getBoundingClientRect();
     if (targetBounds.width <= 0 || targetBounds.height <= 0) return;
 
-    const size = 38;
+    const size = 34;
     const flight = document.createElement('span');
     flight.className = 'life-revive-flight';
-    flight.textContent = '♥';
+    flight.textContent = '';
     flight.setAttribute('aria-hidden', 'true');
     flight.style.left = `${source.x - size * .5}px`;
     flight.style.top = `${source.y - size * .5}px`;
@@ -5913,42 +6139,42 @@ class NumberConnectApp {
         {
           opacity: 0,
           transform: `translate3d(0, 8px, 0) scale(.3) rotate(${entryRotation}deg)`,
-          filter: 'drop-shadow(0 4px 7px rgba(226,67,99,.2))',
+          filter: 'drop-shadow(0 4px 7px rgba(52,126,65,.2))',
         },
         {
           offset: .18,
           opacity: 1,
           transform: `translate3d(0, -10px, 0) scale(1.28) rotate(${entryRotation}deg)`,
-          filter: 'drop-shadow(0 8px 13px rgba(226,67,99,.34))',
+          filter: 'drop-shadow(0 8px 13px rgba(52,126,65,.34))',
         },
         {
           offset: .32,
           opacity: 1,
           transform: `translate3d(0, -13px, 0) scale(.94) rotate(${entryRotation * .45}deg)`,
-          filter: 'drop-shadow(0 6px 10px rgba(226,67,99,.26))',
+          filter: 'drop-shadow(0 6px 10px rgba(52,126,65,.26))',
         },
         {
           offset: .46,
           opacity: 1,
           transform: 'translate3d(0, -13px, 0) scale(1.08) rotate(0deg)',
-          filter: 'drop-shadow(0 0 13px rgba(255,118,146,.58))',
+          filter: 'drop-shadow(0 0 13px rgba(132,216,94,.58))',
         },
         {
           offset: .52,
           opacity: 1,
           transform: 'translate3d(0, -13px, 0) scale(1) rotate(0deg)',
-          filter: 'drop-shadow(0 6px 9px rgba(226,67,99,.24))',
+          filter: 'drop-shadow(0 6px 9px rgba(52,126,65,.24))',
         },
         {
           offset: .82,
           opacity: 1,
           transform: `translate3d(${deltaX * .84 + fanX}px, ${deltaY * .84 - 12}px, 0) scale(${Math.max(landingScale, .7)}) rotate(${approachRotation}deg)`,
-          filter: 'drop-shadow(0 5px 8px rgba(226,67,99,.22))',
+          filter: 'drop-shadow(0 5px 8px rgba(52,126,65,.22))',
         },
         {
           opacity: 1,
           transform: landingTransform,
-          filter: 'drop-shadow(0 1px 3px rgba(226,67,99,.18))',
+          filter: 'drop-shadow(0 1px 3px rgba(52,126,65,.18))',
         },
       ], {
         duration: LIFE_REVIVE_FLIGHT_MS,
@@ -6040,10 +6266,10 @@ class NumberConnectApp {
     this.endlessCurrentStage.textContent = String(this.stage);
     const endlessLives = Math.max(0, Math.floor(this.endlessLives));
     this.endlessCurrentLives.textContent = endlessLives > 3
-      ? `♥ × ${endlessLives}`
+      ? `🍃 × ${endlessLives}`
       : endlessLives > 0
-        ? '♥'.repeat(endlessLives)
-        : '♥ × 0';
+        ? '🍃'.repeat(endlessLives)
+        : '🍃 × 0';
     this.endlessCurrentLives.setAttribute('aria-label', `当前生命 ${endlessLives}`);
     this.endlessBestStage.textContent = String(this.endlessHighScore);
     const label = this.endlessStartButton.querySelector<HTMLElement>('strong');
@@ -6092,7 +6318,7 @@ class NumberConnectApp {
     this.resultMessage.textContent = this.mode === 'endless' ? `阶段 ${this.stage} · ${progress}` : progress;
     this.resultReward.hidden = true;
     this.restartButton.textContent = '重新开始';
-    this.nextButton.textContent = `观看视频复活 +${REVIVE_LIFE_COUNT}♥`;
+    this.nextButton.textContent = `观看视频复活 +${REVIVE_LIFE_COUNT}🍃`;
     this.nextButton.hidden = false;
     this.resultLobbyButton.textContent = this.mode === 'endless'
       ? '返回无尽模式'
@@ -6866,8 +7092,9 @@ class NumberConnectApp {
       && puzzleRun.levelId === 4
     );
     const isPuzzle2LevelElevenTransition = (
-      puzzleRun?.gameplayMode === 'puzzle2'
-      && puzzleRun.levelId === 11
+      puzzleRun !== undefined
+      && puzzleGameplayDefinition(puzzleRun.gameplayMode)
+        ?.stageCompletionPresentation(puzzleRun.levelId) === 'level-eleven-mosaic'
     );
     const stageDefinitions = puzzleRun
       ? puzzleGameplayDefinition(puzzleRun.gameplayMode)!.stageDefinitions(puzzleRun.levelId)
@@ -7355,7 +7582,10 @@ class NumberConnectApp {
   }
 
   private async showPuzzle2PaintingReveal(run: PuzzleStageRun): Promise<boolean> {
-    if (run.gameplayMode !== 'puzzle2' || !isPuzzleArtworkLevelId(run.levelId)) return false;
+    if (
+      puzzleGameplayDefinition(run.gameplayMode)?.completionPresentation !== 'fast-artwork-card'
+      || !isPuzzleArtworkLevelId(run.levelId)
+    ) return false;
     const imagePath = puzzleArtworkImagePathForMode(run.gameplayMode, run.levelId);
     const reveal = this.levelOnePaintingReveal;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -7455,10 +7685,10 @@ class NumberConnectApp {
     this.resultContext = 'endless-stage';
     this.resultTitle.textContent = `阶段 ${this.stage}`;
     this.resultMessage.textContent = '已完成';
-    this.resultReward.textContent = '♥ +1';
+    this.resultReward.textContent = '🍃 +1';
     this.resultReward.hidden = false;
     this.restartButton.textContent = '下一阶段';
-    this.nextButton.textContent = '观看视频 · 额外 +1♥';
+    this.nextButton.textContent = '观看视频 · 额外 +1🍃';
     this.nextButton.hidden = false;
     this.resultLobbyButton.textContent = '返回无尽模式';
     this.resultActions.classList.remove('is-single');

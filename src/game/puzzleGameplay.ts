@@ -15,6 +15,13 @@ import {
   puzzleStageDefinitions,
   puzzleTotalForLevel,
 } from './puzzleStages';
+import {
+  createPuzzle3Stages,
+  PUZZLE3_ARTWORK_LEVEL_COUNT,
+  PUZZLE3_LEVELS,
+  puzzle3StageDefinitions,
+  puzzle3TotalForLevel,
+} from './puzzle3Stages';
 import type {
   Cell,
   GameplayMode,
@@ -22,8 +29,9 @@ import type {
   LongConnectionChargeBehavior,
 } from './types';
 
-export type PuzzleGameplayMode = Extract<GameplayMode, 'puzzle' | 'puzzle2'>;
+export type PuzzleGameplayMode = Extract<GameplayMode, 'puzzle' | 'puzzle2' | 'puzzle3'>;
 export type PuzzleCompletionPresentation = 'piece-assembly' | 'fast-artwork-card';
+export type PuzzleStageCompletionPresentation = 'default' | 'level-eleven-mosaic';
 export type PuzzleChargeCompletionEffect =
   | 'none'
   | 'progressive-stage'
@@ -71,6 +79,14 @@ export const puzzle2StageChargeCompletionEffect = (
   return puzzle2ChargeCompletionEffect(levelId);
 };
 
+export const puzzle3StageChargeCompletionEffect = (
+  stageIndex: number,
+): PuzzleChargeCompletionEffect => (
+  Number.isFinite(stageIndex) && Math.floor(stageIndex) > 0
+    ? 'screen-tint'
+    : 'none'
+);
+
 export const puzzle2ChargeCelebrationIsLimitedPerStage = (
   levelId: number,
   effect: PuzzleChargeCompletionEffect,
@@ -105,6 +121,21 @@ export const puzzle2ScreenTintSettings = (
     return stages[Math.max(0, Math.min(stages.length - 1, Math.floor(stageIndex)))]!;
   }
   return { peakAlpha: .52, middleAlpha: .42, tailAlpha: .24 };
+};
+
+export const puzzle3ScreenTintSettings = (
+  stageIndexValue: number,
+): Puzzle2ScreenTintSettings => {
+  const stages: readonly Puzzle2ScreenTintSettings[] = [
+    { peakAlpha: 0, middleAlpha: 0, tailAlpha: 0 },
+    { peakAlpha: .18, middleAlpha: .13, tailAlpha: .06 },
+    { peakAlpha: .26, middleAlpha: .19, tailAlpha: .085 },
+    { peakAlpha: .36, middleAlpha: .27, tailAlpha: .12 },
+  ];
+  const stageIndex = Number.isFinite(stageIndexValue)
+    ? Math.max(0, Math.min(stages.length - 1, Math.floor(stageIndexValue)))
+    : 0;
+  return stages[stageIndex]!;
 };
 
 export interface Puzzle2PetalBloomSettings {
@@ -156,6 +187,9 @@ export interface PuzzleGameplayDefinition {
   readonly ambiguousStepQuestionDelayMs: (levelId: number) => number | undefined;
   readonly chargeBehavior: LongConnectionChargeBehavior;
   readonly chargeCompletionEffect: (levelId: number) => PuzzleChargeCompletionEffect;
+  readonly stageCompletionPresentation: (
+    levelId: number,
+  ) => PuzzleStageCompletionPresentation;
   readonly completionPresentation: PuzzleCompletionPresentation;
 }
 
@@ -176,6 +210,7 @@ const PUZZLE_GAMEPLAY_DEFINITIONS: Record<PuzzleGameplayMode, PuzzleGameplayDefi
     ambiguousStepQuestionDelayMs: () => undefined,
     chargeBehavior: 'legacy',
     chargeCompletionEffect: () => 'none',
+    stageCompletionPresentation: () => 'default',
     completionPresentation: 'piece-assembly',
   },
   puzzle2: {
@@ -194,12 +229,34 @@ const PUZZLE_GAMEPLAY_DEFINITIONS: Record<PuzzleGameplayMode, PuzzleGameplayDefi
     ambiguousStepQuestionDelayMs: puzzle2QuestionHintDelayMs,
     chargeBehavior: 'puzzle2-stage-capacity',
     chargeCompletionEffect: puzzle2ChargeCompletionEffect,
+    stageCompletionPresentation: (levelId) => (
+      levelId === 11 ? 'level-eleven-mosaic' : 'default'
+    ),
+    completionPresentation: 'fast-artwork-card',
+  },
+  puzzle3: {
+    mode: 'puzzle3',
+    label: '玩法3',
+    levelLabel: '玩法3',
+    levels: PUZZLE3_LEVELS,
+    artworkLevelCount: PUZZLE3_ARTWORK_LEVEL_COUNT,
+    createStages: createPuzzle3Stages,
+    stageDefinitions: puzzle3StageDefinitions,
+    totalForLevel: puzzle3TotalForLevel,
+    artworkSlotForStageCell: puzzle2ArtworkSlotForStageCell,
+    milestoneIcon: 'star',
+    minimumNumberHalo: true,
+    emphasizeEndpointCells: true,
+    ambiguousStepQuestionDelayMs: () => 0,
+    chargeBehavior: 'puzzle3-stage-final',
+    chargeCompletionEffect: () => 'screen-tint',
+    stageCompletionPresentation: () => 'level-eleven-mosaic',
     completionPresentation: 'fast-artwork-card',
   },
 };
 
 export const isPuzzleGameplayMode = (mode: GameplayMode): mode is PuzzleGameplayMode => (
-  mode === 'puzzle' || mode === 'puzzle2'
+  mode === 'puzzle' || mode === 'puzzle2' || mode === 'puzzle3'
 );
 
 export const puzzleGameplayDefinition = (

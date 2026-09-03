@@ -168,6 +168,12 @@
           <i class="long-connection-charge-edge long-connection-charge-edge--right"></i>
           <i class="long-connection-charge-edge long-connection-charge-edge--bottom"></i>
           <i class="long-connection-charge-edge long-connection-charge-edge--left"></i>
+          <span class="long-connection-charge-reverse-layer">
+            <i class="long-connection-charge-reverse-edge long-connection-charge-reverse-edge--top"></i>
+            <i class="long-connection-charge-reverse-edge long-connection-charge-reverse-edge--right"></i>
+            <i class="long-connection-charge-reverse-edge long-connection-charge-reverse-edge--bottom"></i>
+            <i class="long-connection-charge-reverse-edge long-connection-charge-reverse-edge--left"></i>
+          </span>
         </div>
         <header class="game-header">
           <div id="play-coin-balance" class="coin-balance play-coin-balance" role="status" aria-live="polite" aria-label="金币 0">
@@ -184,7 +190,7 @@
           </div>
           <div class="game-heading">
             <button id="play-level-button" class="play-level-button" type="button" aria-haspopup="dialog" aria-controls="level-picker-dialog"><span id="play-level-label">关卡 6</span></button>
-            <span id="play-lives" class="life-counter" role="status" aria-live="polite" aria-label="生命值 3" hidden>♥♥♥</span>
+            <span id="play-lives" class="life-counter" role="status" aria-live="polite" aria-label="生命值 3" hidden>🍃🍃🍃</span>
             <p id="progress-counter" class="progress-counter" aria-label="连接进度">
               <span
                 id="level-progress-track"
@@ -424,7 +430,7 @@
             <h2 id="result-title">漂亮的一笔！</h2>
             <p id="result-message">你已连接棋盘上的所有数字。</p>
             <span id="result-coin-reward" class="coin-reward-anchor result-coin-reward" aria-hidden="true" hidden></span>
-            <div id="result-reward" class="result-reward" hidden>♥ +1</div>
+            <div id="result-reward" class="result-reward" hidden>🍃 +1</div>
             <div id="result-actions" class="result-actions">
               <button id="restart-button" class="button button--secondary">重新挑战</button>
               <button id="next-button" class="button button--primary">下一关</button>
@@ -539,7 +545,7 @@
         <div class="endless-hub-stage">
           <div class="endless-stat-grid" aria-label="无尽模式状态">
             <article class="endless-stat endless-stat--stage"><small>当前阶段</small><strong id="endless-current-stage">1</strong></article>
-            <article class="endless-stat endless-stat--lives"><strong id="endless-current-lives" aria-live="polite" aria-label="当前生命 3">♥♥♥</strong></article>
+            <article class="endless-stat endless-stat--lives"><strong id="endless-current-lives" aria-live="polite" aria-label="当前生命 3">🍃🍃🍃</strong></article>
           </div>
           <button id="endless-start-button" class="endless-start-button" type="button"><span>开始游戏</span></button>
         </div>
@@ -713,7 +719,7 @@
       <form method="dialog" class="settings-card">
         <header><div><h2>游戏设置</h2></div><button id="settings-close-button" class="icon-button" value="cancel" aria-label="关闭">×</button></header>
         <div class="settings-list">
-          <div class="setting-row setting-row--gameplay-mode"><span><b>玩法选择</b><small>玩法1保留原拼图，玩法2使用独立规则</small></span><div id="settings-gameplay-mode" class="setting-segmented setting-gameplay-mode-control" role="radiogroup" aria-label="玩法选择"><label><input type="radio" name="gameplay-mode" value="drawing" checked /><span>绘画</span></label><label><input type="radio" name="gameplay-mode" value="puzzle" /><span>玩法1</span></label><label><input type="radio" name="gameplay-mode" value="puzzle2" /><span>玩法2</span></label></div></div>
+          <div class="setting-row setting-row--gameplay-mode"><span><b>玩法选择</b><small>玩法3第4–10关按棋盘容量分段蓄力，其余关在阶段末蓄满</small></span><div id="settings-gameplay-mode" class="setting-segmented setting-gameplay-mode-control" role="radiogroup" aria-label="玩法选择"><label><input type="radio" name="gameplay-mode" value="drawing" checked /><span>绘画</span></label><label><input type="radio" name="gameplay-mode" value="puzzle" /><span>玩法1</span></label><label><input type="radio" name="gameplay-mode" value="puzzle2" /><span>玩法2</span></label><label><input type="radio" name="gameplay-mode" value="puzzle3" /><span>玩法3</span></label></div></div>
           <button id="settings-level-list-row" class="setting-row setting-row--button" type="button"><span><b>关卡列表</b><small>随时选择想进入的关卡</small></span><strong id="settings-selected-level">关卡 6 ›</strong></button>
           <div class="setting-row setting-row--input-mode"><span><b>操作方式</b><small>逐格点击、自动连接连续显示数字，或拖动连线</small></span><div id="settings-input-mode" class="setting-segmented setting-input-mode-control" role="radiogroup" aria-label="操作方式"><label><input type="radio" name="input-mode" value="click" /><span>点击</span></label><label><input type="radio" name="input-mode" value="auto-click" /><span>自动点击</span></label><label><input type="radio" name="input-mode" value="drag" checked /><span>拖动</span></label></div></div>
           <label class="setting-row"><span><b>下一个数字提示</b><small>高亮下一处可见数字</small></span><input id="settings-next" class="switch" type="checkbox" checked /></label>

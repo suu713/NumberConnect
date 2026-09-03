@@ -46,6 +46,12 @@ import {
   type Puzzle2ChargeState,
 } from './puzzle2Charge';
 import {
+  createPuzzle3ChargeState,
+  isPuzzle3ChargeVisible,
+  updatePuzzle3Charge,
+  type Puzzle3ChargeState,
+} from './puzzle3Charge';
+import {
   createPuzzle2Level12ChargeState,
   PUZZLE2_LEVEL_TWELVE_ID,
   updatePuzzle2Level12Charge,
@@ -214,7 +220,27 @@ const puzzleMaterialTextColor = (
 ): string => (
   isPuzzle2Level12Material(material)
     ? PUZZLE2_LEVEL12_MATERIAL_TEXT_COLOR
-    : readableTextColor(color)
+    : material === 'cookie' || material === 'wood'
+      ? '#3b281c'
+      : material === 'candy' || material === 'yarn-ball'
+        ? '#263449'
+        : material === 'marshmallow'
+          ? '#57445a'
+          : material === 'dandelion'
+            ? '#5b4b22'
+            : material === 'vine'
+              ? '#214b36'
+              : material === 'cheese-ball'
+                ? '#60451a'
+                : material === 'sprinkle-candy'
+                  ? '#6d3048'
+                  : material === 'terrazzo'
+                    ? '#39485a'
+                    : material === 'mother-of-pearl'
+                      ? '#3f4963'
+                      : material === 'sugar-crystal'
+                        ? '#37465d'
+                        : readableTextColor(color)
 );
 
 const liquidBallRadius = (radius: number): number => radius + Math.max(1.5, radius * 0.055);
@@ -399,6 +425,30 @@ const JELLY_COLORS = [
   0x5fa2ff,
   0xd86ee8,
 ] as const;
+const COOKIE_COLORS = [0xdca258, 0xe5ad65, 0xd4934e] as const;
+const WOOD_COLORS = [0xb97a42, 0xc88a4c, 0xa96838] as const;
+const CANDY_COLORS = [
+  0xff8fb7,
+  0x72d8f4,
+  0xffcf68,
+  0xa993f3,
+  0x72dcb0,
+] as const;
+const YARN_BALL_COLORS = [
+  0xeb88ad,
+  0x72aee8,
+  0xe9ac59,
+  0x9e8be1,
+  0x67bd9e,
+] as const;
+const MARSHMALLOW_COLORS = [0xfff0f3, 0xf2f7ff, 0xfff6df, 0xf5edff] as const;
+const DANDELION_COLORS = [0xfff6bd, 0xfff1a8, 0xfff9d6] as const;
+const VINE_COLORS = [0x8bd3a1, 0x73c88f, 0x9bd9aa] as const;
+const CHEESE_BALL_COLORS = [0xffdd7d, 0xffe591, 0xf8cf68] as const;
+const SPRINKLE_CANDY_COLORS = [0xffaac1, 0xffb5ca, 0xff9fbd] as const;
+const TERRAZZO_COLORS = [0xf3eadf, 0xe8f2ee, 0xf4e7ec] as const;
+const MOTHER_OF_PEARL_COLORS = [0xe9f5ff, 0xf5ecff, 0xe8fff5] as const;
+const SUGAR_CRYSTAL_COLORS = [0xdff5ff, 0xeee7ff, 0xffedf5] as const;
 
 const puzzleMaterialCellColor = (
   material: PuzzleBallMaterial | undefined,
@@ -409,6 +459,32 @@ const puzzleMaterialCellColor = (
   if (material === 'pom-pom') return POM_POM_IDLE_COLOR;
   if (material === 'water-drop') return WATER_DROP_IDLE_COLOR;
   if (material === 'jelly') return JELLY_COLORS[cellIndex % JELLY_COLORS.length];
+  if (material === 'cookie') return COOKIE_COLORS[cellIndex % COOKIE_COLORS.length];
+  if (material === 'wood') return WOOD_COLORS[cellIndex % WOOD_COLORS.length];
+  if (material === 'candy') return CANDY_COLORS[cellIndex % CANDY_COLORS.length];
+  if (material === 'yarn-ball') {
+    return YARN_BALL_COLORS[cellIndex % YARN_BALL_COLORS.length];
+  }
+  if (material === 'marshmallow') {
+    return MARSHMALLOW_COLORS[cellIndex % MARSHMALLOW_COLORS.length];
+  }
+  if (material === 'dandelion') {
+    return DANDELION_COLORS[cellIndex % DANDELION_COLORS.length];
+  }
+  if (material === 'vine') return VINE_COLORS[cellIndex % VINE_COLORS.length];
+  if (material === 'cheese-ball') {
+    return CHEESE_BALL_COLORS[cellIndex % CHEESE_BALL_COLORS.length];
+  }
+  if (material === 'sprinkle-candy') {
+    return SPRINKLE_CANDY_COLORS[cellIndex % SPRINKLE_CANDY_COLORS.length];
+  }
+  if (material === 'terrazzo') return TERRAZZO_COLORS[cellIndex % TERRAZZO_COLORS.length];
+  if (material === 'mother-of-pearl') {
+    return MOTHER_OF_PEARL_COLORS[cellIndex % MOTHER_OF_PEARL_COLORS.length];
+  }
+  if (material === 'sugar-crystal') {
+    return SUGAR_CRYSTAL_COLORS[cellIndex % SUGAR_CRYSTAL_COLORS.length];
+  }
   return fallbackColor;
 };
 
@@ -440,6 +516,18 @@ const puzzleMaterialOutlineColor = (
   }
   if (material === 'pom-pom') return darkenedColor(color, 0.32);
   if (material === 'water-drop') return darkenedColor(color, 0.2);
+  if (material === 'cookie') return darkenedColor(color, 0.34);
+  if (material === 'wood') return darkenedColor(color, 0.42);
+  if (material === 'candy') return darkenedColor(color, 0.2);
+  if (material === 'yarn-ball') return darkenedColor(color, 0.3);
+  if (material === 'marshmallow') return darkenedColor(color, 0.16);
+  if (material === 'dandelion') return darkenedColor(color, 0.2);
+  if (material === 'vine') return darkenedColor(color, 0.36);
+  if (material === 'cheese-ball') return darkenedColor(color, 0.26);
+  if (material === 'sprinkle-candy') return darkenedColor(color, 0.16);
+  if (material === 'terrazzo') return darkenedColor(color, 0.2);
+  if (material === 'mother-of-pearl') return darkenedColor(color, 0.14);
+  if (material === 'sugar-crystal') return darkenedColor(color, 0.2);
   return color;
 };
 
@@ -448,6 +536,12 @@ const puzzleMaterialBaseAlpha = (material?: PuzzleBallMaterial): number => {
   if (material === 'glass-bead') return 0.3;
   if (material === 'jelly') return 0.5;
   if (material === 'pom-pom') return 0.92;
+  if (material === 'candy') return 0.86;
+  if (material === 'yarn-ball') return 0.96;
+  if (material === 'marshmallow' || material === 'dandelion') return 0.94;
+  if (material === 'sprinkle-candy') return 0.96;
+  if (material === 'mother-of-pearl') return 0.78;
+  if (material === 'sugar-crystal') return 0.88;
   return 1;
 };
 
@@ -455,6 +549,15 @@ const puzzleMaterialRingAlpha = (material?: PuzzleBallMaterial): number => {
   if (material === 'water-drop') return 0.62;
   if (material === 'glass-bead') return 0.46;
   if (material === 'jelly') return 0.68;
+  if (material === 'cookie' || material === 'wood') return 0.9;
+  if (material === 'candy') return 0.72;
+  if (material === 'yarn-ball') return 0.86;
+  if (material === 'marshmallow' || material === 'dandelion') return 0.84;
+  if (material === 'vine' || material === 'cheese-ball') return 0.9;
+  if (material === 'sprinkle-candy') return 0.8;
+  if (material === 'terrazzo') return 0.9;
+  if (material === 'mother-of-pearl') return 0.62;
+  if (material === 'sugar-crystal') return 0.72;
   return 1;
 };
 
@@ -465,7 +568,11 @@ const drawCellDepthSurface = (
   material?: PuzzleBallMaterial,
 ): void => {
   graphics.clear();
-  const shadow = darkenedColor(color, material === 'pom-pom' ? 0.28 : 0.5);
+  const softMaterial = material === 'pom-pom'
+    || material === 'yarn-ball'
+    || material === 'marshmallow'
+    || material === 'dandelion';
+  const shadow = darkenedColor(color, softMaterial ? 0.28 : 0.5);
 
   if (isPuzzle2Level12Material(material)) {
     const geometry = PUZZLE2_LEVEL12_MATERIAL_GEOMETRY;
@@ -486,7 +593,7 @@ const drawCellDepthSurface = (
     return;
   }
 
-  if (material === 'pom-pom') {
+  if (softMaterial) {
     // Plush fibres need only a soft contact shadow. A pale rim reads as the
     // unwanted white stitching that connected wool deliberately avoids.
     graphics.fillStyle(shadow, 0.13);
@@ -634,6 +741,890 @@ const drawPuzzle2Level12MaterialOrb = (
   graphics.strokeCircle(centerX, centerY, faceRadius - Math.max(.5, radius * .02));
 };
 
+const drawCookieMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const cookieColor = mixRgbColor(
+    color,
+    COOKIE_COLORS[seed % COOKIE_COLORS.length],
+    0.72,
+  );
+  const bakedEdge = darkenedColor(cookieColor, 0.3);
+  const toastedSpot = darkenedColor(cookieColor, 0.16);
+  const crumbLight = lightenedColor(cookieColor, 0.24);
+
+  graphics.fillStyle(bakedEdge, 0.24);
+  graphics.fillEllipse(
+    centerX + radius * 0.035,
+    centerY + radius * 0.12,
+    radius * 2.08,
+    radius * 1.98,
+  );
+  graphics.fillStyle(bakedEdge, 1);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(cookieColor, 1);
+  graphics.fillCircle(centerX - radius * 0.015, centerY - radius * 0.035, radius * 0.91);
+
+  const toastedCount = radius < 28 ? 8 : 11;
+  for (let spot = 0; spot < toastedCount; spot += 1) {
+    const angle = spot * 2.399 + seed * 0.73;
+    const distance = radius * (0.2 + ((spot * 7 + seed * 3) % 5) * 0.1);
+    const spotRadius = radius * (0.025 + ((spot * 11 + seed) % 4) * 0.009);
+    graphics.fillStyle(spot % 3 === 0 ? crumbLight : toastedSpot, spot % 3 === 0 ? 0.44 : 0.32);
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * distance,
+      centerY + Math.sin(angle) * distance,
+      spotRadius,
+    );
+  }
+
+  const chipCount = radius < 28 ? 5 : 7;
+  for (let chip = 0; chip < chipCount; chip += 1) {
+    const angle = chip * 2.17 + seed * 0.91;
+    const distance = radius * (0.35 + ((chip * 5 + seed) % 4) * 0.075);
+    const chipRadius = radius * (0.07 + ((chip * 3 + seed) % 3) * 0.015);
+    const chipX = centerX + Math.cos(angle) * distance;
+    const chipY = centerY + Math.sin(angle) * distance;
+    graphics.fillStyle(0x5d3424, 0.94);
+    graphics.fillCircle(chipX, chipY, chipRadius);
+    graphics.fillStyle(0xa96a43, 0.55);
+    graphics.fillCircle(
+      chipX - chipRadius * 0.28,
+      chipY - chipRadius * 0.3,
+      chipRadius * 0.34,
+    );
+  }
+
+  graphics.fillStyle(0xfff4cf, 0.25);
+  graphics.fillEllipse(
+    centerX - radius * 0.25,
+    centerY - radius * 0.36,
+    radius * 0.56,
+    radius * 0.22,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.045), bakedEdge, 0.62);
+  graphics.strokeCircle(centerX, centerY, radius * 0.96);
+};
+
+const drawWoodMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const woodColor = mixRgbColor(
+    color,
+    WOOD_COLORS[seed % WOOD_COLORS.length],
+    0.74,
+  );
+  const barkColor = darkenedColor(woodColor, 0.38);
+  const grainColor = darkenedColor(woodColor, 0.24);
+  const sapwoodColor = lightenedColor(woodColor, 0.18);
+
+  graphics.fillStyle(barkColor, 0.26);
+  graphics.fillEllipse(
+    centerX + radius * 0.04,
+    centerY + radius * 0.13,
+    radius * 2.08,
+    radius * 1.98,
+  );
+  graphics.fillStyle(barkColor, 1);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(woodColor, 1);
+  graphics.fillCircle(centerX, centerY - radius * 0.025, radius * 0.91);
+
+  graphics.lineStyle(Math.max(1, radius * 0.035), grainColor, 0.52);
+  graphics.strokeEllipse(
+    centerX - radius * 0.08,
+    centerY - radius * 0.02,
+    radius * 1.48,
+    radius * 0.7,
+  );
+  graphics.strokeEllipse(
+    centerX - radius * 0.04,
+    centerY,
+    radius * 1.72,
+    radius * 1.14,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.026), sapwoodColor, 0.42);
+  graphics.strokeEllipse(
+    centerX - radius * 0.12,
+    centerY - radius * 0.08,
+    radius * 1.18,
+    radius * 0.42,
+  );
+
+  const knotX = centerX + radius * (seed % 2 === 0 ? 0.47 : -0.47);
+  const knotY = centerY + radius * (((seed * 7) % 5) - 2) * 0.09;
+  graphics.fillStyle(grainColor, 0.48);
+  graphics.fillEllipse(knotX, knotY, radius * 0.22, radius * 0.15);
+  graphics.lineStyle(Math.max(1, radius * 0.027), barkColor, 0.66);
+  graphics.strokeEllipse(knotX, knotY, radius * 0.34, radius * 0.23);
+
+  graphics.fillStyle(0xffe6b5, 0.18);
+  graphics.fillEllipse(
+    centerX - radius * 0.27,
+    centerY - radius * 0.38,
+    radius * 0.56,
+    radius * 0.19,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.05), barkColor, 0.76);
+  graphics.strokeCircle(centerX, centerY, radius * 0.96);
+};
+
+const drawCandyMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const candyColor = mixRgbColor(
+    color,
+    CANDY_COLORS[seed % CANDY_COLORS.length],
+    0.66,
+  );
+  const edgeColor = darkenedColor(candyColor, 0.2);
+  const brightColor = lightenedColor(candyColor, 0.4);
+
+  graphics.fillStyle(edgeColor, 0.2);
+  graphics.fillEllipse(
+    centerX + radius * 0.04,
+    centerY + radius * 0.13,
+    radius * 2.08,
+    radius * 1.98,
+  );
+  graphics.fillStyle(edgeColor, 0.96);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(candyColor, 1);
+  graphics.fillCircle(centerX, centerY - radius * 0.025, radius * 0.91);
+  graphics.fillStyle(brightColor, 0.22);
+  graphics.fillEllipse(centerX, centerY - radius * 0.2, radius * 1.55, radius * 1.08);
+
+  for (let band = -1; band <= 1; band += 1) {
+    graphics.lineStyle(
+      Math.max(1.4, radius * 0.105),
+      band === 0 ? 0xffffff : brightColor,
+      band === 0 ? 0.55 : 0.42,
+    );
+    graphics.beginPath();
+    for (let sample = 0; sample <= 14; sample += 1) {
+      const progress = sample / 14;
+      const localX = (progress - 0.5) * radius * 1.48;
+      const localY = band * radius * 0.34
+        + Math.sin(progress * Math.PI * 1.55 + seed * 0.42 + band) * radius * 0.105;
+      if (sample === 0) graphics.moveTo(centerX + localX, centerY + localY);
+      else graphics.lineTo(centerX + localX, centerY + localY);
+    }
+    graphics.strokePath();
+  }
+
+  graphics.lineStyle(Math.max(1, radius * 0.04), 0xffffff, 0.64);
+  graphics.strokeCircle(centerX - radius * 0.025, centerY - radius * 0.04, radius * 0.84);
+  graphics.fillStyle(0xffffff, 0.82);
+  graphics.fillEllipse(
+    centerX - radius * 0.29,
+    centerY - radius * 0.38,
+    radius * 0.48,
+    radius * 0.2,
+  );
+  graphics.fillStyle(0xffffff, 0.68);
+  graphics.fillCircle(centerX - radius * 0.43, centerY - radius * 0.13, radius * 0.055);
+};
+
+const drawYarnBallMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const yarnColor = mixRgbColor(
+    color,
+    YARN_BALL_COLORS[seed % YARN_BALL_COLORS.length],
+    0.64,
+  );
+  const shadowColor = darkenedColor(yarnColor, 0.3);
+  const threadDark = darkenedColor(yarnColor, 0.2);
+  const threadLight = lightenedColor(yarnColor, 0.34);
+
+  graphics.fillStyle(shadowColor, 0.16);
+  graphics.fillEllipse(
+    centerX + radius * 0.02,
+    centerY + radius * 0.12,
+    radius * 2.12,
+    radius * 2.03,
+  );
+  graphics.fillStyle(shadowColor, 1);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(yarnColor, 1);
+  graphics.fillCircle(centerX, centerY - radius * 0.02, radius * 0.91);
+
+  const drawThreadCurve = (
+    reverse: boolean,
+    offset: number,
+    strokeColor: number,
+    alpha: number,
+  ): void => {
+    graphics.lineStyle(Math.max(1, radius * 0.045), strokeColor, alpha);
+    graphics.beginPath();
+    for (let sample = 0; sample <= 16; sample += 1) {
+      const progress = sample / 16;
+      const localX = (progress - 0.5) * radius * 1.48;
+      const diagonal = (progress - 0.5) * radius * 0.84 * (reverse ? -1 : 1);
+      const wave = Math.sin(progress * Math.PI * 2 + seed * 0.27 + offset) * radius * 0.08;
+      const localY = diagonal + wave + offset * radius * 0.11;
+      if (sample === 0) graphics.moveTo(centerX + localX, centerY + localY);
+      else graphics.lineTo(centerX + localX, centerY + localY);
+    }
+    graphics.strokePath();
+  };
+
+  drawThreadCurve(false, -0.7, threadDark, 0.48);
+  drawThreadCurve(false, 0.65, threadLight, 0.58);
+  drawThreadCurve(true, -0.45, threadLight, 0.55);
+  drawThreadCurve(true, 0.8, threadDark, 0.46);
+  graphics.lineStyle(Math.max(1, radius * 0.036), threadLight, 0.5);
+  graphics.strokeEllipse(centerX, centerY - radius * 0.04, radius * 1.58, radius * 0.58);
+  graphics.lineStyle(Math.max(1, radius * 0.034), threadDark, 0.44);
+  graphics.strokeEllipse(centerX, centerY + radius * 0.06, radius * 1.42, radius * 0.92);
+
+  graphics.fillStyle(0xffffff, 0.24);
+  graphics.fillEllipse(
+    centerX - radius * 0.25,
+    centerY - radius * 0.35,
+    radius * 0.5,
+    radius * 0.2,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.045), shadowColor, 0.54);
+  graphics.strokeCircle(centerX, centerY, radius * 0.97);
+};
+
+const drawMarshmallowMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const marshmallowColor = mixRgbColor(
+    color,
+    MARSHMALLOW_COLORS[seed % MARSHMALLOW_COLORS.length],
+    0.8,
+  );
+  const softEdge = darkenedColor(marshmallowColor, 0.14);
+  const blush = mixRgbColor(marshmallowColor, 0xffb8c8, 0.34);
+
+  graphics.fillStyle(softEdge, 0.14);
+  graphics.fillEllipse(
+    centerX + radius * 0.02,
+    centerY + radius * 0.14,
+    radius * 2.15,
+    radius * 2.02,
+  );
+  const lobeCount = 10;
+  graphics.fillStyle(softEdge, 0.92);
+  for (let lobe = 0; lobe < lobeCount; lobe += 1) {
+    const angle = lobe / lobeCount * Math.PI * 2 + seed * 0.09;
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * radius * 0.68,
+      centerY + Math.sin(angle) * radius * 0.65,
+      radius * 0.32,
+    );
+  }
+  graphics.fillStyle(marshmallowColor, 1);
+  for (let lobe = 0; lobe < lobeCount; lobe += 1) {
+    const angle = lobe / lobeCount * Math.PI * 2 + seed * 0.09;
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * radius * 0.64,
+      centerY + Math.sin(angle) * radius * 0.61,
+      radius * 0.29,
+    );
+  }
+  graphics.fillCircle(centerX, centerY - radius * 0.03, radius * 0.78);
+
+  graphics.fillStyle(blush, 0.22);
+  graphics.fillEllipse(
+    centerX + radius * 0.17,
+    centerY + radius * 0.48,
+    radius * 1.18,
+    radius * 0.3,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.033), softEdge, 0.26);
+  graphics.strokeEllipse(
+    centerX + radius * 0.35,
+    centerY + radius * 0.2,
+    radius * 0.28,
+    radius * 0.16,
+  );
+  graphics.fillStyle(0xffffff, 0.56);
+  graphics.fillEllipse(
+    centerX - radius * 0.27,
+    centerY - radius * 0.37,
+    radius * 0.62,
+    radius * 0.26,
+  );
+  for (let speck = 0; speck < 7; speck += 1) {
+    const angle = speck * 2.31 + seed * 0.57;
+    const distance = radius * (0.38 + (speck % 3) * 0.12);
+    graphics.fillStyle(0xffffff, 0.38);
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * distance,
+      centerY + Math.sin(angle) * distance,
+      Math.max(0.8, radius * 0.025),
+    );
+  }
+};
+
+const drawDandelionMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const dandelionColor = mixRgbColor(
+    color,
+    DANDELION_COLORS[seed % DANDELION_COLORS.length],
+    0.76,
+  );
+  const coreColor = darkenedColor(dandelionColor, 0.16);
+  const fibreColor = lightenedColor(dandelionColor, 0.72);
+  const fibreCount = radius < 28 ? 24 : 30;
+
+  graphics.fillStyle(coreColor, 0.12);
+  graphics.fillEllipse(
+    centerX,
+    centerY + radius * 0.15,
+    radius * 2.22,
+    radius * 2.08,
+  );
+  for (let pass = 0; pass < 2; pass += 1) {
+    graphics.lineStyle(
+      Math.max(0.8, radius * (pass === 0 ? 0.032 : 0.02)),
+      pass === 0 ? coreColor : 0xffffff,
+      pass === 0 ? 0.34 : 0.72,
+    );
+    graphics.beginPath();
+    for (let fibre = 0; fibre < fibreCount; fibre += 1) {
+      const angle = fibre / fibreCount * Math.PI * 2
+        + seed * 0.12
+        + (((fibre * 7 + seed) % 5) - 2) * 0.018;
+      const startRadius = radius * (pass === 0 ? 0.38 : 0.49);
+      const endRadius = radius * (
+        (pass === 0 ? 0.99 : 1.05) + ((fibre * 5 + seed) % 4) * 0.015
+      );
+      graphics.moveTo(
+        centerX + Math.cos(angle) * startRadius,
+        centerY + Math.sin(angle) * startRadius,
+      );
+      graphics.lineTo(
+        centerX + Math.cos(angle) * endRadius,
+        centerY + Math.sin(angle) * endRadius,
+      );
+    }
+    graphics.strokePath();
+  }
+
+  graphics.fillStyle(coreColor, 0.62);
+  graphics.fillCircle(centerX, centerY, radius * 0.77);
+  graphics.fillStyle(dandelionColor, 0.98);
+  graphics.fillCircle(centerX, centerY - radius * 0.025, radius * 0.7);
+  const fluffCount = radius < 28 ? 16 : 20;
+  for (let fluff = 0; fluff < fluffCount; fluff += 1) {
+    const angle = fluff / fluffCount * Math.PI * 2 + seed * 0.16;
+    const distance = radius * (0.55 + (fluff % 3) * 0.055);
+    const fluffRadius = radius * (0.105 + (fluff % 2) * 0.025);
+    graphics.fillStyle(fibreColor, 0.72);
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * distance,
+      centerY + Math.sin(angle) * distance,
+      fluffRadius,
+    );
+  }
+  for (let seedTip = 0; seedTip < 12; seedTip += 1) {
+    const angle = seedTip / 12 * Math.PI * 2 + seed * 0.31;
+    const distance = radius * (0.92 + (seedTip % 3) * 0.045);
+    graphics.fillStyle(seedTip % 2 === 0 ? 0xffffff : fibreColor, 0.82);
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * distance,
+      centerY + Math.sin(angle) * distance,
+      Math.max(1, radius * 0.04),
+    );
+  }
+  graphics.fillStyle(0xffffff, 0.46);
+  graphics.fillEllipse(
+    centerX - radius * 0.24,
+    centerY - radius * 0.34,
+    radius * 0.58,
+    radius * 0.22,
+  );
+};
+
+const drawVineMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const vineColor = mixRgbColor(
+    color,
+    VINE_COLORS[seed % VINE_COLORS.length],
+    0.76,
+  );
+  const vineDark = darkenedColor(vineColor, 0.43);
+  const vineMid = darkenedColor(vineColor, 0.22);
+  const vineRidge = lightenedColor(vineColor, 0.3);
+  const leafLight = lightenedColor(vineColor, 0.36);
+  const mossColor = mixRgbColor(vineColor, 0xb4ce72, 0.38);
+
+  graphics.fillStyle(vineDark, 0.25);
+  graphics.fillEllipse(
+    centerX + radius * 0.03,
+    centerY + radius * 0.13,
+    radius * 2.1,
+    radius * 2,
+  );
+  graphics.fillStyle(vineDark, 1);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(darkenedColor(vineColor, 0.08), 1);
+  graphics.fillCircle(centerX, centerY - radius * 0.025, radius * 0.91);
+
+  for (let fleck = 0; fleck < 18; fleck += 1) {
+    const angle = fleck * 2.37 + seed * 0.61;
+    const distance = radius * (0.18 + ((fleck * 7 + seed) % 7) * 0.095);
+    const fleckRadius = radius * (0.02 + (fleck % 3) * 0.012);
+    graphics.fillStyle(fleck % 3 === 0 ? mossColor : vineMid, fleck % 3 === 0 ? 0.36 : 0.28);
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * distance,
+      centerY + Math.sin(angle) * distance,
+      fleckRadius,
+    );
+  }
+
+  const drawVineCurve = (reverse: boolean, offset: number, phase: number): void => {
+    for (let pass = 0; pass < 3; pass += 1) {
+      graphics.lineStyle(
+        Math.max(1, radius * (pass === 0 ? 0.15 : pass === 1 ? 0.1 : 0.035)),
+        pass === 0 ? vineDark : pass === 1 ? vineMid : vineRidge,
+        pass === 0 ? 0.76 : pass === 1 ? 0.98 : 0.72,
+      );
+      graphics.beginPath();
+      for (let sample = 0; sample <= 20; sample += 1) {
+        const progress = sample / 20;
+        const localX = (progress - 0.5) * radius * 1.58;
+        const wave = Math.sin(progress * Math.PI * 2.25 + seed * 0.19 + phase)
+          * radius * 0.2;
+        const slope = (progress - 0.5) * radius * 0.42 * (reverse ? -1 : 1);
+        const ridgeShift = pass === 2 ? -radius * 0.025 : 0;
+        const localY = wave + slope + offset * radius * 0.2 + ridgeShift;
+        if (sample === 0) graphics.moveTo(centerX + localX, centerY + localY);
+        else graphics.lineTo(centerX + localX, centerY + localY);
+      }
+      graphics.strokePath();
+    }
+  };
+  drawVineCurve(false, -0.72, 0.2);
+  drawVineCurve(true, -0.22, 1.15);
+  drawVineCurve(false, 0.3, 2.1);
+  drawVineCurve(true, 0.76, 2.85);
+
+  const drawLeaf = (angle: number, distance: number, size: number, light: boolean): void => {
+    const leafX = centerX + Math.cos(angle) * distance;
+    const leafY = centerY + Math.sin(angle) * distance;
+    const axisX = Math.cos(angle + 0.7);
+    const axisY = Math.sin(angle + 0.7);
+    const sideX = -axisY;
+    const sideY = axisX;
+    const points = [
+      new Phaser.Geom.Point(leafX + axisX * size, leafY + axisY * size),
+      new Phaser.Geom.Point(leafX + sideX * size * 0.48, leafY + sideY * size * 0.48),
+      new Phaser.Geom.Point(leafX - axisX * size, leafY - axisY * size),
+      new Phaser.Geom.Point(leafX - sideX * size * 0.48, leafY - sideY * size * 0.48),
+    ];
+    graphics.fillStyle(light ? leafLight : vineDark, light ? 0.86 : 0.68);
+    graphics.fillPoints(points, true, true);
+    graphics.lineStyle(Math.max(0.7, radius * 0.02), light ? vineMid : vineRidge, 0.64);
+    graphics.beginPath();
+    graphics.moveTo(leafX - axisX * size * 0.72, leafY - axisY * size * 0.72);
+    graphics.lineTo(leafX + axisX * size * 0.72, leafY + axisY * size * 0.72);
+    graphics.strokePath();
+  };
+  for (let leaf = 0; leaf < 10; leaf += 1) {
+    const angle = leaf / 10 * Math.PI * 2 + seed * 0.37;
+    drawLeaf(
+      angle,
+      radius * (0.48 + (leaf % 3) * 0.1),
+      radius * (0.105 + (leaf % 2) * 0.025),
+      leaf % 2 === 0,
+    );
+  }
+
+  for (let notch = 0; notch < 12; notch += 1) {
+    const angle = notch * 1.83 + seed * 0.48;
+    const distance = radius * (0.32 + (notch % 4) * 0.12);
+    const notchX = centerX + Math.cos(angle) * distance;
+    const notchY = centerY + Math.sin(angle) * distance;
+    const dashX = Math.cos(angle + 0.8) * radius * 0.055;
+    const dashY = Math.sin(angle + 0.8) * radius * 0.055;
+    graphics.lineStyle(Math.max(0.8, radius * 0.025), notch % 2 === 0 ? vineRidge : vineDark, 0.58);
+    graphics.beginPath();
+    graphics.moveTo(notchX - dashX, notchY - dashY);
+    graphics.lineTo(notchX + dashX, notchY + dashY);
+    graphics.strokePath();
+  }
+
+  graphics.lineStyle(Math.max(1, radius * 0.052), vineDark, 0.78);
+  graphics.strokeCircle(centerX, centerY, radius * 0.96);
+};
+
+const drawCheeseBallMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const cheeseColor = mixRgbColor(
+    color,
+    CHEESE_BALL_COLORS[seed % CHEESE_BALL_COLORS.length],
+    0.78,
+  );
+  const rindColor = darkenedColor(cheeseColor, 0.24);
+  const holeColor = darkenedColor(cheeseColor, 0.3);
+
+  graphics.fillStyle(rindColor, 0.22);
+  graphics.fillEllipse(
+    centerX + radius * 0.04,
+    centerY + radius * 0.14,
+    radius * 2.08,
+    radius * 1.98,
+  );
+  graphics.fillStyle(rindColor, 1);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(cheeseColor, 1);
+  graphics.fillCircle(centerX, centerY - radius * 0.025, radius * 0.91);
+
+  const holeCount = radius < 28 ? 5 : 7;
+  for (let hole = 0; hole < holeCount; hole += 1) {
+    const angle = hole * 2.17 + seed * 0.64;
+    const distance = radius * (0.42 + ((hole * 3 + seed) % 3) * 0.09);
+    const holeRadius = radius * (0.07 + ((hole * 5 + seed) % 3) * 0.018);
+    const holeX = centerX + Math.cos(angle) * distance;
+    const holeY = centerY + Math.sin(angle) * distance;
+    graphics.fillStyle(0xfff3b9, 0.55);
+    graphics.fillCircle(
+      holeX - holeRadius * 0.24,
+      holeY - holeRadius * 0.28,
+      holeRadius * 1.1,
+    );
+    graphics.fillStyle(holeColor, 0.68);
+    graphics.fillCircle(holeX, holeY, holeRadius);
+    graphics.fillStyle(rindColor, 0.24);
+    graphics.fillCircle(
+      holeX + holeRadius * 0.15,
+      holeY + holeRadius * 0.18,
+      holeRadius * 0.62,
+    );
+  }
+
+  graphics.fillStyle(0xffffff, 0.32);
+  graphics.fillEllipse(
+    centerX - radius * 0.27,
+    centerY - radius * 0.38,
+    radius * 0.56,
+    radius * 0.21,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.048), rindColor, 0.68);
+  graphics.strokeCircle(centerX, centerY, radius * 0.96);
+};
+
+const drawSprinkleCandyMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const candyColor = mixRgbColor(
+    color,
+    SPRINKLE_CANDY_COLORS[seed % SPRINKLE_CANDY_COLORS.length],
+    0.84,
+  );
+  const edgeColor = mixRgbColor(candyColor, 0xec6f9a, 0.32);
+  const sprinkleColors = [0xffffff, 0x61c9ee, 0xffdc68, 0x8dde73, 0xff8d91] as const;
+
+  graphics.fillStyle(edgeColor, 0.18);
+  graphics.fillEllipse(
+    centerX + radius * 0.03,
+    centerY + radius * 0.13,
+    radius * 2.08,
+    radius * 1.98,
+  );
+  graphics.fillStyle(edgeColor, 1);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(candyColor, 1);
+  graphics.fillCircle(centerX, centerY - radius * 0.025, radius * 0.92);
+  graphics.fillStyle(0xffffff, 0.14);
+  graphics.fillEllipse(centerX, centerY - radius * 0.2, radius * 1.55, radius * 1.05);
+
+  const sprinkleCount = radius < 28 ? 7 : 9;
+  for (let sprinkle = 0; sprinkle < sprinkleCount; sprinkle += 1) {
+    const angle = sprinkle * 2.13 + seed * 0.77;
+    const distance = radius * (0.48 + (sprinkle % 3) * 0.1);
+    const centerSprinkleX = centerX + Math.cos(angle) * distance;
+    const centerSprinkleY = centerY + Math.sin(angle) * distance;
+    const dashAngle = angle + Math.PI * 0.45 + (sprinkle % 2) * 0.5;
+    const halfLength = radius * (0.075 + (sprinkle % 2) * 0.018);
+    const dashX = Math.cos(dashAngle) * halfLength;
+    const dashY = Math.sin(dashAngle) * halfLength;
+    const sprinkleColor = sprinkleColors[(sprinkle + seed) % sprinkleColors.length];
+    const lineWidth = Math.max(1.4, radius * 0.065);
+    graphics.lineStyle(lineWidth, sprinkleColor, 0.94);
+    graphics.beginPath();
+    graphics.moveTo(centerSprinkleX - dashX, centerSprinkleY - dashY);
+    graphics.lineTo(centerSprinkleX + dashX, centerSprinkleY + dashY);
+    graphics.strokePath();
+    graphics.fillStyle(sprinkleColor, 0.94);
+    graphics.fillCircle(centerSprinkleX - dashX, centerSprinkleY - dashY, lineWidth * 0.5);
+    graphics.fillCircle(centerSprinkleX + dashX, centerSprinkleY + dashY, lineWidth * 0.5);
+  }
+
+  graphics.fillStyle(0xffffff, 0.7);
+  graphics.fillEllipse(
+    centerX - radius * 0.31,
+    centerY - radius * 0.38,
+    radius * 0.43,
+    radius * 0.17,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.04), edgeColor, 0.56);
+  graphics.strokeCircle(centerX, centerY, radius * 0.97);
+};
+
+const drawTerrazzoMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const terrazzoColor = mixRgbColor(
+    color,
+    TERRAZZO_COLORS[seed % TERRAZZO_COLORS.length],
+    0.82,
+  );
+  const edgeColor = darkenedColor(terrazzoColor, 0.2);
+  const chipColors = [0xf28c8c, 0x78b9d5, 0xe5bb65, 0x7fc59e, 0xa58ccc] as const;
+
+  graphics.fillStyle(edgeColor, 0.18);
+  graphics.fillEllipse(
+    centerX + radius * 0.035,
+    centerY + radius * 0.13,
+    radius * 2.08,
+    radius * 1.98,
+  );
+  graphics.fillStyle(edgeColor, 1);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(terrazzoColor, 1);
+  graphics.fillCircle(centerX, centerY - radius * 0.02, radius * 0.92);
+
+  const chipCount = radius < 22 ? 7 : 10;
+  for (let chip = 0; chip < chipCount; chip += 1) {
+    const angle = chip * 2.23 + seed * 0.71;
+    const distance = radius * (0.26 + ((chip * 5 + seed) % 5) * 0.105);
+    const size = radius * (0.06 + (chip % 3) * 0.018);
+    const chipX = centerX + Math.cos(angle) * distance;
+    const chipY = centerY + Math.sin(angle) * distance;
+    const rotation = angle + chip * 0.47;
+    const points = Array.from({ length: 5 }, (_, point) => {
+      const pointAngle = rotation + point / 5 * Math.PI * 2;
+      const pointRadius = size * (0.72 + ((point * 3 + chip + seed) % 4) * 0.11);
+      return new Phaser.Geom.Point(
+        chipX + Math.cos(pointAngle) * pointRadius,
+        chipY + Math.sin(pointAngle) * pointRadius,
+      );
+    });
+    graphics.fillStyle(chipColors[(chip + seed) % chipColors.length], 0.82);
+    graphics.fillPoints(points, true, true);
+  }
+
+  for (let speck = 0; speck < 8; speck += 1) {
+    const angle = speck * 2.51 + seed * 0.36;
+    const distance = radius * (0.24 + (speck % 4) * 0.15);
+    graphics.fillStyle(edgeColor, 0.2);
+    graphics.fillCircle(
+      centerX + Math.cos(angle) * distance,
+      centerY + Math.sin(angle) * distance,
+      Math.max(0.7, radius * 0.018),
+    );
+  }
+  graphics.fillStyle(0xffffff, 0.24);
+  graphics.fillEllipse(
+    centerX - radius * 0.27,
+    centerY - radius * 0.37,
+    radius * 0.52,
+    radius * 0.19,
+  );
+  graphics.lineStyle(Math.max(1, radius * 0.043), edgeColor, 0.58);
+  graphics.strokeCircle(centerX, centerY, radius * 0.97);
+};
+
+const drawMotherOfPearlMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const pearlColor = mixRgbColor(
+    color,
+    MOTHER_OF_PEARL_COLORS[seed % MOTHER_OF_PEARL_COLORS.length],
+    0.84,
+  );
+  const edgeColor = darkenedColor(pearlColor, 0.16);
+  const iridescentColors = [0xffcde3, 0xbfe9ff, 0xcdf5db, 0xe5d2ff, 0xffefbd] as const;
+
+  graphics.fillStyle(edgeColor, 0.17);
+  graphics.fillEllipse(
+    centerX + radius * 0.035,
+    centerY + radius * 0.13,
+    radius * 2.08,
+    radius * 1.98,
+  );
+  graphics.fillStyle(edgeColor, 0.9);
+  graphics.fillCircle(centerX, centerY, radius);
+  graphics.fillStyle(pearlColor, 0.96);
+  graphics.fillCircle(centerX, centerY - radius * 0.025, radius * 0.92);
+
+  for (let band = 0; band < 5; band += 1) {
+    const bandColor = iridescentColors[(band + seed) % iridescentColors.length];
+    graphics.lineStyle(
+      Math.max(1, radius * (0.075 - band * 0.006)),
+      bandColor,
+      0.34 + band * 0.035,
+    );
+    graphics.strokeEllipse(
+      centerX + radius * (band - 2) * 0.055,
+      centerY + radius * (band - 2) * 0.045,
+      radius * (1.72 - band * 0.19),
+      radius * (1.14 - band * 0.12),
+    );
+  }
+  graphics.fillStyle(iridescentColors[(seed + 1) % iridescentColors.length], 0.19);
+  graphics.fillEllipse(
+    centerX + radius * 0.18,
+    centerY + radius * 0.12,
+    radius * 1.45,
+    radius * 0.92,
+  );
+  graphics.fillStyle(0xffffff, 0.72);
+  graphics.fillEllipse(
+    centerX - radius * 0.29,
+    centerY - radius * 0.39,
+    radius * 0.5,
+    radius * 0.19,
+  );
+  graphics.fillStyle(0xffffff, 0.38);
+  graphics.fillCircle(centerX - radius * 0.43, centerY - radius * 0.12, radius * 0.055);
+  graphics.lineStyle(Math.max(1, radius * 0.038), 0xffffff, 0.6);
+  graphics.strokeCircle(centerX - radius * 0.02, centerY - radius * 0.03, radius * 0.84);
+};
+
+const drawSugarCrystalMaterialOrb = (
+  graphics: Phaser.GameObjects.Graphics,
+  color: number,
+  radius: number,
+  seed: number,
+  centerX: number,
+  centerY: number,
+): void => {
+  const crystalColor = mixRgbColor(
+    color,
+    SUGAR_CRYSTAL_COLORS[seed % SUGAR_CRYSTAL_COLORS.length],
+    0.84,
+  );
+  const edgeColor = darkenedColor(crystalColor, 0.2);
+  const facetColors = [0xffffff, 0xbfe8ff, 0xe0cfff, 0xffdcea, 0xcaf4ec] as const;
+  const facetCount = 10;
+  const edgePoints = Array.from({ length: facetCount }, (_, point) => {
+    const angle = point / facetCount * Math.PI * 2 - Math.PI * 0.5;
+    const pointRadius = radius * (0.92 + ((point * 7 + seed) % 4) * 0.025);
+    return new Phaser.Geom.Point(
+      centerX + Math.cos(angle) * pointRadius,
+      centerY + Math.sin(angle) * pointRadius,
+    );
+  });
+
+  graphics.fillStyle(edgeColor, 0.18);
+  graphics.fillEllipse(
+    centerX + radius * 0.035,
+    centerY + radius * 0.13,
+    radius * 2.06,
+    radius * 1.96,
+  );
+  graphics.fillStyle(edgeColor, 0.88);
+  graphics.fillPoints(edgePoints, true, true);
+  const innerPoints = edgePoints.map((point) => new Phaser.Geom.Point(
+    centerX + (point.x - centerX) * 0.91,
+    centerY + (point.y - centerY) * 0.91,
+  ));
+  graphics.fillStyle(crystalColor, 0.98);
+  graphics.fillPoints(innerPoints, true, true);
+
+  for (let facet = 0; facet < facetCount; facet += 1) {
+    const nextFacet = (facet + 1) % facetCount;
+    graphics.fillStyle(facetColors[(facet + seed) % facetColors.length], 0.16 + (facet % 3) * 0.035);
+    graphics.fillPoints([
+      new Phaser.Geom.Point(centerX, centerY),
+      innerPoints[facet]!,
+      innerPoints[nextFacet]!,
+    ], true, true);
+  }
+
+  const grainCount = radius < 18 ? 7 : 11;
+  for (let grain = 0; grain < grainCount; grain += 1) {
+    const angle = grain * 2.41 + seed * 0.52;
+    const distance = radius * (0.3 + (grain % 4) * 0.13);
+    const grainX = centerX + Math.cos(angle) * distance;
+    const grainY = centerY + Math.sin(angle) * distance;
+    const grainSize = Math.max(0.8, radius * (0.026 + (grain % 2) * 0.012));
+    graphics.fillStyle(grain % 2 === 0 ? 0xffffff : facetColors[(grain + seed) % facetColors.length], 0.72);
+    graphics.fillPoints([
+      new Phaser.Geom.Point(grainX, grainY - grainSize),
+      new Phaser.Geom.Point(grainX + grainSize, grainY),
+      new Phaser.Geom.Point(grainX, grainY + grainSize),
+      new Phaser.Geom.Point(grainX - grainSize, grainY),
+    ], true, true);
+  }
+
+  graphics.lineStyle(Math.max(1, radius * 0.035), 0xffffff, 0.78);
+  graphics.beginPath();
+  graphics.moveTo(centerX - radius * 0.43, centerY - radius * 0.28);
+  graphics.lineTo(centerX - radius * 0.18, centerY - radius * 0.28);
+  graphics.moveTo(centerX - radius * 0.305, centerY - radius * 0.405);
+  graphics.lineTo(centerX - radius * 0.305, centerY - radius * 0.155);
+  graphics.strokePath();
+  graphics.lineStyle(Math.max(1, radius * 0.045), edgeColor, 0.46);
+  graphics.strokePoints(edgePoints, true, true);
+};
+
 const drawMaterialOrb = (
   graphics: Phaser.GameObjects.Graphics,
   material: PuzzleBallMaterial,
@@ -657,6 +1648,66 @@ const drawMaterialOrb = (
       centerX,
       centerY,
     );
+    return;
+  }
+
+  if (material === 'cookie') {
+    drawCookieMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'wood') {
+    drawWoodMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'candy') {
+    drawCandyMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'yarn-ball') {
+    drawYarnBallMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'marshmallow') {
+    drawMarshmallowMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'dandelion') {
+    drawDandelionMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'vine') {
+    drawVineMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'cheese-ball') {
+    drawCheeseBallMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'sprinkle-candy') {
+    drawSprinkleCandyMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'terrazzo') {
+    drawTerrazzoMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'mother-of-pearl') {
+    drawMotherOfPearlMaterialOrb(graphics, color, radius, seed, centerX, centerY);
+    return;
+  }
+
+  if (material === 'sugar-crystal') {
+    drawSugarCrystalMaterialOrb(graphics, color, radius, seed, centerX, centerY);
     return;
   }
 
@@ -967,6 +2018,383 @@ const drawMaterialBridge = (
     return;
   }
 
+  if (material === 'cookie' || material === 'wood') {
+    const materialColor = mixRgbColor(
+      color,
+      material === 'cookie' ? COOKIE_COLORS[0] : WOOD_COLORS[0],
+      0.66,
+    );
+    const materialDark = darkenedColor(materialColor, material === 'cookie' ? 0.28 : 0.36);
+    fillMaterialBridgeLayer(
+      graphics,
+      materialDark,
+      0.34,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.04,
+      0,
+      averageRadius * 0.08,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      materialColor,
+      0.98,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.92,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      lightenedColor(materialColor, 0.28),
+      0.2,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.46,
+      -averageRadius * 0.06,
+      -averageRadius * 0.09,
+    );
+    return;
+  }
+
+  if (material === 'yarn-ball') {
+    const yarnColor = mixRgbColor(color, YARN_BALL_COLORS[0], 0.5);
+    fillMaterialBridgeLayer(
+      graphics,
+      darkenedColor(yarnColor, 0.28),
+      0.42,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.035,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      yarnColor,
+      0.96,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.88,
+    );
+    graphics.lineStyle(
+      Math.max(1, averageRadius * 0.09),
+      lightenedColor(yarnColor, 0.38),
+      0.46,
+    );
+    graphics.beginPath();
+    graphics.moveTo(fromX, fromY - averageRadius * 0.08);
+    graphics.lineTo(toX, toY - averageRadius * 0.08);
+    graphics.strokePath();
+    return;
+  }
+
+  if (material === 'marshmallow' || material === 'dandelion') {
+    const softColor = mixRgbColor(
+      color,
+      material === 'marshmallow' ? MARSHMALLOW_COLORS[0] : DANDELION_COLORS[0],
+      material === 'marshmallow' ? 0.76 : 0.68,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      darkenedColor(softColor, 0.16),
+      0.2,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.055,
+      0,
+      averageRadius * 0.06,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      softColor,
+      0.94,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.88,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      0xffffff,
+      material === 'marshmallow' ? 0.22 : 0.34,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.48,
+      -averageRadius * 0.05,
+      -averageRadius * 0.08,
+    );
+    return;
+  }
+
+  if (material === 'vine') {
+    const vineColor = mixRgbColor(color, VINE_COLORS[0], 0.7);
+    const vineDark = darkenedColor(vineColor, 0.42);
+    const vineLight = lightenedColor(vineColor, 0.32);
+    fillMaterialBridgeLayer(
+      graphics,
+      vineDark,
+      0.52,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.84,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      darkenedColor(vineColor, 0.12),
+      0.98,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.64,
+    );
+
+    const deltaX = toX - fromX;
+    const deltaY = toY - fromY;
+    const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+    const perpendicularX = -deltaY / distance;
+    const perpendicularY = deltaX / distance;
+    for (const strand of [-1, 1]) {
+      graphics.lineStyle(
+        Math.max(1, averageRadius * 0.075),
+        strand < 0 ? vineDark : vineLight,
+        strand < 0 ? 0.78 : 0.72,
+      );
+      graphics.beginPath();
+      for (let sample = 0; sample <= 12; sample += 1) {
+        const progress = sample / 12;
+        const braid = Math.sin(progress * Math.PI * 3) * averageRadius * 0.09 * strand;
+        const pointX = fromX + deltaX * progress + perpendicularX * braid;
+        const pointY = fromY + deltaY * progress + perpendicularY * braid;
+        if (sample === 0) graphics.moveTo(pointX, pointY);
+        else graphics.lineTo(pointX, pointY);
+      }
+      graphics.strokePath();
+    }
+
+    for (let notch = 0; notch < 3; notch += 1) {
+      const progress = 0.32 + notch * 0.18;
+      const notchX = fromX + deltaX * progress;
+      const notchY = fromY + deltaY * progress;
+      const halfLength = averageRadius * 0.055;
+      graphics.lineStyle(Math.max(0.8, averageRadius * 0.025), vineDark, 0.72);
+      graphics.beginPath();
+      graphics.moveTo(
+        notchX - perpendicularX * halfLength,
+        notchY - perpendicularY * halfLength,
+      );
+      graphics.lineTo(
+        notchX + perpendicularX * halfLength,
+        notchY + perpendicularY * halfLength,
+      );
+      graphics.strokePath();
+    }
+    return;
+  }
+
+  if (material === 'cheese-ball' || material === 'sprinkle-candy') {
+    const surfaceColor = mixRgbColor(
+      color,
+      material === 'cheese-ball' ? CHEESE_BALL_COLORS[0] : SPRINKLE_CANDY_COLORS[0],
+      material === 'cheese-ball' ? 0.72 : 0.8,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      darkenedColor(surfaceColor, material === 'cheese-ball' ? 0.26 : 0.17),
+      0.3,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.04,
+      0,
+      averageRadius * 0.07,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      surfaceColor,
+      0.98,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.92,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      0xffffff,
+      0.17,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.48,
+      -averageRadius * 0.05,
+      -averageRadius * 0.08,
+    );
+    if (material === 'sprinkle-candy') {
+      const deltaX = toX - fromX;
+      const deltaY = toY - fromY;
+      const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+      const perpendicularX = -deltaY / distance;
+      const perpendicularY = deltaX / distance;
+      const sprinkleColors = [0x61c9ee, 0xffdc68, 0x8dde73] as const;
+      for (let sprinkle = 0; sprinkle < 3; sprinkle += 1) {
+        const progress = 0.32 + sprinkle * 0.18;
+        const sprinkleX = fromX + deltaX * progress;
+        const sprinkleY = fromY + deltaY * progress;
+        const halfLength = averageRadius * 0.075;
+        graphics.lineStyle(
+          Math.max(1, averageRadius * 0.055),
+          sprinkleColors[sprinkle],
+          0.9,
+        );
+        graphics.beginPath();
+        graphics.moveTo(
+          sprinkleX - perpendicularX * halfLength,
+          sprinkleY - perpendicularY * halfLength,
+        );
+        graphics.lineTo(
+          sprinkleX + perpendicularX * halfLength,
+          sprinkleY + perpendicularY * halfLength,
+        );
+        graphics.strokePath();
+      }
+    }
+    return;
+  }
+
+  if (
+    material === 'terrazzo'
+    || material === 'mother-of-pearl'
+    || material === 'sugar-crystal'
+  ) {
+    const targetColor = material === 'terrazzo'
+      ? TERRAZZO_COLORS[0]
+      : material === 'mother-of-pearl'
+        ? MOTHER_OF_PEARL_COLORS[0]
+        : SUGAR_CRYSTAL_COLORS[0];
+    const surfaceColor = mixRgbColor(color, targetColor, material === 'terrazzo' ? 0.78 : 0.82);
+    fillMaterialBridgeLayer(
+      graphics,
+      darkenedColor(surfaceColor, material === 'terrazzo' ? 0.2 : 0.16),
+      material === 'terrazzo' ? 0.3 : 0.2,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      1.04,
+      0,
+      averageRadius * 0.07,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      surfaceColor,
+      material === 'mother-of-pearl' ? 0.78 : 0.96,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.92,
+    );
+    fillMaterialBridgeLayer(
+      graphics,
+      material === 'mother-of-pearl' ? 0xffd5e8 : 0xffffff,
+      material === 'mother-of-pearl' ? 0.28 : 0.2,
+      fromX,
+      fromY,
+      fromRadius,
+      toX,
+      toY,
+      toRadius,
+      0.48,
+      -averageRadius * 0.055,
+      -averageRadius * 0.085,
+    );
+
+    if (material === 'terrazzo') {
+      const chipColors = [0xf28c8c, 0x78b9d5, 0xe5bb65] as const;
+      for (let chip = 0; chip < 3; chip += 1) {
+        const progress = 0.32 + chip * 0.18;
+        graphics.fillStyle(chipColors[chip], 0.76);
+        graphics.fillCircle(
+          fromX + (toX - fromX) * progress,
+          fromY + (toY - fromY) * progress,
+          Math.max(0.8, averageRadius * 0.035),
+        );
+      }
+    } else if (material === 'sugar-crystal') {
+      const deltaX = toX - fromX;
+      const deltaY = toY - fromY;
+      const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+      const perpendicularX = -deltaY / distance;
+      const perpendicularY = deltaX / distance;
+      graphics.lineStyle(Math.max(0.8, averageRadius * 0.03), 0xffffff, 0.68);
+      graphics.beginPath();
+      for (let facet = 0; facet < 3; facet += 1) {
+        const progress = 0.32 + facet * 0.18;
+        const facetX = fromX + deltaX * progress;
+        const facetY = fromY + deltaY * progress;
+        const halfLength = averageRadius * 0.06;
+        graphics.moveTo(
+          facetX - perpendicularX * halfLength,
+          facetY - perpendicularY * halfLength,
+        );
+        graphics.lineTo(
+          facetX + perpendicularX * halfLength,
+          facetY + perpendicularY * halfLength,
+        );
+      }
+      graphics.strokePath();
+    }
+    return;
+  }
+
   if (material === 'water-drop') {
     fillMaterialBridgeLayer(
       graphics,
@@ -1120,6 +2548,7 @@ export class BoardScene extends Phaser.Scene {
   private longConnectionChargeValue = 0;
   private longConnectionChargeColor = 0x70d7ff;
   private puzzle2ChargeState: Puzzle2ChargeState = createPuzzle2ChargeState();
+  private puzzle3ChargeState: Puzzle3ChargeState = createPuzzle3ChargeState();
   private puzzle2Level12ChargeState: Puzzle2Level12ChargeState = (
     createPuzzle2Level12ChargeState()
   );
@@ -1784,7 +3213,16 @@ export class BoardScene extends Phaser.Scene {
     this.stagePraise = undefined;
   }
 
-  public showStagePraise(message: string): void {
+  public showStagePraise(
+    message: string,
+    {
+      showSparkles = true,
+      placement = 'board-above',
+    }: {
+      showSparkles?: boolean;
+      placement?: 'board-above' | 'progress-board-gap';
+    } = {},
+  ): void {
     if (!this.view) return;
     this.stopStagePraise();
     const canvasBounds = this.sys.game.canvas.getBoundingClientRect();
@@ -1797,11 +3235,30 @@ export class BoardScene extends Phaser.Scene {
       * canvasBounds.height
       / Math.max(1, this.scale.height);
     const boardTop = Math.min(...cellPositions.map(({ y }) => y)) - clientRadius;
-    const praiseY = Phaser.Math.Clamp(
+    let praiseY = Phaser.Math.Clamp(
       boardTop - Math.max(40, clientRadius * 0.9),
       canvasBounds.top + Math.max(92, canvasBounds.height * 0.14),
       canvasBounds.top + canvasBounds.height * 0.39,
     );
+    if (placement === 'progress-board-gap') {
+      const progressBounds = this.sys.game.canvas
+        .closest<HTMLElement>('.play-screen')
+        ?.querySelector<HTMLElement>('#level-progress-track')
+        ?.getBoundingClientRect();
+      if (progressBounds && progressBounds.width > 0 && progressBounds.height > 0) {
+        const praiseHalfHeight = 34;
+        const safeGap = 8;
+        const minimumY = progressBounds.bottom + praiseHalfHeight + safeGap;
+        const maximumY = boardTop - praiseHalfHeight - safeGap;
+        praiseY = minimumY <= maximumY
+          ? Phaser.Math.Clamp(
+              (progressBounds.bottom + boardTop) * 0.5,
+              minimumY,
+              maximumY,
+            )
+          : maximumY;
+      }
+    }
     const praise = document.createElement('div');
     praise.className = 'board-stage-praise';
     praise.setAttribute('aria-hidden', 'true');
@@ -1824,7 +3281,8 @@ export class BoardScene extends Phaser.Scene {
     const rightSparkle = document.createElement('span');
     rightSparkle.className = 'board-stage-praise__sparkle';
     rightSparkle.textContent = '✦';
-    praise.append(leftSparkle, title, rightSparkle);
+    if (showSparkles) praise.append(leftSparkle, title, rightSparkle);
+    else praise.append(title);
     document.body.append(praise);
     this.stagePraise = praise;
     this.stagePraiseHideTimer = window.setTimeout(
@@ -4552,12 +6010,21 @@ export class BoardScene extends Phaser.Scene {
     this.longConnectionChargeValue = 0;
     this.longConnectionChargeColor = session.ballColor ?? levelBallColor(session.level.levelId);
     this.puzzle2ChargeState = createPuzzle2ChargeState();
+    this.puzzle3ChargeState = createPuzzle3ChargeState();
     this.puzzle2Level12ChargeState = createPuzzle2Level12ChargeState();
     this.emitLongConnectionCharge(session, false);
   }
 
   private usesPuzzle2Charge(session = this.session): boolean {
     return session?.longConnectionChargeBehavior === 'puzzle2-stage-capacity';
+  }
+
+  private usesPuzzle3Charge(session = this.session): boolean {
+    return session?.longConnectionChargeBehavior === 'puzzle3-stage-final';
+  }
+
+  private usesPuzzleStageCharge(session = this.session): boolean {
+    return this.usesPuzzle2Charge(session) || this.usesPuzzle3Charge(session);
   }
 
   private usesPuzzle2Level12Charge(session = this.session): boolean {
@@ -4571,29 +6038,38 @@ export class BoardScene extends Phaser.Scene {
   ): void {
     if (!session) return;
     const usesLevel12Charge = this.usesPuzzle2Level12Charge(session);
+    const usesPuzzle3Charge = this.usesPuzzle3Charge(session);
+    const puzzleChargeState = usesPuzzle3Charge
+      ? this.puzzle3ChargeState
+      : this.puzzle2ChargeState;
     session.onLongConnectionCharge?.({
       value: this.longConnectionChargeValue,
       color: this.longConnectionChargeColor,
       rolledBack,
       visible: usesLevel12Charge
         ? true
+        : usesPuzzle3Charge
+        ? isPuzzle3ChargeVisible(this.puzzle3ChargeState)
         : this.usesPuzzle2Charge(session)
         ? isPuzzle2ChargeVisible(this.puzzle2ChargeState)
         : undefined,
       justFilled: usesLevel12Charge
         ? this.puzzle2Level12ChargeState.justPoweredOn
-        : this.usesPuzzle2Charge(session)
-        ? this.puzzle2ChargeState.justFilled
+        : this.usesPuzzleStageCharge(session)
+        ? puzzleChargeState.justFilled
         : undefined,
       cycleCompleted: usesLevel12Charge
         ? false
-        : this.usesPuzzle2Charge(session)
-        ? this.puzzle2ChargeState.cycleCompleted
+        : this.usesPuzzleStageCharge(session)
+        ? puzzleChargeState.cycleCompleted
+        : undefined,
+      completedFills: usesPuzzle3Charge
+        ? this.puzzle3ChargeState.completedFills
         : undefined,
       fullWidth: usesLevel12Charge
         ? this.puzzle2Level12ChargeState.powerOn
-        : this.usesPuzzle2Charge(session)
-        ? this.puzzle2ChargeState.value >= LONG_CONNECTION_MAX_STEPS
+        : this.usesPuzzleStageCharge(session)
+        ? puzzleChargeState.value >= LONG_CONNECTION_MAX_STEPS
         : undefined,
       level12Visual: usesLevel12Charge
         ? {
@@ -4605,7 +6081,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private setLongConnectionChargeInteractionActive(active: boolean): void {
-    if (!this.usesPuzzle2Charge()) return;
+    if (!this.usesPuzzleStageCharge()) return;
     if (this.usesPuzzle2Level12Charge()) {
       this.puzzle2Level12ChargeState = updatePuzzle2Level12Charge(
         this.puzzle2Level12ChargeState,
@@ -4615,6 +6091,14 @@ export class BoardScene extends Phaser.Scene {
         this.puzzle2Level12ChargeState.chargeVisualProgress
         * LONG_CONNECTION_MAX_STEPS
       );
+      this.emitLongConnectionCharge(this.session, false);
+      return;
+    }
+    if (this.usesPuzzle3Charge()) {
+      this.puzzle3ChargeState = updatePuzzle3Charge(this.puzzle3ChargeState, {
+        type: active ? 'interaction-start' : 'interaction-stop',
+      });
+      this.longConnectionChargeValue = this.puzzle3ChargeState.value;
       this.emitLongConnectionCharge(this.session, false);
       return;
     }
@@ -4636,7 +6120,14 @@ export class BoardScene extends Phaser.Scene {
 
   private advanceLongConnectionChargeAt(index: number): void {
     if (!this.session) return;
-    if (this.usesPuzzle2Level12Charge(this.session)) {
+    if (this.usesPuzzle3Charge(this.session)) {
+      this.puzzle3ChargeState = updatePuzzle3Charge(this.puzzle3ChargeState, {
+        type: 'connection',
+        levelId: this.session.level.levelId,
+        totalNumbers: this.session.level.solutionPath.length,
+      });
+      this.longConnectionChargeValue = this.puzzle3ChargeState.value;
+    } else if (this.usesPuzzle2Level12Charge(this.session)) {
       this.puzzle2Level12ChargeState = updatePuzzle2Level12Charge(
         this.puzzle2Level12ChargeState,
         { type: 'correct' },
@@ -4665,6 +6156,13 @@ export class BoardScene extends Phaser.Scene {
 
   private rollbackLongConnectionCharge(): void {
     if (!this.session) return;
+    if (this.usesPuzzle3Charge(this.session)) {
+      if (this.longConnectionChargeValue <= 0) return;
+      this.puzzle3ChargeState = updatePuzzle3Charge(this.puzzle3ChargeState, { type: 'wrong' });
+      this.longConnectionChargeValue = this.puzzle3ChargeState.value;
+      this.emitLongConnectionCharge(this.session, false);
+      return;
+    }
     if (this.usesPuzzle2Level12Charge(this.session)) {
       this.puzzle2Level12ChargeState = updatePuzzle2Level12Charge(
         this.puzzle2Level12ChargeState,

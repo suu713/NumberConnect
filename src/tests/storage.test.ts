@@ -48,6 +48,7 @@ describe('game settings migration', () => {
         gameplayMode: DEFAULT_SETTINGS.gameplayMode,
         selectedPuzzleLevelId: DEFAULT_SETTINGS.selectedPuzzleLevelId,
         selectedPuzzle2LevelId: DEFAULT_SETTINGS.selectedPuzzle2LevelId,
+        selectedPuzzle3LevelId: DEFAULT_SETTINGS.selectedPuzzle3LevelId,
         showNextNumber: false,
         showDifficultyScore: false,
         inputMode: DEFAULT_SETTINGS.inputMode,
@@ -124,12 +125,14 @@ describe('game settings migration', () => {
     const getItem = vi.fn()
       .mockReturnValueOnce(JSON.stringify({ gameplayMode: 'puzzle', selectedPuzzleLevelId: 5 }))
       .mockReturnValueOnce(JSON.stringify({ gameplayMode: 'puzzle2', selectedPuzzle2LevelId: 3 }))
+      .mockReturnValueOnce(JSON.stringify({ gameplayMode: 'puzzle3', selectedPuzzle3LevelId: 8 }))
       .mockReturnValueOnce(JSON.stringify({ gameplayMode: 'arcade', selectedPuzzleLevelId: 4 }));
     vi.stubGlobal('window', { localStorage: { getItem } });
 
     try {
       expect(loadSettings()).toMatchObject({ gameplayMode: 'puzzle', selectedPuzzleLevelId: 5 });
       expect(loadSettings()).toMatchObject({ gameplayMode: 'puzzle2', selectedPuzzle2LevelId: 3 });
+      expect(loadSettings()).toMatchObject({ gameplayMode: 'puzzle3', selectedPuzzle3LevelId: 8 });
       expect(loadSettings()).toMatchObject({
         gameplayMode: DEFAULT_SETTINGS.gameplayMode,
         selectedPuzzleLevelId: 4,
@@ -255,6 +258,7 @@ describe('coin wallet', () => {
       rewardedLevelKeys: [
         'puzzle:2',
         'puzzle2:2',
+        'puzzle3:7',
         'drawing:0',
         'puzzle:2',
         'daily:2026-07-01',
@@ -267,7 +271,7 @@ describe('coin wallet', () => {
     try {
       expect(loadCoinWallet()).toEqual({
         balance: 57,
-        rewardedLevelKeys: ['drawing:0', 'puzzle2:2', 'puzzle:2'],
+        rewardedLevelKeys: ['drawing:0', 'puzzle2:2', 'puzzle3:7', 'puzzle:2'],
       });
       expect(getItem).toHaveBeenCalledWith('number-connect.coin-wallet.v1');
     } finally {
@@ -292,11 +296,21 @@ describe('coin wallet', () => {
     try {
       saveCoinWallet({
         balance: 41.9,
-        rewardedLevelKeys: ['puzzle:5', 'puzzle2:5', 'drawing:1', 'puzzle:5', 'invalid'],
+        rewardedLevelKeys: [
+          'puzzle:5',
+          'puzzle2:5',
+          'puzzle3:5',
+          'drawing:1',
+          'puzzle:5',
+          'invalid',
+        ],
       });
       expect(setItem).toHaveBeenCalledWith(
         'number-connect.coin-wallet.v1',
-        JSON.stringify({ balance: 41, rewardedLevelKeys: ['drawing:1', 'puzzle2:5', 'puzzle:5'] }),
+        JSON.stringify({
+          balance: 41,
+          rewardedLevelKeys: ['drawing:1', 'puzzle2:5', 'puzzle3:5', 'puzzle:5'],
+        }),
       );
     } finally {
       vi.unstubAllGlobals();
