@@ -4,7 +4,11 @@ import {
   createPuzzle3Stages,
   PUZZLE3_EXPANDED_STAGE_DEFINITIONS,
   PUZZLE3_EXPANDED_TOTAL,
+  PUZZLE3_FINAL_LEVEL_ID,
+  PUZZLE3_FINAL_STAGE_COUNT,
   PUZZLE3_LEVEL_ONE_STAGE_MATERIALS,
+  PUZZLE3_PENULTIMATE_LEVEL_ID,
+  PUZZLE3_PENULTIMATE_MILESTONES,
   PUZZLE3_LEVEL_SEVEN_STAGE_MATERIALS,
   PUZZLE3_LEVEL_SIX_STAGE_MATERIALS,
   PUZZLE3_LEVEL_COUNT,
@@ -12,6 +16,8 @@ import {
   PUZZLE3_STAGE_DEFINITIONS,
   PUZZLE3_TOTAL,
   puzzle3BallMaterialForStage,
+  puzzle3FinalArtworkRevealPercentage,
+  puzzle3PenultimateProgressState,
   puzzle3StageDefinitions,
   puzzle3StageTotal,
   puzzle3TotalForLevel,
@@ -109,5 +115,49 @@ describe('puzzle 3 stages', () => {
     expect(puzzle3StageTotal(createPuzzle3Stages(7))).toBe(PUZZLE3_EXPANDED_TOTAL);
     expect(puzzle3TotalForLevel(9)).toBe(PUZZLE3_EXPANDED_TOTAL);
     expect(puzzle3TotalForLevel(10)).toBe(PUZZLE3_EXPANDED_TOTAL);
+  });
+
+  it('maps the penultimate level to continuous 25/50/75 percent milestones', () => {
+    expect(PUZZLE3_PENULTIMATE_LEVEL_ID).toBe(9);
+    expect(PUZZLE3_PENULTIMATE_MILESTONES).toEqual([25, 50, 75]);
+
+    const cases = [
+      { progress: 0, stars: [false, false, false], frame: false },
+      { progress: 24, stars: [false, false, false], frame: false },
+      { progress: 25, stars: [true, false, false], frame: false },
+      { progress: 49, stars: [true, false, false], frame: false },
+      { progress: 50, stars: [true, true, false], frame: false },
+      { progress: 74, stars: [true, true, false], frame: false },
+      { progress: 75, stars: [true, true, true], frame: false },
+      { progress: 99, stars: [true, true, true], frame: false },
+      { progress: 100, stars: [true, true, true], frame: true },
+    ];
+
+    cases.forEach(({ progress, stars, frame }) => {
+      const state = puzzle3PenultimateProgressState(progress);
+      expect(state.percentage).toBe(progress);
+      expect(state.earnedMilestones).toEqual(stars);
+      expect(state.frameComplete).toBe(frame);
+    });
+
+    const fillWidths = cases.map(({ progress }) => (
+      puzzle3PenultimateProgressState(progress).railFillPercentage
+    ));
+    expect(fillWidths).toEqual([...fillWidths].sort((left, right) => left - right));
+    expect(fillWidths[7]).toBeLessThan(100);
+    expect(fillWidths[8]).toBe(100);
+  });
+
+  it('reveals one quarter of the final artwork after each completed stage', () => {
+    expect(PUZZLE3_FINAL_LEVEL_ID).toBe(10);
+    expect(PUZZLE3_FINAL_STAGE_COUNT).toBe(4);
+    expect([
+      0, 1, 2, 3, 4,
+    ].map(puzzle3FinalArtworkRevealPercentage)).toEqual([
+      0, 25, 50, 75, 100,
+    ]);
+    expect(puzzle3FinalArtworkRevealPercentage(-1)).toBe(0);
+    expect(puzzle3FinalArtworkRevealPercentage(4.9)).toBe(100);
+    expect(puzzle3FinalArtworkRevealPercentage(Number.NaN)).toBe(0);
   });
 });

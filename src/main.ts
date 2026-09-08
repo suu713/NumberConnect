@@ -178,7 +178,14 @@ import {
 import { puzzle2StageChestProgressForLevel } from './game/puzzle2StageChest';
 import { PUZZLE2_ARTWORK_LEVEL_COUNT } from './game/puzzle2Stages';
 import { puzzle3ChargePraiseMessage } from './game/puzzle3Charge';
-import { puzzle3BallMaterialForStage } from './game/puzzle3Stages';
+import {
+  PUZZLE3_FINAL_LEVEL_ID,
+  PUZZLE3_PENULTIMATE_LEVEL_ID,
+  PUZZLE3_PENULTIMATE_MILESTONES,
+  puzzle3BallMaterialForStage,
+  puzzle3FinalArtworkRevealPercentage,
+  puzzle3PenultimateProgressState,
+} from './game/puzzle3Stages';
 import {
   getNextLevelId,
   loadBuiltInLevels,
@@ -351,6 +358,7 @@ const ARTWORK_COMPLETION_REVEAL_CLASSES = [
   'is-puzzle2-fast-reveal',
   'is-puzzle2-shining',
   'is-puzzle-assembling',
+  'is-puzzle3-final-handoff',
   'is-square-artwork',
   'is-level-seven-clouded',
   'is-cloud-reveal',
@@ -392,6 +400,13 @@ const PUZZLE2_RESULT_TRANSITION_DURATION_MS = 300;
 const PUZZLE2_RESULT_CARD_ENTER_DURATION_MS = 480;
 const PUZZLE2_RESULT_ARTWORK_HOLD_DURATION_MS = 720;
 const PUZZLE2_RESULT_REWARD_SETTLE_DURATION_MS = 80;
+const PUZZLE3_FINAL_VEIL_TRANSITION_MS = 300;
+const PUZZLE3_FINAL_HANDOFF_DELAY_MS = Math.max(
+  1,
+  PUZZLE3_FINAL_VEIL_TRANSITION_MS - PUZZLE2_LEVEL_ELEVEN_LANDING_MS + 20,
+);
+const PUZZLE3_FINAL_HANDOFF_FLIGHT_MS = 640;
+const PUZZLE3_FINAL_HANDOFF_BOARD_DELAY_MS = 410;
 const PUZZLE2_CHARGE_COMPLETION_HOLD_DURATION_MS = 720;
 const PUZZLE2_CHARGE_CYCLE_FADE_DURATION_MS = 620;
 const PUZZLE2_CHARGE_COLLECTION_EFFECT_DURATION_MS = 460;
@@ -1189,6 +1204,9 @@ class NumberConnectApp {
   private readonly puzzleProgressFramePieces = Array.from(
     this.puzzleProgressFrame.querySelectorAll<HTMLElement>('[data-puzzle-piece]'),
   );
+  private readonly puzzleProgressFrameCanvas = query<HTMLElement>(
+    '.puzzle-progress-frame-canvas',
+  );
   private readonly levelProgressBoardMarker = query<HTMLElement>('#level-progress-board-marker');
   private readonly levelProgressBrushMarker = query<HTMLElement>('#level-progress-brush-marker');
   private readonly levelProgressBoardSpecialIcon = query<HTMLImageElement>(
@@ -1247,6 +1265,9 @@ class NumberConnectApp {
     '#artwork-completion-continue-button',
   );
   private readonly puzzleCompletionArtwork = query<SVGSVGElement>('#puzzle-completion-artwork');
+  private readonly artworkPaintingRevealCanvas = query<HTMLElement>(
+    '.level-one-painting-reveal-canvas',
+  );
   private readonly puzzleCompletionImages = Array.from(
     this.puzzleCompletionArtwork.querySelectorAll<SVGImageElement>('image'),
   );
@@ -4905,6 +4926,14 @@ class NumberConnectApp {
       puzzleRun?.gameplayMode === 'puzzle2'
       && usesPuzzle2FixedChargeCycle(puzzleRun.levelId)
     );
+    const usesPuzzle3PenultimateProgress = (
+      puzzleRun?.gameplayMode === 'puzzle3'
+      && puzzleRun.levelId === PUZZLE3_PENULTIMATE_LEVEL_ID
+    );
+    const usesPuzzle3FinalArtworkReveal = (
+      puzzleRun?.gameplayMode === 'puzzle3'
+      && puzzleRun.levelId === PUZZLE3_FINAL_LEVEL_ID
+    );
     const hidesPuzzleProgressNumbers = puzzleRun?.gameplayMode === 'puzzle3';
     this.progressLabel.hidden = hidesPuzzleProgressNumbers;
     this.renderArtworkPaletteProgress(artworkRun);
@@ -4968,6 +4997,18 @@ class NumberConnectApp {
     this.levelProgressTrack.classList.toggle(
       'is-charge-reward-progress',
       usesChargeRewardStars,
+    );
+    this.levelProgressTrack.classList.toggle(
+      'is-puzzle3-penultimate-progress',
+      usesPuzzle3PenultimateProgress,
+    );
+    this.puzzleProgressFrame.classList.toggle(
+      'is-puzzle3-penultimate-frame',
+      usesPuzzle3PenultimateProgress,
+    );
+    this.puzzleProgressFrame.classList.toggle(
+      'is-puzzle3-final-frame',
+      usesPuzzle3FinalArtworkReveal,
     );
     this.levelProgressTrack.hidden = !staged;
     this.puzzleProgressFrame.hidden = puzzleRun === undefined;
@@ -5077,14 +5118,38 @@ class NumberConnectApp {
       Math.min(PUZZLE2_CHARGE_REWARD_STAR_COUNT, run.chargeRewardStarsLit),
     );
     const percentage = progress / total * 100;
-    this.levelProgressFill.style.width = `${percentage}%`;
-    this.levelProgressTrack.setAttribute('aria-label', `${gameplay.levelLabel} ${run.levelId} 总进度`);
-    this.levelProgressTrack.setAttribute('aria-valuemax', String(total));
-    this.levelProgressTrack.setAttribute('aria-valuenow', String(progress));
-    this.levelProgressTrack.setAttribute(
-      'aria-valuetext',
-      `已连接 ${progress} 个数字，共 ${total} 个`,
+    const completed = Math.max(0, Math.min(run.stages.length, run.completedStages));
+    const usesPuzzle3PenultimateProgress = (
+      run.gameplayMode === 'puzzle3'
+      && run.levelId === PUZZLE3_PENULTIMATE_LEVEL_ID
     );
+    const usesPuzzle3FinalArtworkReveal = (
+      run.gameplayMode === 'puzzle3'
+      && run.levelId === PUZZLE3_FINAL_LEVEL_ID
+    );
+    const puzzle3PenultimateState = usesPuzzle3PenultimateProgress
+      ? puzzle3PenultimateProgressState(percentage)
+      : undefined;
+    const puzzle3FinalRevealPercentage = usesPuzzle3FinalArtworkReveal
+      ? puzzle3FinalArtworkRevealPercentage(completed)
+      : undefined;
+    this.levelProgressFill.style.width = `${
+      puzzle3PenultimateState?.railFillPercentage ?? percentage
+    }%`;
+    this.levelProgressTrack.setAttribute('aria-label', `${gameplay.levelLabel} ${run.levelId} 总进度`);
+    if (puzzle3PenultimateState) {
+      const roundedPercentage = Math.round(puzzle3PenultimateState.percentage);
+      this.levelProgressTrack.setAttribute('aria-valuemax', '100');
+      this.levelProgressTrack.setAttribute('aria-valuenow', String(roundedPercentage));
+      this.levelProgressTrack.setAttribute('aria-valuetext', `当前进度 ${roundedPercentage}%`);
+    } else {
+      this.levelProgressTrack.setAttribute('aria-valuemax', String(total));
+      this.levelProgressTrack.setAttribute('aria-valuenow', String(progress));
+      this.levelProgressTrack.setAttribute(
+        'aria-valuetext',
+        `已连接 ${progress} 个数字，共 ${total} 个`,
+      );
+    }
     this.progressCounter.setAttribute(
       'aria-label',
       `${gameplay.levelLabel} ${run.levelId} 四阶段连接进度 ${progress} / ${total}`,
@@ -5092,6 +5157,25 @@ class NumberConnectApp {
 
     this.levelProgressStars.forEach((marker, index) => {
       const label = marker.querySelector<HTMLElement>('small');
+      if (puzzle3PenultimateState) {
+        const milestone = PUZZLE3_PENULTIMATE_MILESTONES[index];
+        marker.hidden = milestone === undefined;
+        if (milestone === undefined) {
+          marker.classList.remove('is-earned');
+          return;
+        }
+        const earned = puzzle3PenultimateState.earnedMilestones[index] ?? false;
+        marker.dataset.milestone = String(milestone);
+        marker.style.setProperty('--milestone-position', `${milestone}%`);
+        if (label) label.hidden = true;
+        marker.classList.toggle('is-earned', earned);
+        marker.title = `${milestone}% 里程碑：${earned ? '已完成' : '未完成'}`;
+        marker.setAttribute(
+          'aria-label',
+          `${milestone}% 星级里程碑，${earned ? '已完成' : '未完成'}`,
+        );
+        return;
+      }
       if (usesChargeRewardStars) {
         const visible = index < PUZZLE2_CHARGE_REWARD_STAR_COUNT;
         marker.hidden = !visible;
@@ -5136,7 +5220,19 @@ class NumberConnectApp {
       run.gameplayMode,
       run.levelId as PuzzleArtworkLevelId,
     );
-    const completed = Math.max(0, Math.min(run.stages.length, run.completedStages));
+    if (usesPuzzle3PenultimateProgress || usesPuzzle3FinalArtworkReveal) {
+      this.puzzleProgressFrameCanvas.style.backgroundImage = `url("${imagePath}")`;
+    } else {
+      this.puzzleProgressFrameCanvas.style.removeProperty('background-image');
+    }
+    if (puzzle3FinalRevealPercentage === undefined) {
+      this.puzzleProgressFrameCanvas.style.removeProperty('--puzzle3-final-reveal');
+    } else {
+      this.puzzleProgressFrameCanvas.style.setProperty(
+        '--puzzle3-final-reveal',
+        `${puzzle3FinalRevealPercentage}%`,
+      );
+    }
     this.puzzleProgressFramePieces.forEach((piece, index) => {
       piece.style.backgroundImage = `url("${imagePath}")`;
       const filled = index < completed;
@@ -5148,13 +5244,37 @@ class NumberConnectApp {
       frameLabel.hidden = run.gameplayMode === 'puzzle3';
       frameLabel.textContent = String(total);
     }
-    this.puzzleProgressFrame.classList.toggle('has-progress', completed > 0);
-    this.puzzleProgressFrame.classList.toggle('is-complete', completed === run.stages.length);
-    this.puzzleProgressFrame.setAttribute(
-      'aria-label',
-      `画框，已拼入 ${completed} / ${run.stages.length} 块`,
-    );
-    this.puzzleProgressFrame.title = `最终画框：${completed} / ${run.stages.length} 块`;
+    const frameComplete = puzzle3PenultimateState?.frameComplete
+      ?? (puzzle3FinalRevealPercentage !== undefined
+        ? puzzle3FinalRevealPercentage >= 100
+        : completed === run.stages.length);
+    const frameHasProgress = puzzle3PenultimateState
+      ? puzzle3PenultimateState.percentage > 0
+      : puzzle3FinalRevealPercentage !== undefined
+        ? puzzle3FinalRevealPercentage > 0
+        : completed > 0;
+    this.puzzleProgressFrame.classList.toggle('has-progress', frameHasProgress);
+    this.puzzleProgressFrame.classList.toggle('is-complete', frameComplete);
+    if (puzzle3PenultimateState) {
+      const roundedPercentage = Math.round(puzzle3PenultimateState.percentage);
+      this.puzzleProgressFrame.setAttribute(
+        'aria-label',
+        `收藏画框，当前进度 ${roundedPercentage}%，${frameComplete ? '已完成' : '未完成'}`,
+      );
+      this.puzzleProgressFrame.title = `最终收藏画框：${roundedPercentage}%`;
+    } else if (puzzle3FinalRevealPercentage !== undefined) {
+      this.puzzleProgressFrame.setAttribute(
+        'aria-label',
+        `最终画作，已揭示 ${puzzle3FinalRevealPercentage}%`,
+      );
+      this.puzzleProgressFrame.title = `最终画作：已揭示 ${puzzle3FinalRevealPercentage}%`;
+    } else {
+      this.puzzleProgressFrame.setAttribute(
+        'aria-label',
+        `画框，已拼入 ${completed} / ${run.stages.length} 块`,
+      );
+      this.puzzleProgressFrame.title = `最终画框：${completed} / ${run.stages.length} 块`;
+    }
   }
 
   private renderArtworkPaletteProgress(run?: ArtworkStageRun): void {
@@ -6924,7 +7044,13 @@ class NumberConnectApp {
       }
       await waitFor(PUZZLE2_LEVEL_ELEVEN_IMAGE_HOLD_MS);
 
-      const targetElement = this.puzzleProgressFramePieces[run.index] ?? this.puzzleProgressFrame;
+      const usesPuzzle3FinalArtworkReveal = (
+        run.gameplayMode === 'puzzle3'
+        && run.levelId === PUZZLE3_FINAL_LEVEL_ID
+      );
+      const targetElement = usesPuzzle3FinalArtworkReveal
+        ? this.puzzleProgressFrameCanvas
+        : this.puzzleProgressFramePieces[run.index] ?? this.puzzleProgressFrame;
       const target = targetElement.getBoundingClientRect();
       const source = rewardCard.getBoundingClientRect();
       if (
@@ -6960,7 +7086,9 @@ class NumberConnectApp {
           fill: 'forwards',
         });
         await flight.finished.catch(() => undefined);
-        targetElement.classList.add(PUZZLE2_LEVEL_ELEVEN_LANDING_CLASS);
+        if (!usesPuzzle3FinalArtworkReveal) {
+          targetElement.classList.add(PUZZLE2_LEVEL_ELEVEN_LANDING_CLASS);
+        }
         completeStage();
         const landing = rewardCard.animate([
           { opacity: 1, transform: landingTransform },
@@ -7581,6 +7709,80 @@ class NumberConnectApp {
     return true;
   }
 
+  private async playPuzzle3FinalArtworkHandoff(
+    imagePath: string,
+    source: DOMRect,
+    target: DOMRect,
+  ): Promise<boolean> {
+    if (
+      source.width <= 0
+      || source.height <= 0
+      || target.width <= 0
+      || target.height <= 0
+    ) return false;
+
+    const artwork = document.createElement('img');
+    artwork.className = 'puzzle3-final-artwork-handoff';
+    artwork.src = imagePath;
+    artwork.alt = '';
+    artwork.decoding = 'async';
+    artwork.draggable = false;
+    artwork.setAttribute('aria-hidden', 'true');
+    artwork.style.left = `${source.left}px`;
+    artwork.style.top = `${source.top}px`;
+    artwork.style.width = `${source.width}px`;
+    artwork.style.height = `${source.height}px`;
+    document.body.append(artwork);
+
+    try {
+      const deltaX = target.left + target.width * .5 - (source.left + source.width * .5);
+      const deltaY = target.top + target.height * .5 - (source.top + source.height * .5);
+      const targetScale = Math.max(.01, Math.min(
+        target.width / source.width,
+        target.height / source.height,
+      ));
+      const landingTransform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${targetScale})`;
+      const animation = artwork.animate([
+        {
+          opacity: 1,
+          transform: 'translate3d(0, 0, 0) scale(1)',
+          filter: 'saturate(1) drop-shadow(0 3px 5px rgba(48, 57, 65, .2))',
+        },
+        {
+          offset: .2,
+          opacity: 1,
+          transform: 'translate3d(0, -8px, 0) scale(1.08)',
+          filter: 'saturate(1.03) drop-shadow(0 9px 13px rgba(48, 57, 65, .24))',
+        },
+        {
+          offset: .78,
+          opacity: 1,
+          transform: `translate3d(${deltaX * .82}px, ${deltaY * .82 - 5}px, 0) scale(${1 + (targetScale - 1) * .82})`,
+          filter: 'saturate(1.02) drop-shadow(0 7px 10px rgba(48, 57, 65, .2))',
+        },
+        {
+          opacity: 0,
+          transform: landingTransform,
+          filter: 'saturate(1) drop-shadow(0 2px 3px rgba(48, 57, 65, .12))',
+        },
+      ], {
+        duration: PUZZLE3_FINAL_HANDOFF_FLIGHT_MS,
+        easing: 'cubic-bezier(.22,.72,.2,1)',
+        fill: 'forwards',
+      });
+      const finished = animation.finished.catch(() => undefined);
+      await waitFor(PUZZLE3_FINAL_HANDOFF_BOARD_DELAY_MS);
+      this.levelOnePaintingReveal.classList.add('is-artwork-revealing');
+      await finished;
+      animation.cancel();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      artwork.remove();
+    }
+  }
+
   private async showPuzzle2PaintingReveal(run: PuzzleStageRun): Promise<boolean> {
     if (
       puzzleGameplayDefinition(run.gameplayMode)?.completionPresentation !== 'fast-artwork-card'
@@ -7589,6 +7791,16 @@ class NumberConnectApp {
     const imagePath = puzzleArtworkImagePathForMode(run.gameplayMode, run.levelId);
     const reveal = this.levelOnePaintingReveal;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const usesPuzzle3FinalArtworkHandoff = (
+      run.gameplayMode === 'puzzle3'
+      && run.levelId === PUZZLE3_FINAL_LEVEL_ID
+    );
+    if (usesPuzzle3FinalArtworkHandoff && !reduceMotion) {
+      await waitFor(PUZZLE3_FINAL_HANDOFF_DELAY_MS);
+    }
+    const handoffSource = usesPuzzle3FinalArtworkHandoff
+      ? this.puzzleProgressFrameCanvas.getBoundingClientRect()
+      : undefined;
     this.resetArtworkCompletionReveal();
     this.artworkCompletionContinueButton.disabled = true;
     this.artworkCompletionContinueButton.textContent = this.nextNormalLevelButtonLabel();
@@ -7603,25 +7815,51 @@ class NumberConnectApp {
       'is-puzzle-artwork-reveal',
       'is-puzzle2-fast-reveal',
     );
+    reveal.classList.toggle('is-puzzle3-final-handoff', usesPuzzle3FinalArtworkHandoff);
     void reveal.offsetWidth;
     reveal.classList.add('is-active');
     this.gameHost.classList.remove(PUZZLE2_LEVEL_FOUR_BOARD_MASK_CLASS);
 
-    await waitFor(
-      reduceMotion
-        ? 1
-        : PUZZLE2_RESULT_TRANSITION_DURATION_MS,
-    );
-    await nextFrame();
-    reveal.classList.add('is-artwork-revealing');
-
     if (reduceMotion) {
-      reveal.classList.add('is-finished', 'is-reward-ready');
+      reveal.classList.add(
+        'is-artwork-revealing',
+        'is-finished',
+        'is-reward-ready',
+      );
       await this.collectCoinReward(
         this.artworkCompletionCoinReward,
         this.currentLevelCoinReward,
       );
+    } else if (usesPuzzle3FinalArtworkHandoff && handoffSource) {
+      await nextFrame();
+      const handedOff = await this.playPuzzle3FinalArtworkHandoff(
+        imagePath,
+        handoffSource,
+        this.artworkPaintingRevealCanvas.getBoundingClientRect(),
+      );
+      if (!handedOff) {
+        reveal.classList.add('is-artwork-revealing');
+        await waitFor(PUZZLE2_RESULT_CARD_ENTER_DURATION_MS);
+      } else {
+        await waitFor(Math.max(
+          0,
+          PUZZLE2_RESULT_CARD_ENTER_DURATION_MS
+            - (PUZZLE3_FINAL_HANDOFF_FLIGHT_MS - PUZZLE3_FINAL_HANDOFF_BOARD_DELAY_MS),
+        ));
+      }
+      reveal.classList.add('is-puzzle2-shining');
+      await waitFor(PUZZLE2_RESULT_ARTWORK_HOLD_DURATION_MS);
+      reveal.classList.add('is-finished', 'is-reward-ready');
+      await nextFrame();
+      await this.collectCoinReward(
+        this.artworkCompletionCoinReward,
+        this.currentLevelCoinReward,
+      );
+      await waitFor(PUZZLE2_RESULT_REWARD_SETTLE_DURATION_MS);
     } else {
+      await waitFor(PUZZLE2_RESULT_TRANSITION_DURATION_MS);
+      await nextFrame();
+      reveal.classList.add('is-artwork-revealing');
       await waitFor(PUZZLE2_RESULT_CARD_ENTER_DURATION_MS);
       reveal.classList.add('is-puzzle2-shining');
       await waitFor(PUZZLE2_RESULT_ARTWORK_HOLD_DURATION_MS);

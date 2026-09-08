@@ -9,6 +9,66 @@ export const PUZZLE3_LEVEL_COUNT = 10;
 export const PUZZLE3_ARTWORK_LEVEL_COUNT = 10;
 export const PUZZLE3_TOTAL = 66;
 export const PUZZLE3_EXPANDED_TOTAL = 164;
+export const PUZZLE3_PENULTIMATE_LEVEL_ID = PUZZLE3_LEVEL_COUNT - 1;
+export const PUZZLE3_PENULTIMATE_MILESTONES = [25, 50, 75] as const;
+export const PUZZLE3_FINAL_LEVEL_ID = PUZZLE3_LEVEL_COUNT;
+export const PUZZLE3_FINAL_STAGE_COUNT = 4;
+
+export const puzzle3FinalArtworkRevealPercentage = (
+  completedStagesValue: number,
+): number => {
+  const completedStages = Number.isFinite(completedStagesValue)
+    ? Math.max(0, Math.min(PUZZLE3_FINAL_STAGE_COUNT, Math.floor(completedStagesValue)))
+    : 0;
+  return completedStages / PUZZLE3_FINAL_STAGE_COUNT * 100;
+};
+
+const PUZZLE3_PENULTIMATE_TRACK_WIDTH = 450;
+const PUZZLE3_PENULTIMATE_FRAME_SIZE = 60;
+const PUZZLE3_PENULTIMATE_FRAME_GAP = 8;
+const PUZZLE3_PENULTIMATE_RAIL_END = (
+  PUZZLE3_PENULTIMATE_TRACK_WIDTH
+  - PUZZLE3_PENULTIMATE_FRAME_SIZE * 0.5
+  - PUZZLE3_PENULTIMATE_FRAME_GAP
+);
+
+export interface Puzzle3PenultimateProgressState {
+  percentage: number;
+  railFillPercentage: number;
+  earnedMilestones: readonly boolean[];
+  frameComplete: boolean;
+}
+
+export const puzzle3PenultimateProgressState = (
+  progressPercentageValue: number,
+): Puzzle3PenultimateProgressState => {
+  const percentage = Number.isFinite(progressPercentageValue)
+    ? Math.max(0, Math.min(100, progressPercentageValue))
+    : 0;
+  const finalMilestone = PUZZLE3_PENULTIMATE_MILESTONES.at(-1)!;
+  const finalMilestonePosition = (
+    PUZZLE3_PENULTIMATE_TRACK_WIDTH * finalMilestone / 100
+  );
+  const fillPosition = percentage <= finalMilestone
+    ? PUZZLE3_PENULTIMATE_TRACK_WIDTH * percentage / 100
+    : finalMilestonePosition + (
+        (percentage - finalMilestone)
+        / (100 - finalMilestone)
+        * (PUZZLE3_PENULTIMATE_RAIL_END - finalMilestonePosition)
+      );
+
+  return {
+    percentage,
+    railFillPercentage: Math.max(
+      0,
+      Math.min(100, fillPosition / PUZZLE3_PENULTIMATE_RAIL_END * 100),
+    ),
+    earnedMilestones: PUZZLE3_PENULTIMATE_MILESTONES.map((milestone) => (
+      percentage >= milestone
+    )),
+    frameComplete: percentage >= 100,
+  };
+};
 
 export const PUZZLE3_LEVEL_ONE_STAGE_MATERIALS = [
   'cookie',
