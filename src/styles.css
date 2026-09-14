@@ -3248,6 +3248,95 @@ html[data-theme="night"] .lobby-coin-balance {
   will-change: transform, opacity, filter;
 }
 
+.puzzle3-level-completion-celebration {
+  position: fixed;
+  z-index: 10010;
+  inset: auto;
+  overflow: hidden;
+  contain: paint;
+  pointer-events: none;
+}
+.puzzle3-level-completion-emoji {
+  position: absolute;
+  top: var(--puzzle3-celebration-y, 52%);
+  left: var(--puzzle3-celebration-x, 50%);
+  display: block;
+  opacity: 0;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 82px;
+  font-style: normal;
+  line-height: 1;
+  filter: drop-shadow(0 7px 10px rgba(55, 68, 82, .2));
+  transform: translate(-50%, -50%) translateY(12px) scale(.58) rotate(-9deg);
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.puzzle3-level-completion-celebration.is-playing .puzzle3-level-completion-emoji {
+  animation: puzzle3-level-completion-emoji 1350ms cubic-bezier(.2,.78,.22,1) both;
+}
+.puzzle3-level-completion-flower {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 2px 4px rgba(91, 72, 88, .14);
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.puzzle3-level-completion-flower.is-left { left: -22px; }
+.puzzle3-level-completion-flower.is-right { right: -22px; }
+.puzzle3-level-completion-celebration.is-playing .puzzle3-level-completion-flower {
+  animation-name: puzzle3-level-completion-flower-drift;
+  animation-timing-function: cubic-bezier(.2,.68,.24,1);
+  animation-fill-mode: both;
+}
+
+@keyframes puzzle3-level-completion-emoji {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(12px) scale(.58) rotate(-9deg);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(-2px) scale(1.1) rotate(4deg);
+  }
+  24% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(.98) rotate(-2deg);
+  }
+  33%, 68% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(-2px) scale(.98) rotate(1deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-14px) scale(.78) rotate(6deg);
+  }
+}
+
+@keyframes puzzle3-level-completion-flower-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) rotate(var(--puzzle3-flower-start-rotation)) scale(.62);
+  }
+  18% { opacity: .84; }
+  54% {
+    opacity: .9;
+    transform: translate3d(var(--puzzle3-flower-mid-x), var(--puzzle3-flower-mid-y), 0) rotate(var(--puzzle3-flower-mid-rotation)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--puzzle3-flower-end-x), var(--puzzle3-flower-end-y), 0) rotate(var(--puzzle3-flower-end-rotation)) scale(.76);
+  }
+}
+
 @keyframes puzzle3-penultimate-star-earned {
   0% { transform: translateX(-50%) scale(1); }
   55% { transform: translateX(-50%) scale(1.12); }
@@ -3306,6 +3395,12 @@ html[data-theme="night"] .lobby-coin-balance {
   .puzzle-progress-frame.is-puzzle3-final-frame .puzzle-progress-frame-canvas::after {
     transition: none;
   }
+  .puzzle3-level-completion-celebration.is-playing .puzzle3-level-completion-emoji {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+    animation: none;
+  }
+  .puzzle3-level-completion-flower { display: none; }
 }
 .level-progress-collectible {
   width: 23px;

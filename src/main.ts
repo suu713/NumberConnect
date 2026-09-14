@@ -407,6 +407,8 @@ const PUZZLE3_FINAL_HANDOFF_DELAY_MS = Math.max(
 );
 const PUZZLE3_FINAL_HANDOFF_FLIGHT_MS = 640;
 const PUZZLE3_FINAL_HANDOFF_BOARD_DELAY_MS = 410;
+const PUZZLE3_LEVEL_COMPLETION_CELEBRATION_DELAY_MS = 260;
+const PUZZLE3_LEVEL_COMPLETION_CELEBRATION_MS = 1350;
 const PUZZLE2_CHARGE_COMPLETION_HOLD_DURATION_MS = 720;
 const PUZZLE2_CHARGE_CYCLE_FADE_DURATION_MS = 620;
 const PUZZLE2_CHARGE_COLLECTION_EFFECT_DURATION_MS = 460;
@@ -7783,6 +7785,85 @@ class NumberConnectApp {
     }
   }
 
+  private async playPuzzle3LevelCompletionCelebration(): Promise<void> {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const playScreenBounds = this.playScreen.getBoundingClientRect();
+    const playScreenWidth = Math.max(1, this.playScreen.clientWidth);
+    const playScreenHeight = Math.max(1, this.playScreen.clientHeight);
+    const scaleX = playScreenBounds.width > 0 ? playScreenBounds.width / playScreenWidth : 1;
+    const scaleY = playScreenBounds.height > 0 ? playScreenBounds.height / playScreenHeight : 1;
+    const boardBounds = this.gameHost.getBoundingClientRect();
+    const boardCenterX = boardBounds.width > 0
+      ? (boardBounds.left + boardBounds.width * .5 - playScreenBounds.left) / scaleX
+      : playScreenWidth * .5;
+    const boardCenterY = boardBounds.height > 0
+      ? (boardBounds.top + boardBounds.height * .5 - playScreenBounds.top) / scaleY
+      : playScreenHeight * .52;
+    const root = document.createElement('div');
+    root.className = 'puzzle3-level-completion-celebration';
+    root.setAttribute('aria-hidden', 'true');
+    root.style.left = `${playScreenBounds.left}px`;
+    root.style.top = `${playScreenBounds.top}px`;
+    root.style.width = `${playScreenWidth}px`;
+    root.style.height = `${playScreenHeight}px`;
+    root.style.transform = `scale(${scaleX}, ${scaleY})`;
+    root.style.transformOrigin = 'top left';
+    root.style.setProperty('--puzzle3-celebration-x', `${boardCenterX}px`);
+    root.style.setProperty('--puzzle3-celebration-y', `${boardCenterY}px`);
+
+    const emoji = document.createElement('span');
+    emoji.className = 'puzzle3-level-completion-emoji';
+    emoji.textContent = '🥳';
+    root.append(emoji);
+
+    if (!reduceMotion) {
+      const flowerGlyphs = ['✿', '❀', '✾'];
+      const flowerColors = ['#e98ca8', '#eeb45f', '#b79ed9', '#df93ba', '#9fc8ae'];
+      const flowersPerSide = 8;
+      for (let index = 0; index < flowersPerSide * 2; index += 1) {
+        const flower = document.createElement('i');
+        const fromLeft = index < flowersPerSide;
+        const sideIndex = index % flowersPerSide;
+        const direction = fromLeft ? 1 : -1;
+        const delay = sideIndex % 4 * 42 + (fromLeft ? 0 : 24);
+        const duration = 940 + sideIndex % 3 * 90;
+        const midX = direction * (30 + sideIndex % 3 * 12);
+        const midY = 34 + sideIndex % 4 * 9;
+        const endX = direction * (66 + sideIndex % 4 * 13);
+        const endY = 112 + sideIndex % 3 * 22;
+        const spinDirection = sideIndex % 2 === 0 ? 1 : -1;
+        flower.className = fromLeft
+          ? 'puzzle3-level-completion-flower is-left'
+          : 'puzzle3-level-completion-flower is-right';
+        flower.textContent = flowerGlyphs[(sideIndex + (fromLeft ? 0 : 1)) % flowerGlyphs.length];
+        flower.style.top = `${17 + (sideIndex * 19 + (fromLeft ? 0 : 8)) % 58}%`;
+        flower.style.color = flowerColors[(index + sideIndex) % flowerColors.length];
+        flower.style.fontSize = `${14 + sideIndex % 4 * 3}px`;
+        flower.style.animationDelay = `${delay}ms`;
+        flower.style.animationDuration = `${duration}ms`;
+        flower.style.setProperty('--puzzle3-flower-mid-x', `${midX}px`);
+        flower.style.setProperty('--puzzle3-flower-mid-y', `${midY}px`);
+        flower.style.setProperty('--puzzle3-flower-end-x', `${endX}px`);
+        flower.style.setProperty('--puzzle3-flower-end-y', `${endY}px`);
+        flower.style.setProperty('--puzzle3-flower-start-rotation', `${spinDirection * (12 + sideIndex * 3)}deg`);
+        flower.style.setProperty('--puzzle3-flower-mid-rotation', `${spinDirection * (82 + sideIndex * 17)}deg`);
+        flower.style.setProperty('--puzzle3-flower-end-rotation', `${spinDirection * (190 + sideIndex * 29)}deg`);
+        root.append(flower);
+      }
+    } else {
+      root.classList.add('is-reduced-motion');
+    }
+
+    document.body.append(root);
+    try {
+      await nextFrame();
+      root.classList.add('is-playing');
+      await waitFor(reduceMotion ? 380 : PUZZLE3_LEVEL_COMPLETION_CELEBRATION_MS);
+    } finally {
+      root.remove();
+    }
+  }
+
   private async showPuzzle2PaintingReveal(run: PuzzleStageRun): Promise<boolean> {
     if (
       puzzleGameplayDefinition(run.gameplayMode)?.completionPresentation !== 'fast-artwork-card'
@@ -8107,7 +8188,23 @@ class NumberConnectApp {
       if (puzzleRun.revealingStage) return;
       puzzleRun.revealingStage = true;
       try {
-        await this.collectStageArtwork(puzzleRun);
+        const isPuzzle3FinalStage = (
+          puzzleRun.gameplayMode === 'puzzle3'
+          && puzzleRun.index === puzzleRun.stages.length - 1
+        );
+        if (isPuzzle3FinalStage) {
+          const delayedCelebration = (async (): Promise<void> => {
+            await waitFor(PUZZLE3_LEVEL_COMPLETION_CELEBRATION_DELAY_MS);
+            if (this.puzzleStageRun !== puzzleRun) return;
+            await this.playPuzzle3LevelCompletionCelebration();
+          })();
+          await Promise.all([
+            this.collectStageArtwork(puzzleRun),
+            delayedCelebration,
+          ]);
+        } else {
+          await this.collectStageArtwork(puzzleRun);
+        }
       } finally {
         puzzleRun.revealingStage = false;
       }
